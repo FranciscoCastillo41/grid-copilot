@@ -1,6 +1,6 @@
 # 0008 · `sensor_frame.v1` contract: spec files, shared golden fixture, Python reference consumer
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-19)
 
 **Context:** Ingest (Phase 1) already writes `sensor_frame.v1`, but the contract existed only as Rust code and
 prose. Phase 2 (`model/`, PR 3) reads it with its own loader, so the two sides could drift with nothing to
