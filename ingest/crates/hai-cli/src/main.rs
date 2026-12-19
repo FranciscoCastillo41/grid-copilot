@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use hai_ingest::pipeline::{check_safe_name, split_name};
-use hai_ingest::{IngestOptions, ingest_file, report};
+use hai_ingest::pipeline::{check_safe_name, is_label_file, label_file_for, split_name};
+use hai_ingest::{IngestOptions, ingest_file, ingest_with_labels, report};
 use hai_schema::SourceTz;
 use tracing_subscriber::EnvFilter;
 
@@ -64,7 +64,7 @@ fn input_files(input: &Path) -> Result<Vec<PathBuf>> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(input)
         .with_context(|| format!("reading {}", input.display()))?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| is_csv(p))
+        .filter(|p| is_csv(p) && !is_label_file(p))
         .collect();
     files.sort();
     if files.is_empty() {
@@ -176,8 +176,11 @@ fn main() -> Result<()> {
     let started = Instant::now();
     let mut manifests = Vec::with_capacity(files.len());
     for file in &files {
-        let m =
-            ingest_file(file, &opts).with_context(|| format!("ingesting {}", file.display()))?;
+        let m = match label_file_for(file) {
+            Some(labels) => ingest_with_labels(file, &labels, &opts),
+            None => ingest_file(file, &opts),
+        }
+        .with_context(|| format!("ingesting {}", file.display()))?;
         manifests.push(m);
     }
     let elapsed = started.elapsed().as_secs_f64();

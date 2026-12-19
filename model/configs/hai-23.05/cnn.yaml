@@ -1,0 +1,24 @@
+name: cnn
+seed: 7
+dataset_version: "23.05"
+data:
+  root: data/processed/hai/23.05
+  train_splits: [train1, train2, train3, train4]
+  test_splits: [test1, test2]
+  val_fraction: 0.15
+  purge_seconds: 60
+scoring:
+  smooth_seconds: 10
+  target_false_alarms_per_day: 1.0
+model:
+  kind: cnn
+  window: 60
+  channels: 64
+  kernel_size: 3
+  layers: 5
+  epochs: 20
+  batch_size: 256
+  learning_rate: 0.001
+  train_stride: 10
+  patience: 3
+  threads: 4

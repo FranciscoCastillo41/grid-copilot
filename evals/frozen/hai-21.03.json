@@ -1,0 +1,108 @@
+{
+  "protocol": "ADR 0009",
+  "source_run_id": "hai-21.03-20261219T222456Z",
+  "git_sha": "e0e58334059eef01578b6bce7fac2e297e6ff322",
+  "dataset_version": "21.03",
+  "validation_splits": [
+    "test2",
+    "test4"
+  ],
+  "choices": {
+    "pca": {
+      "name": "pca",
+      "rule": {
+        "kind": "single",
+        "detector": "pca",
+        "k": 0.7937005259840997
+      },
+      "blend_line": null,
+      "val_f1": 0.5465403128391315,
+      "val_f1_guarded": 0.5401124298043679,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "cnn": {
+      "name": "cnn",
+      "rule": {
+        "kind": "single",
+        "detector": "cnn",
+        "k": 1.4859942891369482
+      },
+      "blend_line": null,
+      "val_f1": 0.151495780112695,
+      "val_f1_guarded": 0.1508110385352759,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "zscore": {
+      "name": "zscore",
+      "rule": {
+        "kind": "single",
+        "detector": "zscore",
+        "k": 1.0335577830070277
+      },
+      "blend_line": null,
+      "val_f1": 0.45898345491155085,
+      "val_f1_guarded": 0.4546867116182534,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "iforest": {
+      "name": "iforest",
+      "rule": {
+        "kind": "single",
+        "detector": "iforest",
+        "k": 4.0
+      },
+      "blend_line": null,
+      "val_f1": 0.0,
+      "val_f1_guarded": 0.0,
+      "val_false_alarms_per_day": 0.0,
+      "feasible": true
+    },
+    "cascade": {
+      "name": "cascade",
+      "rule": {
+        "kind": "cascade",
+        "k_tripwire": 0.7937005259840997,
+        "k_confirm": 0.5,
+        "window": 60
+      },
+      "blend_line": null,
+      "val_f1": 0.5057440077533726,
+      "val_f1_guarded": 0.46765607606914733,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "and": {
+      "name": "and",
+      "rule": {
+        "kind": "and",
+        "k_tripwire": 0.9361177424536049,
+        "k_confirm": 0.6511006035466159,
+        "window": 60
+      },
+      "blend_line": null,
+      "val_f1": 0.43610003541239956,
+      "val_f1_guarded": 0.4347864396209644,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "blend": {
+      "name": "blend",
+      "rule": {
+        "kind": "blend",
+        "w": 0.9,
+        "k": 0.5
+      },
+      "blend_line": 8.583630732481446,
+      "val_f1": 0.5479061424341881,
+      "val_f1_guarded": 0.545893733747785,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    }
+  },
+  "best_fusion": "blend",
+  "champion": "pca",
+  "champion_reason": "blend does not beat PCA by the ADR 0007 rule on held-out"
+}

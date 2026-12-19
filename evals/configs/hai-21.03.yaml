@@ -1,0 +1,13 @@
+# ADR 0009: labelled validation = test2 + test4; held-out = test1 + test3 + test5. Grid and budget: defaults
+# in grid_evals.calibrate.Grid (k 0.5-4.0 x anchor, 64 steps; W 0/30/60/120 s; w 0-1 by 0.1; <= 1 FA/day).
+name: hai-21.03
+dataset_version: "21.03"
+data_root: data/processed/hai/21.03
+detectors:
+  pca: model/configs/pca.yaml
+  cnn: model/configs/cnn.yaml
+  zscore: model/configs/zscore.yaml
+  iforest: model/configs/iforest.yaml
+validation_splits: [test2, test4]
+heldout_splits: [test1, test3, test5]
+bootstrap_resamples: 2000
