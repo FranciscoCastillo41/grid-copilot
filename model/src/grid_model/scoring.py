@@ -45,28 +45,36 @@ def count_events(scores: list[FloatArray], threshold: float) -> int:
     return sum(len(runs(np.nan_to_num(s, nan=-np.inf) > threshold)) for s in scores)
 
 
-def threshold_for_false_alarm_rate(val_scores: list[FloatArray], target_per_day: float) -> float:
-    """Lowest threshold whose alarm-event rate on (normal) validation data is at most `target_per_day`.
+def events_at_candidates(scores: list[FloatArray], candidates: FloatArray) -> npt.NDArray[np.int64]:
+    """`count_events(scores, c)` for every c at once, in O(n log n).
 
-    Candidates are the distinct validation score values; the threshold alarms on scores strictly above it.
-    Event count is not monotone in the threshold, so every candidate is checked from low to high on a
-    coarse grid, then refined. Validation is assumed to be attack-free (HAI train files are normal operation).
+    In one segment, the number of runs above t = (points above t) - (adjacent pairs both above t).
+    A pair is above t when its minimum is; pairs touching a NaN never join (NaN never alarms).
     """
-    finite = np.concatenate([s[~np.isnan(s)] for s in val_scores])
-    if finite.size == 0:
+    points = np.sort(np.concatenate([s[~np.isnan(s)] for s in scores]))
+    pair_mins = [np.minimum(s[:-1], s[1:]) for s in scores if s.size > 1]
+    pairs = np.concatenate(pair_mins) if pair_mins else np.array([])
+    pairs = np.sort(pairs[~np.isnan(pairs)])
+    above_points = points.size - np.searchsorted(points, candidates, side="right")
+    above_pairs = pairs.size - np.searchsorted(pairs, candidates, side="right")
+    return (above_points - above_pairs).astype(np.int64)
+
+
+def threshold_for_false_alarm_rate(val_scores: list[FloatArray], target_per_day: float) -> float:
+    """Stable threshold: the lowest validation score value t such that t **and every higher candidate** give
+    at most `target_per_day` alarm events per day on validation. Alarms fire on scores strictly above t.
+
+    The event count is not monotone in the threshold (raising it can split one long event into several),
+    so "the lowest passing value" can sit on an island just below failing values, where a small drift
+    would break the budget. The stable rule avoids that. Validation is assumed attack-free
+    (HAI train files are normal operation).
+    """
+    finite = [s[~np.isnan(s)] for s in val_scores]
+    candidates = np.unique(np.concatenate(finite)) if finite else np.array([])
+    if candidates.size == 0:
         raise ValueError("no finite validation scores")
-    days = sum(int(np.sum(~np.isnan(s))) for s in val_scores) / SECONDS_PER_DAY
+    days = sum(f.size for f in finite) / SECONDS_PER_DAY
     budget = int(np.floor(target_per_day * days))
-    candidates = np.unique(finite)
-    # Coarse pass over quantiles, then exact search between the last failing and first passing candidate.
-    grid = np.unique(np.quantile(candidates, np.linspace(0.0, 1.0, 513), method="lower"))
-    lo_value = -np.inf
-    for value in grid:
-        if count_events(val_scores, float(value)) <= budget:
-            hi_index = int(np.searchsorted(candidates, value))
-            lo_index = int(np.searchsorted(candidates, lo_value, side="right"))
-            for c in candidates[lo_index : hi_index + 1]:
-                if count_events(val_scores, float(c)) <= budget:
-                    return float(c)
-        lo_value = float(value)
-    return float(candidates[-1])
+    failing = np.flatnonzero(events_at_candidates(val_scores, candidates) > budget)
+    # The highest candidate always passes (nothing is strictly above it).
+    return float(candidates[failing[-1] + 1]) if failing.size else float(candidates[0])

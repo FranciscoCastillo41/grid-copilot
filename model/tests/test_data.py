@@ -115,6 +115,22 @@ def test_missing_output_file_refused(dataset: SyntheticDataset) -> None:
         load_split(dataset.root, "test1", DATASET_VERSION)
 
 
+def test_unlisted_parquet_file_refused(dataset: SyntheticDataset) -> None:
+    """A stale or extra part file that the manifest does not list must not be read unverified."""
+    features = dataset.root / "train1" / "features"
+    (features / "part-00001.parquet").write_bytes((features / "part-00000.parquet").read_bytes())
+    with pytest.raises(ManifestError, match="not listed"):
+        load_split(dataset.root, "train1", DATASET_VERSION)
+
+
+def test_infinite_values_refused(tmp_path: Path) -> None:
+    cols = signals(0, 50, seed=1, noise=0.05)
+    cols["P1_A"][10] = np.inf
+    write_split(tmp_path, "train1", _ts(0, 50), cols)
+    with pytest.raises(ManifestError, match="non-finite"):
+        load_split(tmp_path, "train1", DATASET_VERSION)
+
+
 def test_null_values_refused(tmp_path: Path) -> None:
     cols = signals(0, 50, seed=1, noise=0.05)
     cols["P1_A"][10] = np.nan  # written as a Parquet null

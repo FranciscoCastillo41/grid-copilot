@@ -5,7 +5,7 @@ import itertools
 import numpy as np
 import numpy.typing as npt
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from grid_model.scoring import (
@@ -174,12 +174,31 @@ def test_threshold_hand_example() -> None:
     assert threshold_for_false_alarm_rate([s], target_for_budget(0, 20)) == 5.0
 
 
-def test_threshold_non_monotone_event_count_takes_lowest_passing() -> None:
-    # t=1: one merged event; t=1.5: two events; t=5: none. Budget 1 -> the lowest candidate (1.0) passes.
+def test_threshold_non_monotone_event_count_takes_stable_threshold() -> None:
+    # t=1: one merged event (passes); t=1.5: two events (fails); t=5: none. Budget 1.
+    # 1.0 passes but sits below a failing candidate, so the stable rule returns 5.0.
     s = arr([1, 5, 1.5, 5, 1, 1, 1, 1])
     assert count_events([s], 1.0) == 1
     assert count_events([s], 1.5) == 2
-    assert threshold_for_false_alarm_rate([s], target_for_budget(1, 8)) == 1.0
+    assert threshold_for_false_alarm_rate([s], target_for_budget(1, 8)) == 5.0
+
+
+def test_threshold_regression_passing_island_below_failing_block() -> None:
+    """Review finding: low isolated spikes pass, a dense alternating block above them fails.
+
+    The old coarse/fine search returned a value inside the high block; the rule must return the lowest
+    candidate above which every candidate passes, and it must not depend on how many distinct values exist.
+    """
+    spikes: list[float] = []
+    for v in (0.1, 0.2, 0.3):
+        spikes += [0.0, v, 0.0]
+    block = np.empty(4000)
+    block[0::2] = 10.0 + np.arange(2000) * 5e-3  # 10..20
+    block[1::2] = 100.0 + np.arange(2000) * 5e-2  # 100..200
+    s = arr([*spikes, 0.0, *block.tolist(), 0.0])
+    got = threshold_for_false_alarm_rate([s], target_for_budget(1, s.size))
+    assert got == brute_force([s], 1)
+    assert count_events([s], got) <= 1
 
 
 def test_threshold_zero_budget_returns_max() -> None:
@@ -216,11 +235,14 @@ def test_threshold_single_sample() -> None:
 
 
 def brute_force(val_scores: list[FloatArray], budget: int) -> float:
+    """Reference for the stable rule: lowest candidate such that it and every higher candidate pass."""
     candidates = np.unique(np.concatenate([s[~np.isnan(s)] for s in val_scores]))
-    for c in candidates:
-        if count_events(val_scores, float(c)) <= budget:
-            return float(c)
-    return float(candidates[-1])
+    answer = float(candidates[-1])
+    for c in candidates[::-1]:
+        if count_events(val_scores, float(c)) > budget:
+            break
+        answer = float(c)
+    return answer
 
 
 small_scores = st.lists(
@@ -241,8 +263,23 @@ def test_threshold_matches_brute_force_and_respects_budget(segments: list[list[f
     assert result == brute_force(val, budget)
 
 
-def test_threshold_lowest_passing_candidate_with_many_distinct_scores() -> None:
-    """Over 513 distinct values forces the coarse-grid path; the answer must still be the lowest passing."""
+@settings(max_examples=30, deadline=None)
+@given(seed=st.integers(min_value=0, max_value=2**32 - 1), budget=st.integers(min_value=0, max_value=40))
+def test_threshold_matches_brute_force_with_many_distinct_values(seed: int, budget: int) -> None:
+    """Hundreds of distinct values, NaN gaps and clustered highs: where the old search was wrong."""
+    rng = np.random.default_rng(seed)
+    s = rng.exponential(1.0, size=int(rng.integers(600, 900)))
+    s[rng.random(s.size) < 0.05] += 5.0
+    s[rng.random(s.size) < 0.02] = np.nan
+    val = [s[: s.size // 2], s[s.size // 2 :]]
+    n_scored = int(np.sum(~np.isnan(s)))
+    result = threshold_for_false_alarm_rate(val, target_for_budget(budget, n_scored))
+    assert count_events(val, result) <= budget
+    assert result == brute_force(val, budget)
+
+
+def test_threshold_stable_candidate_with_many_distinct_scores() -> None:
+    """Thousands of distinct values; the answer must equal the brute-force stable threshold."""
     rng = np.random.default_rng(0)
     n = 3000
     s = rng.standard_normal(n)

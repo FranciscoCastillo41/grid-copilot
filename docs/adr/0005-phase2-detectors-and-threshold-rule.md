@@ -15,7 +15,7 @@ attack. Operators lose trust fast, so the false-alarm rate matters more than a f
    results come from the detector alone.
 2. **Primary model: causal dilated 1D-CNN forecaster.** Input: last 60 s of all varying tags; output: every
    tag at t+1, as last value + learned correction. 5 layers (dilation 1–16, kernel 3, 64 channels),
-   ~66k parameters. Score = the worst tag's forecast error divided by that tag's error spread on validation.
+   64,121 parameters. Score = the worst tag's forecast error divided by that tag's error spread on validation.
    Trained with Adam/MSE on every 10th window, early stopping on validation loss (patience 3).
 3. **Splits by time.** Validation = the last 15% of train rows by time (the tail of `train3`, 1.6 days).
    Fitting sees only rows earlier than every validation row.

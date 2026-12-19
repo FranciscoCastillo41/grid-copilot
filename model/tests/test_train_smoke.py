@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -25,9 +26,12 @@ ALL_KINDS = ["zscore", "pca", "iforest", "cnn"]
 ARTIFACTS = ["run.json", "metrics.json", "test_scores.parquet", "config.resolved.json"]
 
 
+FIXED_START = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+
 def _run(ds: SyntheticDataset, kind: str, tmp_path: Path, seed: int = 7) -> RunResult:
     config = write_config(ds, kind, tmp_path / "configs", seed=seed)
-    return run(config, tmp_path / f"artifacts-{kind}")
+    return run(config, tmp_path / f"artifacts-{kind}", started_at=FIXED_START)
 
 
 @pytest.mark.parametrize("kind", ALL_KINDS)
@@ -149,7 +153,7 @@ def test_normaliser_in_run_record_is_fitted_on_fit_rows_only(
 def test_cnn_runs_are_deterministic_for_a_seed(dataset: SyntheticDataset, tmp_path: Path) -> None:
     a = _run(dataset, "cnn", tmp_path / "a")
     b = _run(dataset, "cnn", tmp_path / "b")
-    assert a.run_id == b.run_id
+    assert a.config_id == b.config_id
     assert (a.out_dir / "metrics.json").read_text() == (b.out_dir / "metrics.json").read_text()
     assert a.threshold == b.threshold
     sa = pl.read_parquet(a.out_dir / "test_scores.parquet")
@@ -163,10 +167,32 @@ def test_cnn_runs_are_deterministic_for_a_seed(dataset: SyntheticDataset, tmp_pa
 def test_cnn_seed_changes_the_model(dataset: SyntheticDataset, tmp_path: Path) -> None:
     a = _run(dataset, "cnn", tmp_path / "a", seed=7)
     b = _run(dataset, "cnn", tmp_path / "b", seed=8)
-    assert a.run_id != b.run_id
+    assert a.config_id != b.config_id
     ra = json.loads((a.out_dir / "run.json").read_text())
     rb = json.loads((b.out_dir / "run.json").read_text())
     assert ra["model"]["history"] != rb["model"]["history"]
+
+
+def test_run_record_has_provenance(dataset: SyntheticDataset, tmp_path: Path) -> None:
+    result = _run(dataset, "zscore", tmp_path)
+    record = json.loads((result.out_dir / "run.json").read_text())
+    assert record["started_at"] == FIXED_START.isoformat()
+    assert record["run_id"] == result.run_id == f"{result.config_id}-20260102T030405000000Z"
+    assert record["config_id"] == result.config_id
+    assert result.config_id.endswith(record["config_hash"])
+    assert record["git_dirty"] in (True, False, None)
+    assert isinstance(record["git_sha"], str)
+
+
+def test_run_never_overwrites_an_earlier_result(dataset: SyntheticDataset, tmp_path: Path) -> None:
+    _run(dataset, "zscore", tmp_path)
+    with pytest.raises(FileExistsError):
+        _run(dataset, "zscore", tmp_path)
+
+
+def test_cnn_run_saves_weights(dataset: SyntheticDataset, tmp_path: Path) -> None:
+    result = _run(dataset, "cnn", tmp_path)
+    assert (result.out_dir / "weights.pt").is_file()
 
 
 def test_iforest_runs_are_deterministic_for_a_seed(dataset: SyntheticDataset, tmp_path: Path) -> None:
@@ -195,6 +221,7 @@ def test_test_split_without_labels_is_refused(tmp_path: Path) -> None:
     ds = build_dataset(tmp_path / "hai")
     split = load_split(ds.root, "test2", ds.dataset_version)
     seg = split.segments[0]
+    (ds.root / "test2" / "labels" / "part-00000.parquet").unlink()  # else refused as an unlisted file
     write_split(ds.root, "test2", seg.timestamps, {t: seg.values[:, i] for i, t in enumerate(split.tags)})
     with pytest.raises(ValueError, match="no attack labels"):
         _run(ds, "zscore", tmp_path)

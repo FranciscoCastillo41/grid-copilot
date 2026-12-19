@@ -8,8 +8,10 @@ from __future__ import annotations
 import json
 import logging
 import platform
+import random
 import subprocess
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 
@@ -31,7 +33,8 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class RunResult:
-    run_id: str
+    run_id: str  # unique per execution: <config_id>-<start time>
+    config_id: str  # <name>-<config hash>: identical for identical configs
     out_dir: Path
     threshold: float
     val_false_alarm_events: int
@@ -51,12 +54,21 @@ def build_detector(config: RunConfig, n_tags: int) -> Detector:
             return CNNDetector(m, config.seed, n_tags)
 
 
-def _git_sha() -> str:
+def _git(*args: str) -> str | None:
     try:
-        out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+        out = subprocess.run(["git", *args], capture_output=True, text=True, check=True)
     except (OSError, subprocess.CalledProcessError):
-        return "unknown"
+        return None
     return out.stdout.strip()
+
+
+def _git_state() -> dict[str, object]:
+    """Commit and whether the working tree had uncommitted changes, so a result traces to exact code."""
+    status = _git("status", "--porcelain", "--untracked-files=no")
+    return {
+        "git_sha": _git("rev-parse", "HEAD") or "unknown",
+        "git_dirty": None if status is None else status != "",
+    }
 
 
 def _smoothed(detector: Detector, seg: Segment, norm: Normaliser, window: int) -> FloatArray:
@@ -75,11 +87,15 @@ def _check_same_tags(splits: list[Split]) -> list[str]:
     return tags
 
 
-def run(config: RunConfig, artifacts: Path) -> RunResult:
+def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) -> RunResult:
+    """`started_at` is injectable so tests need no wall clock; it only names and stamps the run."""
+    random.seed(config.seed)
     np.random.seed(config.seed)  # noqa: NPY002 - belt and braces; all our own randomness uses explicit generators.
-    run_id = f"{config.name}-{config.hash()}"
+    started = started_at or datetime.now(UTC)
+    config_id = f"{config.name}-{config.hash()}"
+    run_id = f"{config_id}-{started.strftime('%Y%m%dT%H%M%S%fZ')}"
     out = artifacts / run_id
-    out.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=False)  # never overwrite an earlier result
 
     # 1. Train data only: fit / validation by time, tag selection, normaliser.
     train = _load(config, config.data.train_splits)
@@ -114,7 +130,7 @@ def run(config: RunConfig, artifacts: Path) -> RunResult:
                 raise ValueError(f"test split {split.name} has no attack labels")
             seg = select(seg_raw, all_tags, tags)
             scores = _smoothed(detector, seg, norm, w)
-            results.append(SegmentResult(scores, seg.labels if seg.labels is not None else seg_raw.labels))
+            results.append(SegmentResult(scores, seg_raw.labels))
             frames.append(
                 pl.DataFrame(
                     {
@@ -133,7 +149,10 @@ def run(config: RunConfig, artifacts: Path) -> RunResult:
     (out / "config.resolved.json").write_text(config.model_dump_json(indent=2) + "\n")
     record = {
         "run_id": run_id,
-        "git_sha": _git_sha(),
+        "config_id": config_id,
+        "config_hash": config.hash(),
+        "started_at": started.isoformat(),
+        **_git_state(),
         "seed": config.seed,
         "dataset_version": config.dataset_version,
         "manifests": {s.name: s.manifest_sha256 for s in [*train, *test]},
@@ -157,4 +176,6 @@ def run(config: RunConfig, artifacts: Path) -> RunResult:
     }
     (out / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     (out / "metrics.json").write_text(json.dumps(metrics.to_json(), indent=2) + "\n")
-    return RunResult(run_id, out, threshold, val_events, metrics)
+    if isinstance(detector, CNNDetector):
+        detector.save(out / "weights.pt")  # gitignored; input to the ONNX export step
+    return RunResult(run_id, config_id, out, threshold, val_events, metrics)

@@ -109,7 +109,17 @@ def read_manifest(split_dir: Path, dataset_version: str) -> tuple[Manifest, str]
             raise ManifestError(f"{path}: output {entry.path} is missing")
         if _sha256(out) != entry.sha256:
             raise ManifestError(f"{path}: output {entry.path} does not match its sha256")
+    for kind in ("features", "labels"):
+        listed = {e.path for e in manifest.outputs if e.path.startswith(f"{kind}/")}
+        on_disk = {f"{kind}/{f.name}" for f in (split_dir / kind).glob("*.parquet")}
+        if on_disk - listed:
+            raise ManifestError(f"{path}: {sorted(on_disk - listed)} not listed in the manifest")
     return manifest, hashlib.sha256(text).hexdigest()
+
+
+def _outputs(split_dir: Path, manifest: Manifest, kind: str) -> list[Path]:
+    """The verified files of one kind (`features` or `labels`), exactly as the manifest lists them."""
+    return sorted(split_dir / e.path for e in manifest.outputs if e.path.startswith(f"{kind}/"))
 
 
 def contiguous_runs(timestamps: IntArray) -> list[tuple[int, int]]:
@@ -131,7 +141,10 @@ def load_split(root: Path, split: str, dataset_version: str) -> Split:
     """Load one split. Null sensor values are refused (v1 has no fill policy; see ADR 0004)."""
     split_dir = root / split
     manifest, manifest_hash = read_manifest(split_dir, dataset_version)
-    features = pl.read_parquet(split_dir / "features" / "*.parquet").sort("timestamp")
+    feature_files = _outputs(split_dir, manifest, "features")
+    if not feature_files:
+        raise ManifestError(f"{split}: manifest lists no feature files")
+    features = pl.read_parquet(feature_files).sort("timestamp")
     missing = [t for t in manifest.tags if t not in features.columns]
     if missing:
         raise ManifestError(f"{split}: tags in manifest but not in features: {missing}")
@@ -142,7 +155,10 @@ def load_split(root: Path, split: str, dataset_version: str) -> Split:
 
     labels: IntArray | None = None
     if LABEL_COLUMN in manifest.labels:
-        label_frame = pl.read_parquet(split_dir / "labels" / "*.parquet").sort("timestamp")
+        label_files = _outputs(split_dir, manifest, "labels")
+        if not label_files:
+            raise ManifestError(f"{split}: manifest lists label {LABEL_COLUMN!r} but no label files")
+        label_frame = pl.read_parquet(label_files).sort("timestamp")
         if not np.array_equal(label_frame["timestamp"].cast(pl.Int64).to_numpy(), timestamps):
             raise ManifestError(f"{split}: label timestamps do not match feature timestamps")
         labels = label_frame[LABEL_COLUMN].cast(pl.Int64).to_numpy()

@@ -9,6 +9,7 @@ looks plausible.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
@@ -75,6 +76,8 @@ class CNNDetector:
             if ends.size:
                 xs.append(gather_windows(seg, ends, self.config.window))
                 ys.append(seg[ends])
+        if not xs:
+            raise ValueError(f"no segment is longer than window={self.config.window} s")
         return (
             torch.from_numpy(np.concatenate(xs)).float(),
             torch.from_numpy(np.concatenate(ys)).float(),
@@ -91,6 +94,8 @@ class CNNDetector:
 
     def fit(self, fit: list[FloatArray], val: list[FloatArray]) -> None:
         cfg = self.config
+        # Process-wide torch settings: a run is one process (CLI), so setting them here is safe and keeps
+        # every knob that changes results inside this detector's config.
         torch.set_num_threads(cfg.threads)
         torch.use_deterministic_algorithms(True)
         torch.manual_seed(self.seed)
@@ -143,6 +148,9 @@ class CNNDetector:
         ready = ~np.isnan(residual).any(axis=1)
         scores[ready] = max_normalised_residual(residual[ready], self.scale)
         return scores
+
+    def save(self, path: Path) -> None:
+        torch.save(self.net.state_dict(), path)
 
     def describe(self) -> dict[str, object]:
         return {
