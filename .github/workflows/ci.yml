@@ -8,7 +8,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Free: runs on the self-hosted runner on the owner's Mac (GitHub-hosted minutes are off).
+    # It only picks up jobs while the Mac is awake and the runner is running.
+    runs-on: [self-hosted, macOS]
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
