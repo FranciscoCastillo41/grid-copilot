@@ -1,6 +1,10 @@
 //! Composes read → validate → write for one input file.
 
+use std::fs::File;
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+
+use flate2::read::MultiGzDecoder;
 
 use hai_schema::{IssueCounts, Policy, SCHEMA_VERSION, SourceTz, format_utc_ms};
 use tracing::{info, warn};
@@ -190,6 +194,9 @@ pub fn label_file_for(features: &Path) -> Option<PathBuf> {
 /// files must keep the same number of rows over the same time range; the consumer then checks the
 /// timestamps row for row when it reads them.
 ///
+/// A label file whose times stop at the minute (HAI 23.05's `label-test2.csv`) is first restamped from its
+/// features by row; see [`restamp_minute_labels`].
+///
 /// # Errors
 /// File-level failures, or [`IngestError::LabelMismatch`].
 pub fn ingest_with_labels(
@@ -221,8 +228,13 @@ pub fn ingest_with_labels(
         .out_root
         .join(&opts.dataset_version)
         .join(split_name(labels));
+    let restamp_dir = opts
+        .out_root
+        .join(&opts.dataset_version)
+        .join(format!(".restamp-{}", manifest.split));
     let result = (|| {
-        let label_manifest = ingest_file(labels, opts)?;
+        let restamped = restamp_minute_labels(features, labels, &restamp_dir)?;
+        let label_manifest = ingest_file(restamped.as_deref().unwrap_or(labels), opts)?;
         if !label_manifest.tags.is_empty() {
             return Err(mismatch(format!(
                 "has non-label columns {:?}",
@@ -251,15 +263,123 @@ pub fn ingest_with_labels(
         manifest.outputs.push(FileEntry::hash(&to, rel.to_owned())?);
         Ok(())
     })();
-    if scratch.exists()
-        && let Err(e) = std::fs::remove_dir_all(&scratch)
-    {
-        warn!(path = %scratch.display(), error = %e, "could not remove the scratch label split");
+    for dir in [&scratch, &restamp_dir] {
+        if dir.exists()
+            && let Err(e) = std::fs::remove_dir_all(dir)
+        {
+            warn!(path = %dir.display(), error = %e, "could not remove a scratch directory");
+        }
     }
     result?;
     manifest.write(&manifest_path)?;
     info!(split = manifest.split, labels = ?manifest.labels, "paired separate label file");
     Ok(manifest)
+}
+
+fn open_text(path: &Path) -> Result<Box<dyn Read>, IngestError> {
+    let file = File::open(path).map_err(IngestError::io(path))?;
+    Ok(if path.extension().is_some_and(|e| e == "gz") {
+        Box::new(MultiGzDecoder::new(BufReader::new(file)))
+    } else {
+        Box::new(BufReader::new(file))
+    })
+}
+
+/// `2022-08-17 0:00` → `2022-08-17 00:00`; `None` for any other shape (a time with seconds included).
+fn minute_key(ts: &str) -> Option<String> {
+    let (date, time) = ts.trim().split_once(' ')?;
+    let (h, m) = time.split_once(':')?;
+    let (h, m): (u8, u8) = (h.parse().ok()?, m.parse().ok()?);
+    (date.len() == 10 && h < 24 && m < 60).then(|| format!("{date} {h:02}:{m:02}"))
+}
+
+/// HAI 23.05's `label-test2.csv` writes its times to the minute with the hour unpadded (`2022-08-17 0:00`),
+/// while its features are per second. When a label file has that shape, write a copy into `dir` whose
+/// times are the feature file's, row by row, and return its path; `None` when the label times already
+/// carry seconds. The copy is only written when both files have the same number of rows and every label
+/// row's minute is its feature row's minute; anything else is [`IngestError::LabelMismatch`].
+///
+/// # Errors
+/// I/O and CSV failures, or [`IngestError::LabelMismatch`].
+pub fn restamp_minute_labels(
+    features: &Path,
+    labels: &Path,
+    dir: &Path,
+) -> Result<Option<PathBuf>, IngestError> {
+    let mismatch = |reason: String| IngestError::LabelMismatch {
+        path: labels.to_owned(),
+        reason,
+    };
+    let csv_err = |path: &Path| {
+        let path = path.to_owned();
+        move |source| IngestError::Csv { path, source }
+    };
+    let mut label_rows = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .from_reader(open_text(labels)?)
+        .into_records();
+    let header = match label_rows.next() {
+        Some(r) => r.map_err(csv_err(labels))?,
+        None => return Ok(None),
+    };
+    let mut label_rows = label_rows.peekable();
+    let minute_shaped = match label_rows.peek() {
+        Some(Ok(first)) => first.get(0).and_then(minute_key).is_some(),
+        _ => false,
+    };
+    if !minute_shaped {
+        return Ok(None);
+    }
+    let mut feature_rows = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .from_reader(open_text(features)?)
+        .into_records();
+
+    std::fs::create_dir_all(dir).map_err(IngestError::io(dir))?;
+    let name = labels
+        .file_name()
+        .map(|n| n.to_string_lossy().trim_end_matches(".gz").to_owned())
+        .unwrap_or_default();
+    let out = dir.join(name);
+    let mut w = BufWriter::new(File::create(&out).map_err(IngestError::io(&out))?);
+    let line = |w: &mut BufWriter<File>, first: &str, rest: &csv::StringRecord| {
+        let mut s = first.to_owned();
+        for cell in rest.iter().skip(1) {
+            s.push(',');
+            s.push_str(cell.trim());
+        }
+        s.push('\n');
+        w.write_all(s.as_bytes()).map_err(IngestError::io(&out))
+    };
+    line(&mut w, header.get(0).unwrap_or_default().trim(), &header)?;
+    let mut row = 0_usize;
+    loop {
+        match (label_rows.next(), feature_rows.next()) {
+            (None, None) => break,
+            (Some(l), Some(f)) => {
+                row += 1;
+                let (l, f) = (l.map_err(csv_err(labels))?, f.map_err(csv_err(features))?);
+                let ts = f.get(0).unwrap_or_default().trim();
+                let label_min = l.get(0).and_then(minute_key);
+                if label_min.is_none() || ts.get(..16) != label_min.as_deref() {
+                    return Err(mismatch(format!(
+                        "row {row}: label time {:?} is not the minute of feature time {ts:?}",
+                        l.get(0).unwrap_or_default()
+                    )));
+                }
+                line(&mut w, ts, &l)?;
+            }
+            (l, _) => {
+                let longer = if l.is_some() { "label" } else { "feature" };
+                return Err(mismatch(format!(
+                    "minute-resolution labels must pair by row, but the {longer} file has more than {row} rows"
+                )));
+            }
+        }
+    }
+    w.flush().map_err(IngestError::io(&out))?;
+    warn!(labels = %labels.display(), rows = row, "label times stop at the minute; restamped from the features by row");
+    Ok(Some(out))
 }
 
 #[cfg(test)]
