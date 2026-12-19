@@ -14,7 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
-      - uses: dtolnay/rust-toolchain@stable
+      # Same version as ingest/rust-toolchain.toml: @stable sets RUSTUP_TOOLCHAIN and overrides the pin.
+      - uses: dtolnay/rust-toolchain@1.97.0
         with: { components: "rustfmt, clippy" }
       - uses: taiki-e/install-action@v2
         with: { tool: "cargo-nextest,cargo-deny" }
