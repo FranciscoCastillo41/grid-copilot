@@ -1,24 +1,24 @@
 # Status
 
-Current phase: 2 (mini model), first PR in review. Phase 1 PRs #1 and #2 merged; open items below.
-Dataset: HAI 21.03 (ADR 0002). Ingest: all 8 files in 4.35 s on 4 cores; 45 tests pass.
-Phase 2: 4 detectors trained and scored (ADR 0006, Accepted); PCA leads.
+Current phase: 3 (evals). Phases 1 and 2 merged; Phase 3 PR open; final exam (HAI 23.05) pending on the Mac.
+Dataset: HAI 21.03 (ADR 0002); 23.05 label files supported for the exam. ADRs 0006, 0007, 0009 accepted.
 
 Open items, Phase 1 (see the roadmap in `ingest/README.md`): forward-fill policy, out-of-range checks,
 ≥1M rows/s/core (now ~373k on 4 cores), `hai-replay`. Contract `sensor_frame.v1` merged (ADR 0008). ADRs 0002–0005 Proposed.
 
 Open items, Phase 2 DoD (see `model/README.md`): ONNX export + parity test + model card
 (`model_artifact.v1`, needs onnx/onnxruntime approval), MLflow or an ADR for run.json-only tracking,
-Rust/Python windowing golden test (needs `serve/infer`), CI smoke-train (Actions not running),
-switch `model/` to the `sensor_frame` package loader. ADRs 0006 and 0007 accepted.
+Rust/Python windowing golden test (needs `serve/infer`), CI smoke-train.
 
-Next (Phase 3): labelled validation set, then hybrid PCA tripwire + CNN confirm (ADR 0007).
+Phase 3 (ADR 0009): split fixed before results; rules frozen on 21.03 test2+test4; champion PCA. Held-out 21.03:
+21/25 caught, 0.36 FA/day, median TTD 24 s (`docs/phase3-scorecard.md`). Next: `just final-exam` on the Mac.
+Open: eval_report.v1 contract, ablations, CI regression gate, eTaPR goldens from the real reference.
 
 | Phase | Gate | Date |
 |---|---|---|
 | 1 Data pipeline | in progress | |
 | 2 Mini model | in progress: 1/6 DoD items pass (reproducibility) | 2026-12-19 |
-| 3 Evals | not started | |
+| 3 Evals | in progress: harness + 21.03 results; exam pending | 2026-12-19 |
 | 4 Serving | not started | |
 | Dashboard | not started | |
 | 5 Agents | not started | |

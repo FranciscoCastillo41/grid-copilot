@@ -1,0 +1,40 @@
+# evals: Phase 3 honest scoring
+
+Scores every detector and the hybrid rules on HAI, chooses alarm lines on labelled validation only, and runs the
+final exam once. Standard: [`docs/standards/03-evals.md`](../docs/standards/03-evals.md). Protocol:
+[ADR 0009](../docs/adr/0009-phase3-evaluation-protocol.md). Results: [`docs/phase3-scorecard.md`](../docs/phase3-scorecard.md).
+
+## Run it
+
+```bash
+just eval              # smoke suite: tests on synthetic data, incl. full validate + exam flow (~30 s)
+just eval-validate     # 21.03: fit, calibrate on test2+test4, freeze, score held-out once (~20 min, CNN on CPU)
+just eval-seeds        # CNN drift study: 5 seeds, validation only (~1 h)
+just final-exam        # ONCE, on the Mac: fetch + ingest 23.05, retrain, apply evals/frozen/hai-21.03.json
+uv run evals compare-scores <run A> <run B>   # Phase 2 runs of one config on two machines
+```
+
+`just final-exam` refuses a dirty tree, a frozen file whose parameters do not hash to the value in
+`configs/hai-23.05-exam.yaml`, 23.05 configs whose hyperparameters differ from 21.03's, and any second run (a
+lock is written to `evals/results/` before exam labels are read). Commit `evals/results/hai-23.05-exam.*` and
+the lock together.
+
+## What is here
+
+| Module | Job |
+|---|---|
+| `etapr.py` | eTaPR (θp 0.5, θr 0.1, δ 0), vectorised; tested against a line-by-line port of the reference |
+| `events.py` | Tracks, events caught, strict false alarms (post-attack ones counted separately), time to detect |
+| `metrics.py` | One rule on one pile: all metrics + 95% bootstrap CIs over event blocks |
+| `fusion.py` | Single, cascade, AND, blend; causal; lines relative to label-free train-tail anchors |
+| `calibrate.py` | Max validation eTaPR F1 under 1 FA/day with a ±1-grid-step knife-edge guard |
+| `pipeline.py` | `run_validation` (freeze before held-out labels), `run_exam` (lock before exam labels), seed study |
+| `drift.py` | Score-noise sensitivity, Phase 2 score-file comparison |
+
+## Known limits
+
+- eTaPR parity with the actual reference code (not just the port) needs `tests/golden/etapr_reference.json`:
+  generate it with `tests/golden/make_etapr_golden.py` (instructions inside); the test reading it skips until then.
+- Not done from the Phase 3 DoD: `eval_report.v1` contract in `contracts/`, data ablations (4 variants), CI
+  regression gate with `evals/baselines/`, plots.
+- 23.05 label files carry no per-process columns, so the exam has no per-process breakdown.
