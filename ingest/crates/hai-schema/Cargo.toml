@@ -1,0 +1,19 @@
+[package]
+name = "hai-schema"
+description = "Types for the sensor_frame.v1 contract: column roles, timestamp parsing, validation issues and policies."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arrow-schema.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

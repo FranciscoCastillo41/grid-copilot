@@ -1,0 +1,58 @@
+//! Errors that stop a whole file. Bad *rows* are never errors: they are
+//! counted in [`hai_schema::IssueCounts`].
+
+use std::path::PathBuf;
+
+use thiserror::Error;
+
+/// A failure that makes a file impossible to ingest.
+#[derive(Debug, Error)]
+pub enum IngestError {
+    /// Could not open, read or write a file.
+    #[error("I/O error on {path}: {source}")]
+    Io {
+        /// File involved.
+        path: PathBuf,
+        /// Underlying error.
+        source: std::io::Error,
+    },
+    /// The CSV header is missing or unusable.
+    #[error("bad header in {path}: {reason}")]
+    Header {
+        /// File involved.
+        path: PathBuf,
+        /// What was wrong.
+        reason: String,
+    },
+    /// The CSV reader failed in a way that is not a single bad row
+    /// (for example a truncated gzip stream).
+    #[error("CSV error in {path}: {source}")]
+    Csv {
+        /// File involved.
+        path: PathBuf,
+        /// Underlying error.
+        source: csv::Error,
+    },
+    /// The time axis is broken beyond what the row policy can absorb.
+    #[error("time axis error: {0}")]
+    TimeAxis(String),
+    /// An output path would escape the output root (bad dataset version or split name).
+    #[error("unsafe output name {0:?}: use letters, digits, '.', '-' or '_' only")]
+    UnsafeName(String),
+    /// Building an Arrow array or batch failed (a bug, not bad data).
+    #[error("Arrow error: {0}")]
+    Arrow(#[from] arrow_schema::ArrowError),
+    /// Writing Parquet failed.
+    #[error("Parquet error: {0}")]
+    Parquet(#[from] parquet::errors::ParquetError),
+    /// Serialising the manifest failed.
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+impl IngestError {
+    pub(crate) fn io(path: impl Into<PathBuf>) -> impl FnOnce(std::io::Error) -> Self {
+        let path = path.into();
+        move |source| Self::Io { path, source }
+    }
+}

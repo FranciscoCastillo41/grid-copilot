@@ -1,11 +1,17 @@
 # Status
 
-Current phase: 0 (setup)
-Next: Phase 1 data pipeline. First task: download HAI, pick dataset version, write ADR 0002 (missing-data policy).
+Current phase: 1 (data pipeline), first PR in review.
+Dataset: HAI 21.03 (ADR 0002). Ingest works end to end on all 8 files; 33 tests pass.
+
+Open items (Phase 1 DoD), see `ingest/README.md` exercises:
+- Forward-fill policy, out-of-range checks (needs contract ranges)
+- Throughput 170k → ≥1M rows/s/core (`ingest/BENCHMARKS.md`)
+- `hai-replay`, `sensor_frame.v1` contract files + Python consumer test
+- ADRs 0002–0004 are Proposed: accept or amend
 
 | Phase | Gate | Date |
 |---|---|---|
-| 1 Data pipeline | not started | |
+| 1 Data pipeline | in progress | |
 | 2 Mini model | not started | |
 | 3 Evals | not started | |
 | 4 Serving | not started | |

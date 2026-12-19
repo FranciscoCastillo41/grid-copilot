@@ -1,0 +1,22 @@
+[package]
+name = "hai-cli"
+description = "Command-line entry point for the HAI ingest pipeline."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "hai-cli"
+path = "src/main.rs"
+
+[dependencies]
+hai-schema.workspace = true
+hai-ingest.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
