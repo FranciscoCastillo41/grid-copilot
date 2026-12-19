@@ -19,11 +19,15 @@ labels, and a model that sees them, or a threshold tuned on test data, produces 
    equality plus schema conformance to `columns.json`; the Python consumer test validates it against the
    JSON Schema and loads it. Both sides test identical bytes, so neither can drift alone.
 3. **Reference consumer** `contracts/python` (package `sensor_frame`): verified loading (manifest required,
-   versions, sizes and sha256, no unlisted files, exact columns and types, strictly increasing 1 s grid),
-   features and labels behind separate calls, `time_holdout` and `assert_disjoint`.
+   versions, sizes and sha256, no unlisted files, output paths confined to the split's own `features/` and
+   `labels/`, exact columns and types, strictly increasing timestamps, off-grid step count equal to the
+   manifest's), features and labels behind separate calls, `time_holdout` (with a required `purge_s` gap)
+   and `assert_disjoint`.
 4. **Leakage rules are part of the contract:** labels live in a separate file; no feature is named
    `attack*`, `label`, `time` or `timestamp` (enforced by producer test, JSON Schema and loader, even when
-   the manifest and hashes are consistent); splits are by time; test splits inform no choice.
+   the manifest and hashes are consistent). These are name checks: they stop accidental leaks under HAI's
+   label names, not a label deliberately renamed to look like a tag. Splits are by time with a purge gap;
+   test splits inform no choice.
 5. **Dependencies (new project, `contracts/python`):** runtime `polars` and `pydantic`, both already used by
    `model/`. Dev: `jsonschema`, so the JSON Schema is executed rather than just documented (hand-checking
    2020-12 keywords like `prefixItems` and `$ref` would be an untested reimplementation); plus `pytest`,
@@ -43,11 +47,15 @@ labels, and a model that sees them, or a threshold tuned on test data, produces 
   decides whether one labelled test file becomes validation, ADR 0006), not a property of a split on disk.
 
 **Consequences:** Any byte change to ingest output now fails the producer test until the fixture is
-regenerated, which is the intent: an output change is a contract change. `model/`'s loader duplicates
+regenerated, which is the intent: an output change is a contract change. The strict JSON Schema means a
+minor (additive) bump still makes old *validators* reject new manifests; old *readers* (pydantic,
+`extra="ignore"`) keep working. Manifest provenance is `producer` only (no git SHA or run time); adding
+those is a minor bump, and the producer test would then have to exclude them from the byte comparison. `model/`'s loader duplicates
 `sensor_frame.load`; once PR 3 merges it should depend on `contracts/python` by path and delete its copy.
 `just check` now runs the contract tests (`check-contracts`).
 
-**Verification:** `just check-contracts` (43 Python tests: JSON Schema on the fixture and on leaky manifests,
-refusals for missing manifest, tampered bytes, unlisted files, wrong versions, leaked label columns,
-naive or unordered timestamps; time-holdout property test) and `cargo nextest run -p hai-ingest --test
+**Verification:** `just check-contracts` (54 Python tests: JSON Schema on the fixture and on leaky manifests,
+refusals for missing manifest, tampered bytes, unlisted or duplicated files, paths into another split,
+wrong versions, leaked label columns, naive, null, duplicate, backwards or uncounted off-grid timestamps;
+time-holdout property test with purge) and `cargo nextest run -p hai-ingest --test
 contract` (3 tests). A mutation check: editing one byte of a golden manifest makes the producer test fail.

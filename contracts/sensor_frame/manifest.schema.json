@@ -59,13 +59,14 @@
     "labels": {
       "description": "Label columns after `timestamp` in the label file, in file order. Empty when the split has no labels.",
       "type": "array",
-      "items": { "type": "string", "pattern": "^([Aa][Tt][Tt][Aa][Cc][Kk].*|[Ll][Aa][Bb][Ee][Ll])$" },
+      "items": { "type": "string", "pattern": "^([Aa][Tt][Tt][Aa][Cc][Kk][\\s\\S]*|[Ll][Aa][Bb][Ee][Ll])$" },
       "uniqueItems": true
     },
     "outputs": {
       "description": "Every Parquet file of the split, path relative to the split directory, with its hash.",
       "type": "array",
       "minItems": 1,
+      "uniqueItems": true,
       "items": {
         "allOf": [
           { "$ref": "#/$defs/file" },
@@ -159,7 +160,7 @@
     "tag_name": {
       "type": "string",
       "minLength": 1,
-      "not": { "pattern": "^([Aa][Tt][Tt][Aa][Cc][Kk].*|[Ll][Aa][Bb][Ee][Ll]|[Tt][Ii][Mm][Ee]|[Tt][Ii][Mm][Ee][Ss][Tt][Aa][Mm][Pp])$" }
+      "not": { "pattern": "^([Aa][Tt][Tt][Aa][Cc][Kk][\\s\\S]*|[Ll][Aa][Bb][Ee][Ll]|[Tt][Ii][Mm][Ee]|[Tt][Ii][Mm][Ee][Ss][Tt][Aa][Mm][Pp])$" }
     },
     "action": { "enum": ["drop_row", "keep_first", "set_null", "flag"] },
     "count": { "type": "integer", "minimum": 0 },

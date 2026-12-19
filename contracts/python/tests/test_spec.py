@@ -54,6 +54,7 @@ def test_golden_manifests_satisfy_the_json_schema(split: str) -> None:
         ("tags", ["P1_FT01", "Attack_P1"]),
         ("tags", ["P1_FT01", "label"]),
         ("tags", ["time"]),
+        ("tags", ["attack\nx"]),
         ("labels", ["P1_FT01"]),
         ("schema_version", "sensor_frame.v2"),
         ("split", "validation1"),
@@ -83,6 +84,8 @@ def test_json_schema_rejects_unknown_fields() -> None:
         ("P1_FT01", False),
         ("P2_VTR01", False),
         ("labelled_flow", False),
+        (" attack ", True),
+        ("\u0130label", False),  # non-ASCII is not folded, matching Rust and the JSON Schema
     ],
 )
 def test_forbidden_feature_names(name: str, forbidden: bool) -> None:

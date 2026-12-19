@@ -7,7 +7,7 @@ from pathlib import Path
 from sensor_frame import open_split, time_holdout
 
 train = open_split(Path("data/processed/hai/21.03/train1"), "21.03")  # verifies manifest + hashes
-fit, validation = time_holdout(train.features(), 0.15)  # by time; no labels loaded
+fit, validation = time_holdout(train.features(), 0.15, purge_s=60)  # by time; no labels loaded
 
 test = open_split(Path("data/processed/hai/21.03/test1"), "21.03")
 labels = test.labels()  # scoring only

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,6 +35,9 @@ from sensor_frame.contract import (
 )
 
 TIMESTAMP_DTYPE = pl.Datetime("ms", "UTC")
+# Same pattern as `outputs[].path` in manifest.schema.json. A manifest may name only files in its own split
+# directory; otherwise `train1` could point at `../test1/...` and serve test data as training data.
+OUTPUT_PATH = re.compile(r"(features|labels)/part-[0-9]{5}\.parquet")
 
 
 class ContractError(ValueError):
@@ -50,6 +54,7 @@ class FileEntry(BaseModel):
 class Issues(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
     rows_written: int
+    off_grid_steps: int
 
 
 class Manifest(BaseModel):
@@ -99,7 +104,14 @@ def read_manifest(split_dir: Path, dataset_version: str) -> Manifest:
     leaked = [t for t in manifest.tags if is_forbidden_feature_name(t)]
     if leaked:
         raise ContractError(f"{path}: label or time columns listed as feature tags: {leaked}")
+    paths = [e.path for e in manifest.outputs]
+    if len(set(paths)) != len(paths):
+        raise ContractError(f"{path}: an output is listed twice")
     for entry in manifest.outputs:
+        if not OUTPUT_PATH.fullmatch(entry.path):
+            raise ContractError(
+                f"{path}: output path {entry.path!r} is not features/ or labels/part-NNNNN.parquet"
+            )
         out = split_dir / entry.path
         if not out.is_file():
             raise ContractError(f"{path}: output {entry.path} is missing")
@@ -114,6 +126,11 @@ def read_manifest(split_dir: Path, dataset_version: str) -> Manifest:
         )
         if unlisted:
             raise ContractError(f"{path}: {unlisted} not listed in the manifest")
+    has_label_files = any(p.startswith(f"{LABELS_DIR}/") for p in paths)
+    if bool(manifest.labels) != has_label_files:
+        raise ContractError(
+            f"{path}: label columns {manifest.labels} but label files present: {has_label_files}"
+        )
     return manifest
 
 
@@ -155,7 +172,11 @@ class SensorFrame:
             raise ContractError(
                 f"{self.name}: {frame.height} feature rows, manifest says {self.manifest.issues.rows_written}"
             )
-        _check_time_axis(self.name, frame[TIMESTAMP])
+        off_grid = _check_time_axis(self.name, frame[TIMESTAMP])
+        if off_grid != self.manifest.issues.off_grid_steps:
+            raise ContractError(
+                f"{self.name}: {off_grid} off-grid steps, manifest says {self.manifest.issues.off_grid_steps}"
+            )
         return frame
 
     def labels(self) -> pl.DataFrame:
@@ -177,6 +198,8 @@ class SensorFrame:
         if bad_types:
             raise ContractError(f"{self.name}: label columns with the wrong type: {bad_types}")
         _check_time_axis(self.name, frame[TIMESTAMP])
+        # The feature timestamps are re-read rather than re-checked: equality with label timestamps that just
+        # passed the same checks is enough.
         features_ts = pl.read_parquet(self._files(FEATURES_DIR), columns=[TIMESTAMP])[TIMESTAMP]
         if not frame[TIMESTAMP].equals(features_ts):
             raise ContractError(f"{self.name}: label timestamps do not match feature timestamps")
@@ -187,14 +210,15 @@ class SensorFrame:
         return frame
 
 
-def _check_time_axis(split: str, timestamps: pl.Series) -> None:
+def _check_time_axis(split: str, timestamps: pl.Series) -> int:
+    """Refuse null, duplicate or backwards timestamps. Return the number of steps that are not a whole
+    number of seconds: ingest keeps those rows and counts them, so the caller compares with the manifest."""
     if timestamps.null_count():
         raise ContractError(f"{split}: null timestamps")
     steps = timestamps.cast(pl.Int64).diff().drop_nulls()
     if (steps <= 0).any():
         raise ContractError(f"{split}: timestamps are not strictly increasing")
-    if (steps % STEP_MS != 0).any():
-        raise ContractError(f"{split}: timestamps are off the {STEP_MS} ms grid")
+    return int((steps % STEP_MS != 0).sum())
 
 
 def open_split(split_dir: Path, dataset_version: str) -> SensorFrame:

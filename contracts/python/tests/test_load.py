@@ -82,7 +82,7 @@ def test_refuses_a_modified_parquet_file(golden_copy: Path) -> None:
 
 def test_refuses_a_missing_output(golden_copy: Path) -> None:
     (golden_copy / "test1" / "labels" / "part-00000.parquet").unlink()
-    with pytest.raises(ContractError, match="missing"):
+    with pytest.raises(ContractError, match=r"output labels/part-00000\.parquet is missing"):
         open_split(golden_copy / "test1", DATASET_VERSION)
 
 
@@ -108,8 +108,45 @@ def test_refuses_another_contract_major(golden_copy: Path) -> None:
 
 def test_refuses_a_manifest_moved_to_another_split(golden_copy: Path) -> None:
     _edit_manifest(golden_copy / "test1", split="train1")
-    with pytest.raises(ContractError, match="split"):
+    with pytest.raises(ContractError, match="manifest is for split"):
         open_split(golden_copy / "test1", DATASET_VERSION)
+
+
+def test_refuses_a_manifest_that_points_at_another_splits_files(golden_copy: Path) -> None:
+    # Hashes and sizes are right, so only the path rule stops train1 from serving test1's data.
+    train, test = golden_copy / "train1", golden_copy / "test1"
+    stolen = test / "features" / "part-00000.parquet"
+    manifest = json.loads((train / "manifest.json").read_text())
+    for entry in manifest["outputs"]:
+        if entry["path"].startswith("features/"):
+            entry.update(
+                path="features/../../test1/features/part-00000.parquet",
+                sha256=sha256_file(stolen),
+                bytes=stolen.stat().st_size,
+            )
+    (train / "manifest.json").write_text(json.dumps(manifest))
+    (train / "features" / "part-00000.parquet").unlink()
+    with pytest.raises(ContractError, match=r"is not features/ or labels/part-NNNNN\.parquet"):
+        open_split(train, DATASET_VERSION)
+
+
+def test_refuses_an_output_listed_twice(golden_copy: Path) -> None:
+    split = golden_copy / "test1"
+    manifest = json.loads((split / "manifest.json").read_text())
+    manifest["outputs"].append(manifest["outputs"][0])
+    (split / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ContractError, match="listed twice"):
+        open_split(split, DATASET_VERSION)
+
+
+def test_refuses_label_columns_without_label_files(golden_copy: Path) -> None:
+    split = golden_copy / "test1"
+    manifest = json.loads((split / "manifest.json").read_text())
+    manifest["outputs"] = [e for e in manifest["outputs"] if not e["path"].startswith("labels/")]
+    (split / "manifest.json").write_text(json.dumps(manifest))
+    (split / "labels" / "part-00000.parquet").unlink()
+    with pytest.raises(ContractError, match="label files present"):
+        open_split(split, DATASET_VERSION)
 
 
 # --- refusals: label leakage -------------------------------------------------------------------
@@ -150,13 +187,66 @@ def _rewrite_features(split: Path, frame: pl.DataFrame) -> None:
     _rehash(split)
 
 
-def test_refuses_duplicate_or_backwards_timestamps(golden_copy: Path) -> None:
+def _golden_features(split: Path) -> pl.DataFrame:
+    return pl.read_parquet(split / "features" / "part-00000.parquet")
+
+
+def test_refuses_backwards_timestamps(golden_copy: Path) -> None:
     split = golden_copy / "train1"
-    features = pl.read_parquet(split / "features" / "part-00000.parquet")
-    shuffled = pl.concat([features.slice(1, 1), features.slice(0, 1), features.slice(2)])
-    _rewrite_features(split, shuffled)
+    features = _golden_features(split)
+    _rewrite_features(split, pl.concat([features.slice(1, 1), features.slice(0, 1), features.slice(2)]))
     with pytest.raises(ContractError, match="strictly increasing"):
         open_split(split, DATASET_VERSION).features()
+
+
+def test_refuses_duplicate_timestamps(golden_copy: Path) -> None:
+    split = golden_copy / "train1"
+    features = _golden_features(split)
+    _rewrite_features(split, pl.concat([features.slice(0, 1), features.slice(0, 599)]))
+    with pytest.raises(ContractError, match="strictly increasing"):
+        open_split(split, DATASET_VERSION).features()
+
+
+def test_refuses_null_timestamps(golden_copy: Path) -> None:
+    split = golden_copy / "train1"
+    features = _golden_features(split)
+    nulled = features.with_columns(
+        pl.when(pl.int_range(pl.len()) == 5).then(None).otherwise(pl.col("timestamp")).alias("timestamp")
+    )
+    _rewrite_features(split, nulled)
+    with pytest.raises(ContractError, match="null timestamps"):
+        open_split(split, DATASET_VERSION).features()
+
+
+def test_refuses_off_grid_steps_the_manifest_does_not_count(golden_copy: Path) -> None:
+    split = golden_copy / "train1"
+    features = _golden_features(split)
+    shifted = features.with_columns(
+        pl.when(pl.int_range(pl.len()) >= 300)
+        .then(pl.col("timestamp") + pl.duration(milliseconds=500))
+        .otherwise(pl.col("timestamp"))
+        .alias("timestamp")
+    )
+    _rewrite_features(split, shifted)
+    with pytest.raises(ContractError, match="1 off-grid steps, manifest says 0"):
+        open_split(split, DATASET_VERSION).features()
+
+
+def test_accepts_off_grid_steps_the_manifest_counts(golden_copy: Path) -> None:
+    # Ingest keeps off-grid rows and counts them (policy `flag`); the consumer must accept what it writes.
+    split = golden_copy / "train1"
+    features = _golden_features(split)
+    shifted = features.with_columns(
+        pl.when(pl.int_range(pl.len()) >= 300)
+        .then(pl.col("timestamp") + pl.duration(milliseconds=500))
+        .otherwise(pl.col("timestamp"))
+        .alias("timestamp")
+    )
+    _rewrite_features(split, shifted)
+    manifest = json.loads((split / "manifest.json").read_text())
+    manifest["issues"]["off_grid_steps"] = 1
+    (split / "manifest.json").write_text(json.dumps(manifest))
+    assert open_split(split, DATASET_VERSION).features().height == 600
 
 
 def test_refuses_naive_timestamps(golden_copy: Path) -> None:

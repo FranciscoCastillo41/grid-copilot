@@ -71,6 +71,18 @@ fn parquet_schema(path: &Path) -> Schema {
     builder.schema().as_ref().clone()
 }
 
+/// The Arrow type a `columns.json` type string names. Only the types v1 uses; anything else fails the test.
+fn arrow_type(spec_value: &Value) -> DataType {
+    match spec_value.as_str().unwrap() {
+        "Float64" => DataType::Float64,
+        "Int8" => DataType::Int8,
+        "Timestamp(Millisecond, \"UTC\")" => {
+            DataType::Timestamp(TimeUnit::Millisecond, Some("UTC".into()))
+        }
+        other => panic!("columns.json names an Arrow type this test does not know: {other}"),
+    }
+}
+
 fn is_forbidden_feature_name(spec: &Value, name: &str) -> bool {
     let rules = &spec["forbidden_feature_names"];
     assert_eq!(rules["case_insensitive"], Value::Bool(true));
@@ -124,16 +136,20 @@ fn spec_names_the_version_the_producer_writes() {
 fn output_schemas_follow_the_columns_spec() {
     let spec = spec();
     let ts = &spec["timestamp"];
-    let expected_ts = DataType::Timestamp(TimeUnit::Millisecond, Some("UTC".into()));
+    let expected_ts = arrow_type(&ts["arrow_type"]);
     let root = ingest_fixtures("schema");
     for split in SPLITS {
         for (kind, value_type, nullable_key) in [
             (
                 "features",
-                DataType::Float64,
+                arrow_type(&spec["features"]["tag_arrow_type"]),
                 &spec["features"]["tag_nullable"],
             ),
-            ("labels", DataType::Int8, &spec["labels"]["label_nullable"]),
+            (
+                "labels",
+                arrow_type(&spec["labels"]["label_arrow_type"]),
+                &spec["labels"]["label_nullable"],
+            ),
         ] {
             let schema = parquet_schema(&root.join(split).join(kind).join("part-00000.parquet"));
             assert_eq!(
@@ -161,8 +177,9 @@ fn output_schemas_follow_the_columns_spec() {
                         field.name()
                     );
                 } else {
+                    let lower = field.name().to_ascii_lowercase();
                     assert!(
-                        field.name().to_ascii_lowercase().starts_with("attack"),
+                        lower.starts_with("attack") || lower == "label",
                         "{split}: {} is not a label",
                         field.name()
                     );

@@ -21,9 +21,13 @@ LABEL_VALUES: Final = frozenset({0, 1})
 Role = Literal["train", "test"]
 
 
+# ASCII-only lower-casing, as in ingest (`to_ascii_lowercase`) and the JSON Schema ([Aa] classes).
+_ASCII_LOWER: Final = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
 def is_forbidden_feature_name(name: str) -> bool:
     """True if `name` looks like a label or time column and so must not be a feature."""
-    lower = name.lower()
+    lower = name.strip().translate(_ASCII_LOWER)
     return lower in FORBIDDEN_FEATURE_EXACT or lower.startswith(FORBIDDEN_FEATURE_PREFIXES)
 
 
