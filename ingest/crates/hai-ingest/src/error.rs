@@ -33,6 +33,20 @@ pub enum IngestError {
         /// Underlying error.
         source: csv::Error,
     },
+    /// No line end was found within the chunk size limit (an unterminated
+    /// quote, or a file whose lines end in a lone `\r`).
+    #[error(
+        "{path}: no line end within {limit_mib} MiB; unterminated quote or unsupported line endings?"
+    )]
+    ChunkTooLarge {
+        /// File involved.
+        path: PathBuf,
+        /// The limit that was hit.
+        limit_mib: usize,
+    },
+    /// A worker thread stopped without delivering its batch.
+    #[error("a parser thread stopped before finishing chunk {0}")]
+    WorkerLost(u64),
     /// The time axis is broken beyond what the row policy can absorb.
     #[error("time axis error: {0}")]
     TimeAxis(String),

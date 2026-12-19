@@ -78,6 +78,35 @@ fn two_runs_are_byte_identical() {
 }
 
 #[test]
+fn output_does_not_depend_on_thread_count_or_batch_size() {
+    let mut hashes = Vec::new();
+    for (name, threads, batch_rows) in [
+        ("t1", 1, 65_536),
+        ("t1b7", 1, 7),
+        ("t4b7", 4, 7),
+        ("t3b64", 3, 64),
+    ] {
+        let out = scratch(name);
+        let mut opts = IngestOptions::new(out.clone(), "21.03".to_owned());
+        opts.threads = threads;
+        opts.batch_rows = batch_rows;
+        let m = ingest_file(&fixtures().join("test1.csv.gz"), &opts).unwrap();
+        hashes.push((
+            name,
+            m.outputs
+                .iter()
+                .map(|o| o.sha256.clone())
+                .collect::<Vec<_>>(),
+            m.issues,
+        ));
+    }
+    for (name, h, issues) in &hashes[1..] {
+        assert_eq!(h, &hashes[0].1, "{name} output differs");
+        assert_eq!(issues, &hashes[0].2, "{name} counts differ");
+    }
+}
+
+#[test]
 fn features_and_labels_are_separate_and_complete() {
     let out = scratch("labels");
     let m = run("test1", &out);

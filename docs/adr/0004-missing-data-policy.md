@@ -17,10 +17,10 @@
 | Non-numeric or NaN/inf cell | set null | Keeps the row and the other tags; null is explicit, unlike NaN. |
 | Constant column | flag only | Constant in one file may vary in another; the model phase decides. |
 | All-null column | flag only | A dead sensor; the model phase decides whether to drop the tag. |
-| Out-of-range value | not checked yet | Needs per-tag ranges in `contracts/` (exercise 2). |
+| Out-of-range value | not checked yet | Needs per-tag ranges in `contracts/` (roadmap in `ingest/README.md`). |
 
 **Alternatives considered:**
-- *Forward-fill with a limit* for gaps and nulls: common in OT, but it hides sensor dropouts that may themselves be attack signals. Left as an opt-in policy to add (exercise 1).
+- *Forward-fill with a limit* for gaps and nulls: common in OT, but it hides sensor dropouts that may themselves be attack signals. Planned as an opt-in policy (roadmap in `ingest/README.md`).
 - *Fail the whole file on any issue*: safest, but one bad row would block a 5-day file.
 - *Sort by timestamp, then dedupe*: handles shuffled input, but costs full-file memory and breaks the streaming design.
 
