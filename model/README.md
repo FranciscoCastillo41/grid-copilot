@@ -20,7 +20,8 @@ All four share one pipeline (`train.py`):
 2. Hold out the last 15% of train rows **by time** as validation. Drop tags that are constant on the fit data.
    Fit the normaliser on the fit rows only.
 3. Fit the detector. Smooth raw scores with a trailing 10 s mean (causal, so it can run live).
-4. Freeze the alarm threshold on validation: the lowest threshold with at most 1 false-alarm event per day.
+4. Freeze the alarm threshold on validation: the lowest threshold above which every value gives at most
+   1 false-alarm event per day.
 5. Only then read the test splits, score them once and write provisional metrics (`metrics.py`).
 
 ## Run it
@@ -39,7 +40,7 @@ library versions), `metrics.json` and `test_scores.parquet` (per-second score, a
 ## Test and check
 
 ```bash
-just check-model     # ruff format + ruff + pyright strict + pytest (117 tests, ~10 s)
+just check-model     # ruff format + ruff + pyright strict + pytest (124 tests, ~10 s)
 ```
 
 Tests build a small synthetic `sensor_frame.v1` dataset in a temp dir (`tests/conftest.py`), so no data
