@@ -1,0 +1,63 @@
+# model: Phase 2 anomaly detectors (Python)
+
+Learns how the plant behaves in normal operation from the HAI train files, then gives every second of
+the test files an anomaly score. Standard: [`docs/standards/02-model.md`](../docs/standards/02-model.md).
+Decision and results: [ADR 0006](../docs/adr/0006-phase2-detectors-and-threshold-rule.md).
+
+## What is here
+
+| Detector | File | Idea |
+|---|---|---|
+| z-score | `models/zscore.py` | Largest per-tag deviation from its train mean, in train standard deviations. |
+| PCA | `models/pca.py` | Reconstruct all tags from the principal components that explain 99% of variance; score the worst tag's miss. |
+| Isolation Forest | `models/iforest.py` | How easily one second is isolated from normal seconds. |
+| 1D-CNN (primary) | `models/cnn.py` | Causal dilated CNN forecasts every tag one second ahead from the last 60 s of all tags; score the worst tag's miss. |
+
+All four share one pipeline (`train.py`):
+
+1. Read `sensor_frame.v1` splits from `data/processed/hai/<version>/`, refusing any split whose manifest is
+   missing, has the wrong contract or dataset version, or whose output hashes don't match (`data.py`).
+2. Hold out the last 15% of train rows **by time** as validation. Drop tags that are constant on the fit data.
+   Fit the normaliser on the fit rows only.
+3. Fit the detector. Smooth raw scores with a trailing 10 s mean (causal, so it can run live).
+4. Freeze the alarm threshold on validation: the lowest threshold above which every value gives at most
+   1 false-alarm event per day.
+5. Only then read the test splits, score them once and write provisional metrics (`metrics.py`).
+
+## Run it
+
+```bash
+just fetch-hai && just ingest              # Phase 1 output, once
+cd model && uv sync
+uv run grid-model train configs/pca.yaml --artifacts ../artifacts/runs
+uv run grid-model report --artifacts ../artifacts/runs   # markdown table of all runs
+```
+
+Each run writes `artifacts/runs/<name>-<config hash>/`: `config.resolved.json`, `run.json` (git SHA, seed,
+manifest hashes, tags used and dropped, normaliser, threshold and how it was chosen, model description,
+library versions), `metrics.json` and `test_scores.parquet` (per-second score, alarm and label, for Phase 3).
+
+## Test and check
+
+```bash
+just check-model     # ruff format + ruff + pyright strict + pytest (124 tests, ~10 s)
+```
+
+Tests build a small synthetic `sensor_frame.v1` dataset in a temp dir (`tests/conftest.py`), so no data
+download is needed. They include an end-to-end smoke run of all four detectors.
+
+## Contracts
+
+Consumes `sensor_frame.v1` (via its manifest). Produces nothing versioned yet: `model_artifact.v1`
+(ONNX + `model_card.json`) comes with the export step.
+
+## Known limits
+
+- Metrics here are **provisional** (event recall, false alarms/day, time to detect, point F1, AUROC/AUPRC).
+  Headline numbers belong to Phase 3: eTaPR against the reference implementation, with bootstrap CIs.
+- Tags constant in train (22 in HAI 21.03, mostly pump and mode switches) are dropped, so an attack that only
+  flips one of them is invisible to every detector.
+- Validation is the tail of `train3`; it holds no attacks, so the threshold controls false alarms but is not
+  tuned for recall.
+- Not done yet from the Phase 2 Definition of Done: ONNX export + parity test, model card, Rust/Python
+  windowing golden test (needs `serve/infer`), MLflow tracking, CI smoke-train (CI is not running).

@@ -1,0 +1,13 @@
+name: zscore
+seed: 7
+dataset_version: "21.03"
+data:
+  root: data/processed/hai/21.03
+  train_splits: [train1, train2, train3]
+  test_splits: [test1, test2, test3, test4, test5]
+  val_fraction: 0.15
+scoring:
+  smooth_seconds: 10
+  target_false_alarms_per_day: 1.0
+model:
+  kind: zscore

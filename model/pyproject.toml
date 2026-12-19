@@ -1,0 +1,59 @@
+[project]
+name = "grid-model"
+version = "0.1.0"
+description = "Phase 2: anomaly detectors for HAI sensor frames (baselines + small 1D-CNN forecaster)."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "numpy>=2.1",
+  "polars>=1.20",
+  "pydantic>=2.9",
+  "pyyaml>=6.0",
+  "scikit-learn>=1.6",
+  "torch>=2.5",
+  "typer>=0.15",
+]
+
+[project.scripts]
+grid-model = "grid_model.cli:app"
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.120",
+  "pyright>=1.1.390",
+  "pytest>=8.3",
+  "ruff>=0.8",
+  "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/grid_model"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "N", "PT", "NPY", "PD"]
+
+[tool.ruff.lint.per-file-ignores]
+# X, W, N: matrix and dimension names follow the maths, not PEP 8.
+"**/*.py" = ["N803", "N806"]
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"
+# sklearn and torch ship partial type information; unknown members from them are not our bugs.
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownVariableType = false
+reportUnknownArgumentType = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
