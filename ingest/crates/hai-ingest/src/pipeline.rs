@@ -161,6 +161,102 @@ pub fn ingest_file(input: &Path, opts: &IngestOptions) -> Result<Manifest, Inges
     Ok(manifest)
 }
 
+/// Prefix of HAI 23.05 label files: `label-test1.csv` holds the labels of `hai-test1.csv`.
+pub const LABEL_FILE_PREFIX: &str = "label-";
+
+/// True for a separate label file (`label-<split>.csv[.gz]`), which is never ingested on its own.
+#[must_use]
+pub fn is_label_file(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with(LABEL_FILE_PREFIX))
+}
+
+/// The separate label file for a feature file, if one sits next to it: for `hai-test1.csv` (or
+/// `test1.csv`), `label-test1.csv` or `label-test1.csv.gz`.
+#[must_use]
+pub fn label_file_for(features: &Path) -> Option<PathBuf> {
+    let dir = features.parent()?;
+    let split = split_name(features);
+    [".csv", ".csv.gz"]
+        .iter()
+        .map(|ext| dir.join(format!("{LABEL_FILE_PREFIX}{split}{ext}")))
+        .find(|p| p.is_file())
+}
+
+/// Ingest a feature file whose labels live in a separate CSV (HAI 23.05).
+///
+/// The label CSV goes through the same reader and row policy (time column + `label`/`attack*` columns), into
+/// a scratch split; its label Parquet then moves next to the features and the manifest lists it. The two
+/// files must keep the same number of rows over the same time range; the consumer then checks the
+/// timestamps row for row when it reads them.
+///
+/// # Errors
+/// File-level failures, or [`IngestError::LabelMismatch`].
+pub fn ingest_with_labels(
+    features: &Path,
+    labels: &Path,
+    opts: &IngestOptions,
+) -> Result<Manifest, IngestError> {
+    let mismatch = |reason: String| IngestError::LabelMismatch {
+        path: labels.to_owned(),
+        reason,
+    };
+    let mut manifest = ingest_file(features, opts)?;
+    let split_dir = opts
+        .out_root
+        .join(&opts.dataset_version)
+        .join(&manifest.split);
+    // No manifest while the split is incomplete: consumers refuse data without one.
+    let manifest_path = split_dir.join("manifest.json");
+    std::fs::remove_file(&manifest_path).map_err(IngestError::io(&manifest_path))?;
+    if !manifest.labels.is_empty() {
+        return Err(mismatch(format!(
+            "{} already has label columns {:?}",
+            manifest.split, manifest.labels
+        )));
+    }
+
+    let label_manifest = ingest_file(labels, opts)?;
+    let scratch = opts
+        .out_root
+        .join(&opts.dataset_version)
+        .join(&label_manifest.split);
+    let result = (|| {
+        if !label_manifest.tags.is_empty() {
+            return Err(mismatch(format!(
+                "has non-label columns {:?}",
+                label_manifest.tags
+            )));
+        }
+        if label_manifest.labels.is_empty() {
+            return Err(mismatch("has no label column".to_owned()));
+        }
+        if label_manifest.issues.rows_written != manifest.issues.rows_written
+            || label_manifest.time_range != manifest.time_range
+        {
+            return Err(mismatch(format!(
+                "{} rows over {:?}, features have {} rows over {:?}",
+                label_manifest.issues.rows_written,
+                label_manifest.time_range,
+                manifest.issues.rows_written,
+                manifest.time_range
+            )));
+        }
+        let rel = "labels/part-00000.parquet";
+        let to = split_dir.join(rel);
+        std::fs::create_dir_all(split_dir.join("labels")).map_err(IngestError::io(&to))?;
+        std::fs::rename(scratch.join(rel), &to).map_err(IngestError::io(&to))?;
+        manifest.labels.clone_from(&label_manifest.labels);
+        manifest.outputs.push(FileEntry::hash(&to, rel.to_owned())?);
+        Ok(())
+    })();
+    std::fs::remove_dir_all(&scratch).map_err(IngestError::io(&scratch))?;
+    result?;
+    manifest.write(&manifest_path)?;
+    info!(split = manifest.split, labels = ?manifest.labels, "paired separate label file");
+    Ok(manifest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +265,12 @@ mod tests {
     fn split_names() {
         assert_eq!(split_name(Path::new("/x/train1.csv.gz")), "train1");
         assert_eq!(split_name(Path::new("hai-test2.csv")), "test2");
+    }
+
+    #[test]
+    fn label_files_are_recognised() {
+        assert!(is_label_file(Path::new("x/label-test1.csv")));
+        assert!(!is_label_file(Path::new("x/hai-test1.csv")));
     }
 
     #[test]

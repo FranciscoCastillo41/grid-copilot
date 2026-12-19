@@ -71,13 +71,13 @@ per-core target**; single-threaded gzip decompression (~0.7 s on train3) is now 
 - Out-of-range checks are not done (no per-tag ranges yet).
 - No forward-fill; gaps are flagged only.
 - `hai-replay` (live stream) does not exist yet.
-- Tested on HAI 21.03 only. 23.05 needs Git LFS to download and keeps labels in separate files.
+- Tested on HAI 21.03, plus synthetic files in the 23.05 layout (separate `label-<split>.csv`). 23.05 itself needs Git LFS to download.
 
 ## Roadmap (open Phase 1 items)
 
 1. **Forward-fill with a limit** as an opt-in `Policy` action, recorded in the manifest.
 2. **Out-of-range checks** from per-tag ranges computed on train files only, stored as a contract in `contracts/` (needs an ADR).
 3. **Per-core throughput to 1M rows/s.** Remaining costs: gzip on one thread (a faster inflate backend such as `zlib-rs` would need a dependency decision) and per-cell parsing.
-4. **HAI 23.05** (`just fetch-hai 23.05`, needs `git lfs`): pair `label-test*.csv` with `hai-test*.csv` (ADR).
+4. **HAI 23.05**: done in Phase 3. `label-<split>.csv` is paired with `hai-<split>.csv` (`ingest_with_labels`); the manifest does not yet record the label file as a source (needs a contract minor bump).
 5. **`hai-replay`**: stream a split's Parquet at 1×–1000× real time through a bounded channel.
 6. ~~**Contract `sensor_frame.v1`**~~: done (ADR 0008): JSON Schema + golden fixture in `contracts/`, checked by the Rust producer test and a Python consumer test.
