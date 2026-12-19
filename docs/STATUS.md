@@ -11,6 +11,8 @@ Open items, Phase 2 DoD (see `model/README.md`): ONNX export + parity test + mod
 Rust/Python windowing golden test (needs `serve/infer`), CI smoke-train (Actions not running),
 labelled validation set decision (Phase 3), accept ADR 0005.
 
+Next (Phase 3): labelled validation set, then hybrid PCA tripwire + CNN confirm (ADR 0006).
+
 | Phase | Gate | Date |
 |---|---|---|
 | 1 Data pipeline | in progress | |
