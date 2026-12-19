@@ -1,0 +1,55 @@
+# One entry point for humans, agents and CI. Recipes skip components that don't exist yet.
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+default:
+    @just --list
+
+setup:
+    [ -d ingest ] && (cd ingest && cargo fetch) || true
+    [ -d serve/infer ] && (cd serve/infer && cargo fetch) || true
+    for d in model evals copilot; do [ -d $d ] && (cd $d && uv sync) || true; done
+    [ -d serve/alerts ] && (cd serve/alerts && go mod download) || true
+    [ -d dashboard ] && (cd dashboard && pnpm install --frozen-lockfile) || true
+
+fmt:
+    for d in ingest serve/infer; do [ -d $d ] && (cd $d && cargo fmt) || true; done
+    for d in model evals copilot business; do [ -d $d ] && (cd $d && uv run ruff format .) || true; done
+    [ -d serve/alerts ] && (cd serve/alerts && gofmt -w .) || true
+    [ -d dashboard ] && (cd dashboard && pnpm exec biome format --write .) || true
+
+check: check-contracts check-ingest check-model check-evals check-infer check-alerts check-copilot check-dashboard
+
+_rust dir:
+    [ -d {{dir}} ] || { echo "skip {{dir}}"; exit 0; }; cd {{dir}} && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo deny check
+
+_py dir:
+    [ -d {{dir}} ] || { echo "skip {{dir}}"; exit 0; }; cd {{dir}} && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+
+check-contracts:
+    [ -d contracts/proto ] && (cd contracts && buf lint) || echo "skip proto"
+
+check-ingest: (_rust "ingest")
+check-infer: (_rust "serve/infer")
+check-model: (_py "model")
+check-evals: (_py "evals")
+check-copilot: (_py "copilot")
+
+check-alerts:
+    [ -d serve/alerts ] || { echo "skip serve/alerts"; exit 0; }; cd serve/alerts && test -z "$(gofmt -l .)" && go vet ./... && golangci-lint run && go test -race ./... && govulncheck ./...
+
+check-dashboard:
+    [ -d dashboard ] || { echo "skip dashboard"; exit 0; }; cd dashboard && pnpm exec biome ci . && pnpm exec tsc --noEmit && pnpm test --run
+
+bench: bench-ingest bench-infer bench-alerts
+bench-ingest:
+    [ -d ingest ] && (cd ingest && cargo bench) || echo "skip"
+bench-infer:
+    [ -d serve/infer ] && (cd serve/infer && cargo bench) || echo "skip"
+bench-alerts:
+    [ -d serve/alerts ] && (cd serve/alerts && go test -run '^$' -bench . -benchmem -count=10 ./...) || echo "skip"
+
+eval suite="smoke":
+    [ -d evals ] && (cd evals && uv run evals run --suite {{suite}}) || echo "skip evals"
+
+e2e:
+    docker compose up -d --wait && (cd dashboard && pnpm exec playwright test); docker compose down
