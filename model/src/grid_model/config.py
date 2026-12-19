@@ -1,0 +1,99 @@
+"""Run configuration: one pydantic model per run, loaded from `configs/*.yaml`.
+
+Every hyperparameter that changes behaviour lives here, not in code.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Annotated, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class DataConfig(_Strict):
+    """Which `sensor_frame.v1` splits to read and how to hold out validation."""
+
+    root: Path = Field(
+        description="Directory holding one sub-directory per split, e.g. data/processed/hai/21.03"
+    )
+    train_splits: list[str] = Field(min_length=1)
+    test_splits: list[str] = Field(min_length=1)
+    val_fraction: float = Field(
+        gt=0.0, lt=1.0, description="Share of train rows, taken from the end in time, held out for thresholds"
+    )
+
+
+class ScoringConfig(_Strict):
+    """How raw per-second scores become alarms. Applied identically to every detector."""
+
+    smooth_seconds: int = Field(ge=1, description="Trailing (causal) moving average over this many seconds")
+    target_false_alarms_per_day: float = Field(
+        gt=0.0,
+        description="Threshold rule: lowest threshold with at most this many alarm events/day on validation",
+    )
+
+
+class ZScoreConfig(_Strict):
+    kind: Literal["zscore"] = "zscore"
+
+
+class PCAConfig(_Strict):
+    kind: Literal["pca"] = "pca"
+    explained_variance: float = Field(gt=0.0, lt=1.0)
+
+
+class IForestConfig(_Strict):
+    kind: Literal["iforest"] = "iforest"
+    n_estimators: int = Field(ge=1)
+    max_samples: int = Field(ge=2)
+    fit_rows: int = Field(ge=2, description="Rows sampled (seeded) from the fit data")
+
+
+class CNNConfig(_Strict):
+    kind: Literal["cnn"] = "cnn"
+    window: int = Field(ge=2, description="Seconds of history used to predict the next second")
+    channels: int = Field(ge=1)
+    kernel_size: int = Field(ge=1)
+    layers: int = Field(ge=1, description="Dilated conv layers; dilation doubles per layer")
+    epochs: int = Field(ge=1)
+    batch_size: int = Field(ge=1)
+    learning_rate: float = Field(gt=0.0)
+    train_stride: int = Field(ge=1, description="Use every n-th window for training (stride 1 at scoring)")
+    patience: int = Field(ge=1, description="Early stopping on validation loss")
+    threads: int = Field(ge=1)
+
+
+ModelConfig = Annotated[ZScoreConfig | PCAConfig | IForestConfig | CNNConfig, Field(discriminator="kind")]
+
+
+class RunConfig(_Strict):
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    seed: int
+    dataset_version: str
+    data: DataConfig
+    scoring: ScoringConfig
+    model: ModelConfig
+
+    def hash(self) -> str:
+        """Short content hash of the resolved config, used in run ids."""
+        blob = json.dumps(self.model_dump(mode="json"), sort_keys=True).encode()
+        return hashlib.sha256(blob).hexdigest()[:12]
+
+
+def load_config(path: Path) -> RunConfig:
+    """Load a YAML config. A relative `data.root` is resolved against the repo root (parent of `model/`)."""
+    raw = yaml.safe_load(path.read_text())
+    config = RunConfig.model_validate(raw)
+    if not config.data.root.is_absolute():
+        repo_root = Path(__file__).resolve().parents[3]
+        data = config.data.model_copy(update={"root": repo_root / config.data.root})
+        config = config.model_copy(update={"data": data})
+    return config
