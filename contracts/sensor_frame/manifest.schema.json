@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/FranciscoCastillo41/grid-copilot/contracts/sensor_frame/manifest.schema.json",
+  "title": "sensor_frame.v1 split manifest",
+  "description": "manifest.json written next to every split. Contract version 1.0.0. Consumers refuse a split without one.",
+  "version": "1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dataset_version",
+    "split",
+    "source",
+    "source_tz",
+    "time_range",
+    "tags",
+    "labels",
+    "outputs",
+    "policy",
+    "issues",
+    "producer"
+  ],
+  "properties": {
+    "schema_version": { "const": "sensor_frame.v1" },
+    "dataset_version": {
+      "description": "HAI release, e.g. 21.03.",
+      "type": "string",
+      "pattern": "^[0-9]{2}\\.[0-9]{2}$"
+    },
+    "split": {
+      "description": "Split name from the input file name. The prefix is its role: train* is normal operation, test* carries attack labels.",
+      "type": "string",
+      "pattern": "^(train|test)[0-9]+$"
+    },
+    "source": { "$ref": "#/$defs/file", "description": "The raw input file." },
+    "source_tz": {
+      "description": "UTC offset the local timestamps were converted from.",
+      "type": "string",
+      "pattern": "^[+-][0-9]{2}:[0-9]{2}$"
+    },
+    "time_range": {
+      "description": "First and last kept timestamp, RFC 3339 UTC with milliseconds. null only when no row was kept.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "array",
+          "prefixItems": [{ "$ref": "#/$defs/utc" }, { "$ref": "#/$defs/utc" }],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      ]
+    },
+    "tags": {
+      "description": "Feature columns after `timestamp`, in file order. Never a label or time name.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/tag_name" },
+      "uniqueItems": true
+    },
+    "labels": {
+      "description": "Label columns after `timestamp` in the label file, in file order. Empty when the split has no labels.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^([Aa][Tt][Tt][Aa][Cc][Kk].*|[Ll][Aa][Bb][Ee][Ll])$" },
+      "uniqueItems": true
+    },
+    "outputs": {
+      "description": "Every Parquet file of the split, path relative to the split directory, with its hash.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "allOf": [
+          { "$ref": "#/$defs/file" },
+          {
+            "properties": {
+              "path": { "pattern": "^(features|labels)/part-[0-9]{5}\\.parquet$" }
+            }
+          }
+        ]
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bad_timestamp",
+        "duplicate_timestamp",
+        "out_of_order_timestamp",
+        "wrong_field_count",
+        "gap",
+        "bad_value",
+        "constant_column"
+      ],
+      "properties": {
+        "bad_timestamp": { "$ref": "#/$defs/action" },
+        "duplicate_timestamp": { "$ref": "#/$defs/action" },
+        "out_of_order_timestamp": { "$ref": "#/$defs/action" },
+        "wrong_field_count": { "$ref": "#/$defs/action" },
+        "gap": { "$ref": "#/$defs/action" },
+        "bad_value": { "$ref": "#/$defs/action" },
+        "constant_column": { "$ref": "#/$defs/action" }
+      }
+    },
+    "issues": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rows_read",
+        "rows_written",
+        "bad_timestamp_rows",
+        "duplicate_timestamp_rows",
+        "out_of_order_rows",
+        "wrong_field_count_rows",
+        "gaps",
+        "gap_seconds_missing",
+        "largest_gap_seconds",
+        "off_grid_steps",
+        "unparseable_values",
+        "non_finite_values",
+        "constant_columns",
+        "all_null_columns"
+      ],
+      "properties": {
+        "rows_read": { "$ref": "#/$defs/count" },
+        "rows_written": { "$ref": "#/$defs/count" },
+        "bad_timestamp_rows": { "$ref": "#/$defs/count" },
+        "duplicate_timestamp_rows": { "$ref": "#/$defs/count" },
+        "out_of_order_rows": { "$ref": "#/$defs/count" },
+        "wrong_field_count_rows": { "$ref": "#/$defs/count" },
+        "gaps": { "$ref": "#/$defs/count" },
+        "gap_seconds_missing": { "$ref": "#/$defs/count" },
+        "largest_gap_seconds": { "$ref": "#/$defs/count" },
+        "off_grid_steps": { "$ref": "#/$defs/count" },
+        "unparseable_values": { "$ref": "#/$defs/per_tag_count" },
+        "non_finite_values": { "$ref": "#/$defs/per_tag_count" },
+        "constant_columns": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+        "all_null_columns": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    },
+    "producer": {
+      "description": "Program and version that wrote the split.",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "bytes"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "bytes": { "$ref": "#/$defs/count" }
+      }
+    },
+    "utc": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "tag_name": {
+      "type": "string",
+      "minLength": 1,
+      "not": { "pattern": "^([Aa][Tt][Tt][Aa][Cc][Kk].*|[Ll][Aa][Bb][Ee][Ll]|[Tt][Ii][Mm][Ee]|[Tt][Ii][Mm][Ee][Ss][Tt][Aa][Mm][Pp])$" }
+    },
+    "action": { "enum": ["drop_row", "keep_first", "set_null", "flag"] },
+    "count": { "type": "integer", "minimum": 0 },
+    "per_tag_count": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/count" }
+    }
+  }
+}
