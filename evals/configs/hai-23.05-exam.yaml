@@ -12,3 +12,12 @@ detectors:
 exam_splits: [test1, test2]
 frozen: evals/frozen/hai-21.03.json
 bootstrap_resamples: 2000
+# Refuse to run unless the frozen choices hash to what the 21.03 validation report recorded.
+expected_params_sha256: "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53"
+reference_detectors:
+  pca: model/configs/pca.yaml
+  cnn: model/configs/cnn.yaml
+  zscore: model/configs/zscore.yaml
+  iforest: model/configs/iforest.yaml
+# The exam report and its lock land here; commit them together. A lock here or in artifacts/ blocks a rerun.
+results_dir: evals/results

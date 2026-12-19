@@ -87,22 +87,56 @@ def test_frozen_parameters_do_not_depend_on_heldout_data(
     assert a == b
 
 
+def _exam_plan(out: Path, root: Path, cfg: dict[str, Path], tmp: Path, **overrides: object) -> ExamPlan:
+    frozen = Frozen.model_validate_json((out / "frozen.json").read_text())
+    raw: dict[str, object] = {
+        "name": "exam",
+        "dataset_version": "21.03",
+        "data_root": str(root),
+        "detectors": {k: str(v) for k, v in cfg.items()},
+        "exam_splits": synthetic.HELDOUT,
+        "frozen": str(out / "frozen.json"),
+        "expected_params_sha256": frozen.params_sha256(),
+        "reference_detectors": {k: str(v) for k, v in cfg.items()},
+        "results_dir": str(tmp / "results"),
+        "bootstrap_resamples": 1000,
+    }
+    return ExamPlan.model_validate({**raw, **overrides})
+
+
 def test_exam_runs_once(tmp_path: Path, validation_run: tuple[Path, Path, dict[str, Path]]) -> None:
     out, root, cfg = validation_run
-    plan = ExamPlan.model_validate(
-        {
-            "name": "exam",
-            "dataset_version": "21.03",
-            "data_root": str(root),
-            "detectors": {k: str(v) for k, v in cfg.items()},
-            "exam_splits": synthetic.HELDOUT,
-            "frozen": str(out / "frozen.json"),
-            "bootstrap_resamples": 1000,
-        }
-    )
+    plan = _exam_plan(out, root, cfg, tmp_path)
     first = run_exam(plan, tmp_path / "exam", started=T)
     report = json.loads((first / "report.json").read_text())
     assert set(report["piles"]["exam"]) == {"pca", "cnn", "zscore", "cascade", "and", "blend"}
-    assert (tmp_path / "exam" / "exam.lock").exists()
+    assert (tmp_path / "results" / "exam.json").exists()
+    assert len(list((tmp_path / "results").glob("*.lock"))) == 1
     with pytest.raises(RuntimeError, match="spent"):
+        run_exam(plan, tmp_path / "exam", started=T)
+    # A fresh artifacts directory (e.g. a new clone) is still refused: the committed lock counts.
+    with pytest.raises(RuntimeError, match="spent"):
+        run_exam(plan, tmp_path / "elsewhere", started=T)
+
+
+def test_exam_refuses_changed_frozen_parameters(
+    tmp_path: Path, validation_run: tuple[Path, Path, dict[str, Path]]
+) -> None:
+    out, root, cfg = validation_run
+    plan = _exam_plan(out, root, cfg, tmp_path, expected_params_sha256="0" * 64)
+    with pytest.raises(ValueError, match="sha256"):
+        run_exam(plan, tmp_path / "exam", started=T)
+    assert not (tmp_path / "results").exists()
+
+
+def test_exam_refuses_changed_hyperparameters(
+    tmp_path: Path, validation_run: tuple[Path, Path, dict[str, Path]]
+) -> None:
+    out, root, cfg = validation_run
+    changed = tmp_path / "pca.yaml"
+    changed.write_text(cfg["pca"].read_text().replace("explained_variance: 0.99", "explained_variance: 0.95"))
+    plan = _exam_plan(
+        out, root, cfg, tmp_path, detectors={**{k: str(v) for k, v in cfg.items()}, "pca": str(changed)}
+    )
+    with pytest.raises(ValueError, match="pca"):
         run_exam(plan, tmp_path / "exam", started=T)

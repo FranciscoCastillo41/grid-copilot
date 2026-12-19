@@ -58,7 +58,8 @@ class Summary(BaseModel):
 class _Stats:
     """Per-block numbers, as arrays over blocks, from which any resample's metrics are sums."""
 
-    a_score: FloatArray
+    a_score: FloatArray  # sum over the block's events (0 or 1 event)
+    a_count: FloatArray
     a_caught: FloatArray
     p_wscore: FloatArray
     p_weight: FloatArray
@@ -68,12 +69,16 @@ class _Stats:
 
 
 def blocks(track: Track) -> list[tuple[int, int]]:
-    """Half-open [start, stop) blocks, one per attack event, cut at the middle of the normal time between."""
+    """Half-open [start, stop) blocks, one per attack event, cut at the middle of the normal time between.
+
+    An alarm crossing a cut is split, so in a resample it can count as two false alarms: the false-alarm CI is
+    slightly wide (conservative). Cuts sit mid-way between attacks, where alarms are rare.
+    """
     if track.labels is None:
         raise ValueError(f"{track.split}: blocks need labels")
     events = ranges(track.labels == 1)
     if events.shape[0] == 0:
-        return []
+        return [(0, len(track))]  # attack-free: one block with no event, so its normal time is resampled too
     cuts = [0]
     for (_, last), (nxt, _) in zip(events[:-1].tolist(), events[1:].tolist(), strict=True):
         cuts.append((last + 1 + nxt) // 2)
@@ -82,7 +87,7 @@ def blocks(track: Track) -> list[tuple[int, int]]:
 
 
 def _block_stats(tracks: list[Track], alarms: list[BoolArray]) -> _Stats:
-    rows: list[tuple[float, float, float, float, float, float, float]] = []
+    rows: list[tuple[float, ...]] = []
     for track, alarm in zip(tracks, alarms, strict=True):
         for a, b in blocks(track):
             ev = track_events(track.slice(a, b), alarm[a:b])
@@ -90,23 +95,25 @@ def _block_stats(tracks: list[Track], alarms: list[BoolArray]) -> _Stats:
             rows.append(
                 (
                     float(ev.etapr.anomaly_score.sum()),
+                    float(ev.caught.size),
                     float(ev.caught.sum()),
                     float((w * ev.etapr.prediction_score).sum()),
                     float(w.sum()),
                     float(ev.false_alarms),
                     float(ev.normal_seconds),
-                    float(ev.delay_s[0]),
+                    float(ev.delay_s[0]) if ev.delay_s.size else -1.0,
                 )
             )
-    m = np.array(rows, dtype=np.float64).reshape(-1, 7)
-    return _Stats(*(m[:, i] for i in range(7)))
+    m = np.array(rows, dtype=np.float64).reshape(-1, 8)
+    return _Stats(*(m[:, i] for i in range(8)))
 
 
 def _resampled(stats: _Stats, n: int, seed: int) -> dict[str, FloatArray]:
     """Metrics of `n` resamples of the blocks (one event each), as arrays of length n."""
     k = stats.a_score.shape[0]
     idx = np.random.default_rng(seed).integers(0, k, size=(n, k))
-    recall = stats.a_score[idx].mean(axis=1)
+    count = stats.a_count[idx].sum(axis=1)
+    recall = np.divide(stats.a_score[idx].sum(axis=1), count, out=np.zeros(n), where=count > 0)
     wsum = stats.p_weight[idx].sum(axis=1)
     precision = np.divide(stats.p_wscore[idx].sum(axis=1), wsum, out=np.zeros(n), where=wsum > 0)
     denom = precision + recall
@@ -123,7 +130,7 @@ def _resampled(stats: _Stats, n: int, seed: int) -> dict[str, FloatArray]:
         "f1": f1,
         "precision": precision,
         "recall": recall,
-        "event_recall": stats.a_caught[idx].mean(axis=1),
+        "event_recall": np.divide(stats.a_caught[idx].sum(axis=1), count, out=np.zeros(n), where=count > 0),
         "fa_per_day": fa,
         "median_ttd": med,
     }

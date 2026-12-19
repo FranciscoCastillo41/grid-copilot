@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use hai_schema::{IssueCounts, Policy, SCHEMA_VERSION, SourceTz, format_utc_ms};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::IngestError;
 use crate::manifest::{FileEntry, Manifest};
@@ -216,12 +216,13 @@ pub fn ingest_with_labels(
         )));
     }
 
-    let label_manifest = ingest_file(labels, opts)?;
+    // The scratch split the label file is ingested into: `label-<split>`, removed whatever happens.
     let scratch = opts
         .out_root
         .join(&opts.dataset_version)
-        .join(&label_manifest.split);
+        .join(split_name(labels));
     let result = (|| {
+        let label_manifest = ingest_file(labels, opts)?;
         if !label_manifest.tags.is_empty() {
             return Err(mismatch(format!(
                 "has non-label columns {:?}",
@@ -250,7 +251,11 @@ pub fn ingest_with_labels(
         manifest.outputs.push(FileEntry::hash(&to, rel.to_owned())?);
         Ok(())
     })();
-    std::fs::remove_dir_all(&scratch).map_err(IngestError::io(&scratch))?;
+    if scratch.exists()
+        && let Err(e) = std::fs::remove_dir_all(&scratch)
+    {
+        warn!(path = %scratch.display(), error = %e, "could not remove the scratch label split");
+    }
     result?;
     manifest.write(&manifest_path)?;
     info!(split = manifest.split, labels = ?manifest.labels, "paired separate label file");

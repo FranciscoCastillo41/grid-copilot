@@ -40,6 +40,9 @@ class ExamPlan(_Strict):
     detectors: dict[str, Path]
     exam_splits: list[str] = Field(min_length=1)
     frozen: Path
+    expected_params_sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="From the validation report")
+    reference_detectors: dict[str, Path] = Field(description="The configs of the frozen run, for comparison")
+    results_dir: Path = Field(description="Committed results: the exam report and its lock are written here")
     bootstrap_resamples: int = Field(default=2000, ge=1000)
 
 

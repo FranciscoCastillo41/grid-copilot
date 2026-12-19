@@ -23,7 +23,7 @@ def test_blocks_cut_midway_between_events() -> None:
     labels = [0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0]
     # Event 1 ends at 2, event 2 starts at 8: cut at (3 + 8) // 2 = 5.
     assert blocks(_track(labels)) == [(0, 5), (5, 12)]
-    assert blocks(_track([0, 0, 0])) == []
+    assert blocks(_track([0, 0, 0])) == [(0, 3)]
 
 
 def test_summary_hand_worked() -> None:
@@ -64,3 +64,20 @@ def test_bootstrap_is_seeded() -> None:
 def test_ci_overlap() -> None:
     assert ci_overlap(Interval(value=1, lo=0, hi=2), Interval(value=3, lo=2, hi=4))
     assert not ci_overlap(Interval(value=1, lo=0, hi=1.5), Interval(value=3, lo=2, hi=4))
+
+
+def test_attack_free_tracks_are_resampled_too() -> None:
+    """A track with no event still carries normal time and false alarms into every bootstrap interval."""
+    labels = [0, 0, 1, 1, 1, 0, 0, 0]
+    alarm = np.array(labels, dtype=bool)
+    quiet = _track([0] * 20)
+    quiet_alarm = np.zeros(20, dtype=bool)
+    quiet_alarm[5:7] = True
+    s = summarise([_track(labels), quiet], [alarm, quiet_alarm], resamples=1000)
+    fa = s.false_alarms_per_day
+    assert fa.value == pytest.approx(86_400 / 25)
+    assert fa.lo is not None
+    assert fa.hi is not None
+    assert fa.value is not None
+    assert fa.lo == 0.0
+    assert fa.hi > fa.value

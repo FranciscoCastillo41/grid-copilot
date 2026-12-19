@@ -89,6 +89,10 @@ def blend_score(track: Track, w: float, anchors: Anchors) -> FloatArray:
     def z(name: str) -> FloatArray:
         return (_finite_log(track.scores[name]) - anchors.log_mean[name]) / anchors.log_std[name]
 
+    if w == 1.0:  # a zero weight must not let the other detector's warm-up NaN through
+        return z(TRIPWIRE)
+    if w == 0.0:
+        return z(CONFIRM)
     return w * z(TRIPWIRE) + (1 - w) * z(CONFIRM)
 
 

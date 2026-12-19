@@ -90,3 +90,22 @@ labels are read, any change makes the exam spent and the result is reported as s
 written), that every frozen parameter comes from validation files only, the eTaPR implementation against outputs of
 the reference implementation (saurf4ng/eTaPR, commit `af9e7ae`), and bootstrap/false-alarm/TTD on hand-worked
 cases. The scorecard lists the run ids of the validation run, the held-out run and the exam run.
+
+**Amendments after the validation run** (none changes a frozen choice; each is listed so the record stays honest):
+- *Blend line:* `k × anchor` is applied on the exponential scale of the blend, i.e. the line is `anchor + ln k`
+  (the blend is a z-score, which can be negative). This was how the code ran from the first run.
+- *Tie-break:* the code breaks ties on guarded F1 by fewer false alarms/day first, then larger `k`.
+- *Exam guards added after review:* the exam refuses unless the frozen parameters hash to the value recorded in
+  the validation report (`45030e1a…`), refuses if any detector's hyperparameters differ from the 21.03 configs,
+  writes its lock into `evals/results/` (committed) as well as `artifacts/`, and treats null labels as an error.
+- *Bootstrap:* attack-free tracks are resampled as event-less blocks (none exist in 21.03, so 21.03 numbers are
+  unchanged).
+- *eTaPR verification:* running the downloaded reference code was blocked in the cloud session. The test oracle is a
+  line-by-line port of the reference (`evals/tests/reference_etapr.py`, 300 random cases incl. δ > 0, plus
+  hand-worked cases). `evals/tests/golden/make_etapr_golden.py` generates goldens from the real reference; the test
+  that reads them is skipped until that file is committed.
+- *Grid edge:* the cascade's CNN confirm line (0.5 × anchor) and the blend's line (ln 0.5) sit on the lower edge of
+  the k grid. The grid was not widened: held-out had already been read in the same run.
+- *Provenance:* `ingest/` was committed while the validation run was in progress, so the detector records in
+  `evals/results/hai-21.03-validation.json` show a later SHA with a dirty flag; `model/` and `evals/` code was
+  identical to `e0e5833`. Runs now record one git state per run.

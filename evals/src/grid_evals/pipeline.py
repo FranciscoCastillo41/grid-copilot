@@ -103,13 +103,17 @@ def read_labels(data_root: Path, dataset_version: str, tracks: list[Track]) -> l
             overall = next((c for c in ("attack", "label") if c in labels.columns), None)
             if overall is None:
                 raise ValueError(f"{t.split}: no attack/label column")
+            columns = [overall, *(f"attack_{p}" for p in PROCESSES if f"attack_{p}" in labels.columns)]
+            nulls = {c: labels[c].null_count() for c in columns if labels[c].null_count()}
+            if nulls:
+                raise ValueError(f"{t.split}: null labels {nulls}; refusing to read them as normal")
             ts = labels["timestamp"].cast(pl.Int64).to_numpy()
             procs = {
-                p: labels[f"attack_{p}"].fill_null(0).to_numpy().astype(np.int64)
+                p: labels[f"attack_{p}"].to_numpy().astype(np.int64)
                 for p in PROCESSES
                 if f"attack_{p}" in labels.columns
             }
-            cache[t.split] = (ts, labels[overall].fill_null(0).to_numpy().astype(np.int64), procs)
+            cache[t.split] = (ts, labels[overall].to_numpy().astype(np.int64), procs)
         ts, overall_values, procs = cache[t.split]
         idx = np.searchsorted(ts, t.timestamps)
         if not np.array_equal(ts[np.minimum(idx, ts.size - 1)], t.timestamps):
@@ -158,8 +162,9 @@ def _stamp(name: str, started: datetime) -> str:
     return f"{name}-{started.strftime('%Y%m%dT%H%M%SZ')}"
 
 
-def _record(fitted: Fitted) -> dict[str, object]:
-    return {n: p.record() for n, p in fitted.pipelines.items()}
+def _record(fitted: Fitted, git_sha: str, dirty: bool | None) -> dict[str, object]:
+    """Detector provenance, with the run's own git state (read once at the start of the run)."""
+    return {n: {**p.record(), "git_sha": git_sha, "git_dirty": dirty} for n, p in fitted.pipelines.items()}
 
 
 def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | None = None) -> Path:
@@ -232,7 +237,7 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
         "champion": champ,
         "champion_reason": reason,
         "sensitivity": [s.model_dump() for s in sensitivity],
-        "detectors": _record(fitted),
+        "detectors": _record(fitted, git_sha, dirty),
     }
     (out / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
     (out / "report.md").write_text(render_markdown(report, choices))
@@ -241,13 +246,22 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
 
 def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) -> Path:
     started = started or datetime.now(UTC)
-    lock = out_root / f"{plan.name}.lock"
-    if lock.exists():
-        raise RuntimeError(f"{lock} exists: the exam labels were already read once. The exam is spent.")
     frozen_path = resolve(plan.frozen)
     frozen = Frozen.model_validate_json(frozen_path.read_text())
     if frozen.champion is None:
         raise ValueError(f"{frozen_path}: no champion; run the validation plan first")
+    if frozen.params_sha256() != plan.expected_params_sha256:
+        raise ValueError(
+            f"{frozen_path}: parameters sha256 {frozen.params_sha256()} != {plan.expected_params_sha256} "
+            "recorded in the exam plan; the frozen choices changed after they were frozen"
+        )
+    lock_name = f"{plan.name}-{plan.dataset_version}-{plan.expected_params_sha256[:12]}.lock"
+    for lock_dir in (out_root, resolve(plan.results_dir)):
+        if (lock_dir / lock_name).exists():
+            raise RuntimeError(
+                f"{lock_dir / lock_name} exists: exam labels were already read. The exam is spent."
+            )
+    check_same_hyperparameters(plan.detectors, plan.reference_detectors)
     git_sha, dirty = git_state()
     run_id = _stamp(plan.name, started)
     out = out_root / run_id
@@ -258,12 +272,12 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
     # 2. Score the exam pile without labels.
     tracks = score_splits(fitted, plan.data_root, plan.dataset_version, plan.exam_splits)
     # 3. Lock, then read labels once.
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    lock.write_text(
+    lock_text = (
         json.dumps(
             {
                 "run_id": run_id,
                 "labels_read_at": datetime.now(UTC).isoformat(),
+                "params_sha256": plan.expected_params_sha256,
                 "frozen_sha256": file_sha256(frozen_path),
                 "git_sha": git_sha,
             },
@@ -271,6 +285,10 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
         )
         + "\n"
     )
+    results = resolve(plan.results_dir)
+    for lock_dir in (out_root, results):
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        (lock_dir / lock_name).write_text(lock_text)
     exam = read_labels(plan.data_root, plan.dataset_version, tracks)
     summary = summarise_all(frozen.choices, exam, fitted, plan.bootstrap_resamples)
     report = {
@@ -289,11 +307,31 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
         "piles": {"exam": {k: v.model_dump() for k, v in summary.items()}},
         "champion": frozen.champion,
         "champion_reason": frozen.champion_reason,
-        "detectors": _record(fitted),
+        "detectors": _record(fitted, git_sha, dirty),
     }
-    (out / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
-    (out / "report.md").write_text(render_markdown(report, frozen.choices))
+    text = json.dumps(report, indent=2, default=str) + "\n"
+    markdown = render_markdown(report, frozen.choices)
+    for directory, stem in ((out, "report"), (results, plan.name)):
+        (directory / f"{stem}.json").write_text(text)
+        (directory / f"{stem}.md").write_text(markdown)
     return out
+
+
+def _hyperparameters(path: Path) -> dict[str, object]:
+    raw = load_config(resolve(path)).model_dump(mode="json")
+    return {k: v for k, v in raw.items() if k not in ("data", "dataset_version")}
+
+
+def check_same_hyperparameters(exam: dict[str, Path], reference: dict[str, Path]) -> None:
+    """ADR 0009 item 7: the exam retrains with the same configs; only the data section may differ."""
+    if set(exam) != set(reference):
+        raise ValueError(f"exam detectors {sorted(exam)} != reference detectors {sorted(reference)}")
+    for name in exam:
+        a, b = _hyperparameters(exam[name]), _hyperparameters(reference[name])
+        if a != b:
+            raise ValueError(
+                f"{name}: exam config differs from the frozen run's config beyond its data section"
+            )
 
 
 def seed_study(plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root: Path) -> Path:

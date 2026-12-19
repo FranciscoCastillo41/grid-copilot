@@ -71,7 +71,7 @@ eval-validate:
 
 # Phase 3 drift study: retrain the CNN with 5 seeds, score on validation only.
 eval-seeds:
-    cd evals && uv run evals seeds configs/hai-21.03.yaml frozen/hai-21.03.json
+    cd evals && uv run evals seeds configs/hai-21.03.yaml evals/frozen/hai-21.03.json
 
 # Phase 3 final exam (ADR 0009 item 7), run ONCE on the Mac: fetch + ingest HAI 23.05, retrain, apply the
 # committed frozen parameters, read exam labels once. Refuses to run on a dirty tree or a second time.
