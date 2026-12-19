@@ -4,10 +4,12 @@ The only way phases talk to each other. See `docs/standards/00-cross-cutting.md`
 
 | Contract | Version | Spec | Producer test | Consumer test |
 |---|---|---|---|---|
-| `sensor_frame.v1` | 1.0.0 | `sensor_frame/` | `ingest/crates/hai-ingest/tests/contract.rs` | `python/` |
+| `sensor_frame.v1` | 1.0.0 | `sensor_frame/` | `ingest/crates/hai-ingest/tests/contract.rs` | `python/`, `serve/alerts/internal/source` |
+| `pca_scorer.v1` | 1.0.0 | `pca_scorer/` | `model/tests/test_export.py` | `serve/alerts/internal/parity`, `python/tests/test_serving_contracts.py` |
+| `alert.v1` | 1.0.0 | `alert/` | `serve/alerts/internal/incident/golden_test.go` | `python/tests/test_serving_contracts.py` |
 
-Planned: `model_artifact.v1`, `eval_report.v1`,
-`proto/score.v1`, `alert.v1`, `explanation.v1`, `alerts_api.v1` (OpenAPI).
+Planned: `model_artifact.v1`, `eval_report.v1`, `proto/score.v1` (deferred by ADR 0011 until a neural champion
+is served), `explanation.v1`, `alerts_api.v1` (OpenAPI; the endpoints are listed in `serve/alerts/README.md`).
 
 Each contract has golden fixtures in `contracts/fixtures/<name>/` tested by its producer and every consumer.
 Changing one requires an ADR, a version bump, and all consumers updated in the same PR.

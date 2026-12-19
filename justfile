@@ -66,3 +66,12 @@ eval suite="smoke":
 
 e2e:
     docker compose up -d --wait && (cd dashboard && pnpm exec playwright test); docker compose down
+
+# Phase 4: run the alert service (default: committed fixtures, HAI test1 + one synthetic plant) on :8080.
+alerts config="serve/alerts/configs/fixture.json":
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    bin/alerts serve -config {{config}}
+
+# Phase 4: sensor-to-visible latency under load (results go in serve/BENCHMARKS.md).
+load-alerts plants="100" speed="1" seconds="30":
+    cd serve/alerts && ALERTS_LOAD_PLANTS={{plants}} ALERTS_LOAD_SPEED={{speed}} ALERTS_LOAD_SECONDS={{seconds}} go test -run TestLoad -v -count=1 ./internal/app

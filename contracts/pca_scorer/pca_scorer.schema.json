@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/franciscocastillo41/grid-copilot/contracts/pca_scorer/pca_scorer.schema.json",
+  "title": "pca_scorer.v1",
+  "description": "A fitted PCA detector as numbers (ADR 0011). score = max_t |z_t - recon(z)_t| / residual_scale_t with z = (x[tags] - normaliser.mean) / normaliser.std and recon(z) = ((z - pca.mean) C^T) C + pca.mean; then a causal moving average over smooth_seconds. Alarm line = k (frozen params) x anchor.",
+  "version": "1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "contract_version", "detector", "input_tags", "tags", "normaliser", "pca",
+    "residual_scale", "smooth_seconds", "anchor", "provenance"],
+  "properties": {
+    "schema_version": {"const": "pca_scorer.v1"},
+    "contract_version": {"type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$"},
+    "detector": {"const": "pca"},
+    "input_tags": {"description": "Every tag of the input frame, in sensor_frame.v1 manifest order",
+      "type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true},
+    "tags": {"description": "Tags the model uses (constant-on-fit tags dropped), a subset of input_tags",
+      "type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true},
+    "normaliser": {
+      "type": "object", "additionalProperties": false, "required": ["mean", "std"],
+      "properties": {
+        "mean": {"$ref": "#/$defs/vector"},
+        "std": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}}
+      }
+    },
+    "pca": {
+      "type": "object", "additionalProperties": false, "required": ["mean", "components"],
+      "properties": {
+        "mean": {"$ref": "#/$defs/vector"},
+        "components": {"description": "k x len(tags), rows are principal axes (sklearn components_)",
+          "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/vector"}}
+      }
+    },
+    "residual_scale": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}},
+    "smooth_seconds": {"type": "integer", "minimum": 1},
+    "anchor": {"description": "Stable 1 false-alarm/day threshold of the smoothed score on the attack-free train tail",
+      "type": "number", "exclusiveMinimum": 0},
+    "provenance": {
+      "type": "object", "required": ["dataset_version"],
+      "properties": {"dataset_version": {"type": "string"}}
+    }
+  },
+  "$defs": {
+    "vector": {"type": "array", "items": {"type": "number"}, "minItems": 1}
+  }
+}

@@ -1,0 +1,16 @@
+# Multi-stage: build a static binary, ship it on distroless as non-root with a read-only root filesystem
+# (compose sets read_only). The only writable path is the store volume.
+FROM golang:1.27-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/alerts ./cmd/alerts
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/alerts /usr/local/bin/alerts
+USER nonroot:nonroot
+WORKDIR /work
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/alerts"]
+CMD ["serve", "-config", "/work/serve/alerts/configs/compose.json"]
