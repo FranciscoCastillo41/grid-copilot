@@ -1,13 +1,20 @@
 //! Stage 1: CSV bytes → Arrow `RecordBatch`.
 //!
-//! The output batch has the *raw* schema: a nullable `timestamp` (null means
-//! "could not parse", decided later by `validate`), then every tag as
-//! `Float64`, then every label as `Int8`. Tags and labels each keep their CSV
-//! order, but the batch is regrouped as timestamp, tags, labels.
+//! Split in two so the expensive part can run on several cores:
+//!
+//! - [`CsvBatchReader`] owns the byte stream. It reads the header, then cuts
+//!   the rest into *chunks* of whole lines (`batch_rows` lines each). Cutting
+//!   is cheap: one pass looking for newlines, skipping any inside quotes.
+//! - [`ChunkParser`] turns one chunk into a batch. It holds no stream state,
+//!   so any number of threads can share it (see `pipeline.rs`).
+//!
+//! A batch has the *raw* schema: a nullable `timestamp` (null means "could
+//! not parse", decided later by `validate`), then every tag as `Float64`,
+//! then every label as `Int8`. Tags and labels each keep their CSV order.
 
 use std::fs::File;
 use std::io::{BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arrow_array::builder::{Float64Builder, Int8Builder, TimestampMillisecondBuilder};
@@ -21,31 +28,55 @@ use crate::IngestError;
 /// Rows per batch. 64k rows × ~85 columns × 8 bytes ≈ 44 MB per batch.
 pub const DEFAULT_BATCH_ROWS: usize = 65_536;
 
-/// Streams a HAI CSV (plain or `.gz`) as Arrow batches.
+/// Bytes pulled from the source per read call.
+const READ_BLOCK: usize = 1 << 20;
+
+/// Largest chunk we will buffer while looking for line ends (~4× a normal
+/// 64k-row HAI chunk).
+const MAX_CHUNK_BYTES: usize = 256 << 20;
+
+/// Where the chunk scanner is within a CSV record. Mirrors the csv crate's
+/// rules: a quote opens a quoted field only as the first byte of a field,
+/// and `""` inside a quoted field is an escaped quote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scan {
+    FieldStart,
+    Unquoted,
+    Quoted,
+    /// Just saw `"` inside a quoted field: `"` next means an escaped quote.
+    QuoteInQuoted,
+}
+
+/// Streams a HAI CSV (plain or `.gz`) as line-aligned chunks or batches.
 pub struct CsvBatchReader {
-    reader: csv::Reader<Box<dyn Read>>,
-    schema: SplitSchema,
-    raw_schema: SchemaRef,
-    tz: SourceTz,
+    inner: Box<dyn Read + Send>,
+    parser: Arc<ChunkParser>,
     batch_rows: usize,
-    record: csv::ByteRecord,
-    path: std::path::PathBuf,
-    tag_names: Vec<String>,
-    label_names: Vec<String>,
+    path: PathBuf,
+    /// Bytes read but not yet handed out.
+    carry: Vec<u8>,
+
+    /// How far into `carry` we have scanned for line ends.
+    scanned: usize,
+    /// Complete lines found in `carry[..scanned]`.
+    lines: usize,
+    /// Scanner state at `carry[scanned]`.
+    state: Scan,
+    delimiter: u8,
+    eof: bool,
 }
 
 impl CsvBatchReader {
     /// Open a file. Files ending in `.gz` are decompressed on the fly.
     ///
-    /// The delimiter is detected from the header: HAI 20.07 uses `;`, later
-    /// versions use `,`.
-    ///
     /// # Errors
     /// I/O failures and unusable headers.
     pub fn open(path: &Path, tz: SourceTz, batch_rows: usize) -> Result<Self, IngestError> {
         let file = File::open(path).map_err(IngestError::io(path))?;
-        let inner: Box<dyn Read> = if path.extension().is_some_and(|e| e == "gz") {
-            Box::new(MultiGzDecoder::new(BufReader::with_capacity(1 << 20, file)))
+        let inner: Box<dyn Read + Send> = if path.extension().is_some_and(|e| e == "gz") {
+            Box::new(MultiGzDecoder::new(BufReader::with_capacity(
+                READ_BLOCK, file,
+            )))
         } else {
             Box::new(file)
         };
@@ -54,10 +85,13 @@ impl CsvBatchReader {
 
     /// Build a reader over any byte stream (used by tests and benches).
     ///
+    /// The delimiter is detected from the header: HAI 20.07 uses `;`, later
+    /// versions use `,`.
+    ///
     /// # Errors
     /// I/O failures and unusable headers.
     pub fn from_reader(
-        mut inner: Box<dyn Read>,
+        mut inner: Box<dyn Read + Send>,
         path: &Path,
         tz: SourceTz,
         batch_rows: usize,
@@ -66,8 +100,6 @@ impl CsvBatchReader {
             path: path.to_owned(),
             reason,
         };
-        // Peek at the first line to pick the delimiter, then hand the bytes
-        // we consumed back to the CSV reader by chaining them in front.
         let mut first_line = Vec::new();
         let mut byte = [0u8; 1];
         loop {
@@ -76,7 +108,7 @@ impl CsvBatchReader {
                 break;
             }
             first_line.push(byte[0]);
-            if first_line.len() > 1 << 20 {
+            if first_line.len() > READ_BLOCK {
                 return Err(header_err("first line is longer than 1 MiB".into()));
             }
         }
@@ -92,50 +124,133 @@ impl CsvBatchReader {
         } else {
             b','
         };
-        first_line.push(b'\n');
-        let chained: Box<dyn Read> = Box::new(std::io::Cursor::new(first_line).chain(inner));
-
-        let mut reader = csv::ReaderBuilder::new()
+        let mut header_reader = csv::ReaderBuilder::new()
             .delimiter(delimiter)
-            .has_headers(true)
-            .flexible(true) // we count wrong-length rows ourselves instead of failing
-            .buffer_capacity(1 << 20)
-            .from_reader(chained);
-        let header: Vec<String> = reader
-            .headers()
-            .map_err(|e| header_err(e.to_string()))?
-            .iter()
-            .map(str::to_owned)
-            .collect();
+            .has_headers(false)
+            .from_reader(first_line.as_slice());
+        let mut record = csv::StringRecord::new();
+        header_reader
+            .read_record(&mut record)
+            .map_err(|e| header_err(e.to_string()))?;
+        let header: Vec<String> = record.iter().map(str::to_owned).collect();
         let schema = SplitSchema::from_header(&header).map_err(|e| header_err(e.to_string()))?;
-        let raw_schema = raw_schema(&schema, &header);
-        let tag_names = schema.tag_names();
-        let label_names = schema.label_names();
-        Ok(Self {
-            reader,
+        let parser = ChunkParser {
+            raw_schema: raw_schema(&schema, &header),
+            tag_names: schema.tag_names(),
+            label_names: schema.label_names(),
             schema,
-            raw_schema,
             tz,
-            batch_rows,
-            record: csv::ByteRecord::new(),
+            delimiter,
             path: path.to_owned(),
-            tag_names,
-            label_names,
+        };
+        Ok(Self {
+            inner,
+            parser: Arc::new(parser),
+            batch_rows: batch_rows.max(1),
+            path: path.to_owned(),
+            carry: Vec::new(),
+            scanned: 0,
+            lines: 0,
+            state: Scan::FieldStart,
+            delimiter,
+            eof: false,
         })
     }
 
     /// Column roles and output schemas for this file.
     #[must_use]
     pub fn split_schema(&self) -> &SplitSchema {
-        &self.schema
+        &self.parser.schema
     }
 
-    /// Read the next batch, or `None` at end of file.
+    /// The parser for this file's chunks, shareable across threads.
+    #[must_use]
+    pub fn parser(&self) -> Arc<ChunkParser> {
+        Arc::clone(&self.parser)
+    }
+
+    /// The next `batch_rows` complete lines as raw bytes, or `None` at end of
+    /// input. The last chunk may be shorter and may lack a final newline.
     ///
-    /// LEARN: this is the hot loop of the whole pipeline. We keep one Arrow
-    /// *builder* per column and push each cell straight into it, so there is
-    /// no per-row struct and no per-row allocation: `ByteRecord` reuses its
-    /// buffer, and builders grow geometrically.
+    /// # Errors
+    /// I/O failures (including a corrupt gzip stream).
+    pub fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, IngestError> {
+        loop {
+            if let Some(end) = self.scan_for_split() {
+                let rest = self.carry.split_off(end);
+                let chunk = std::mem::replace(&mut self.carry, rest);
+                self.scanned = 0;
+                self.lines = 0;
+                self.state = Scan::FieldStart;
+                return Ok(Some(chunk));
+            }
+            if self.carry.len() > MAX_CHUNK_BYTES {
+                return Err(IngestError::ChunkTooLarge {
+                    path: self.path.clone(),
+                    limit_mib: MAX_CHUNK_BYTES >> 20,
+                });
+            }
+            if self.eof {
+                self.scanned = 0;
+                self.lines = 0;
+                return Ok((!self.carry.is_empty()).then(|| std::mem::take(&mut self.carry)));
+            }
+            // `take` + `read_to_end` appends without zero-filling a buffer first.
+            let n = (&mut self.inner)
+                .take(READ_BLOCK as u64)
+                .read_to_end(&mut self.carry)
+                .map_err(IngestError::io(&self.path))?;
+            self.eof = n == 0;
+        }
+    }
+
+    /// Scan new bytes for line ends outside quotes; return the split point
+    /// once `batch_rows` lines are complete.
+    fn scan_for_split(&mut self) -> Option<usize> {
+        let region = &self.carry[self.scanned..];
+        // Fast path for the common case (HAI has no quotes at all): outside a
+        // quoted field and no quote ahead, only newlines matter.
+        if matches!(self.state, Scan::FieldStart | Scan::Unquoted) && !region.contains(&b'"') {
+            let mut from = 0;
+            while let Some(pos) = region[from..].iter().position(|&b| b == b'\n') {
+                from += pos + 1;
+                self.lines += 1;
+                if self.lines == self.batch_rows {
+                    self.state = Scan::FieldStart;
+                    return Some(self.scanned + from);
+                }
+            }
+            self.state = match region.last() {
+                Some(b'\n' | b'\r') => Scan::FieldStart,
+                Some(&d) if d == self.delimiter => Scan::FieldStart,
+                Some(_) => Scan::Unquoted,
+                None => self.state,
+            };
+            self.scanned = self.carry.len();
+            return None;
+        }
+        for (offset, &b) in self.carry[self.scanned..].iter().enumerate() {
+            self.state = match (self.state, b) {
+                (Scan::Quoted, b'"') => Scan::QuoteInQuoted,
+                (Scan::FieldStart | Scan::QuoteInQuoted, b'"') | (Scan::Quoted, _) => Scan::Quoted,
+                (_, b'\n') => {
+                    self.lines += 1;
+                    if self.lines == self.batch_rows {
+                        self.state = Scan::FieldStart;
+                        return Some(self.scanned + offset + 1);
+                    }
+                    Scan::FieldStart
+                }
+                (_, b'\r') => Scan::FieldStart,
+                (_, d) if d == self.delimiter => Scan::FieldStart,
+                _ => Scan::Unquoted,
+            };
+        }
+        self.scanned = self.carry.len();
+        None
+    }
+
+    /// Read and parse the next batch on this thread, or `None` at end of file.
     ///
     /// # Errors
     /// Only stream-level failures; bad rows and cells are counted in `issues`.
@@ -143,35 +258,72 @@ impl CsvBatchReader {
         &mut self,
         issues: &mut IssueCounts,
     ) -> Result<Option<RecordBatch>, IngestError> {
+        while let Some(chunk) = self.next_chunk()? {
+            if let Some(batch) = self.parser.parse(&chunk, issues)? {
+                return Ok(Some(batch));
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// Parses line-aligned CSV chunks (no header) into raw batches.
+#[derive(Debug)]
+pub struct ChunkParser {
+    schema: SplitSchema,
+    raw_schema: SchemaRef,
+    tag_names: Vec<String>,
+    label_names: Vec<String>,
+    tz: SourceTz,
+    delimiter: u8,
+    path: PathBuf,
+}
+
+impl ChunkParser {
+    /// Parse one chunk. Returns `None` if it holds no data rows.
+    ///
+    /// One Arrow builder per column, filled cell by cell: no per-row struct
+    /// and no per-row allocation (`ByteRecord` reuses its buffer).
+    ///
+    /// # Errors
+    /// Only if the CSV reader or Arrow fails on the chunk as a whole; bad rows
+    /// and cells are counted in `issues`.
+    pub fn parse(
+        &self,
+        chunk: &[u8],
+        issues: &mut IssueCounts,
+    ) -> Result<Option<RecordBatch>, IngestError> {
+        let mut reader = csv::ReaderBuilder::new()
+            .delimiter(self.delimiter)
+            .has_headers(false)
+            .flexible(true) // we count wrong-length rows ourselves instead of failing
+            .from_reader(chunk);
         let n_cols = self.schema.roles.len();
-        let mut ts =
-            TimestampMillisecondBuilder::with_capacity(self.batch_rows).with_timezone("UTC");
-        let mut tags: Vec<Float64Builder> = (0..self.schema.tag_indices.len())
-            .map(|_| Float64Builder::with_capacity(self.batch_rows))
+        let capacity = newline_count(chunk) + 1;
+        let mut ts = TimestampMillisecondBuilder::with_capacity(capacity).with_timezone("UTC");
+        let mut tags: Vec<Float64Builder> = (0..self.tag_names.len())
+            .map(|_| Float64Builder::with_capacity(capacity))
             .collect();
-        let mut labels: Vec<Int8Builder> = (0..self.schema.label_indices.len())
-            .map(|_| Int8Builder::with_capacity(self.batch_rows))
+        let mut labels: Vec<Int8Builder> = (0..self.label_names.len())
+            .map(|_| Int8Builder::with_capacity(capacity))
             .collect();
 
+        let mut record = csv::ByteRecord::new();
         let mut rows = 0usize;
-        while rows < self.batch_rows {
-            let more = self
-                .reader
-                .read_byte_record(&mut self.record)
-                .map_err(|source| IngestError::Csv {
-                    path: self.path.clone(),
-                    source,
-                })?;
-            if !more {
-                break;
-            }
+        while reader
+            .read_byte_record(&mut record)
+            .map_err(|source| IngestError::Csv {
+                path: self.path.clone(),
+                source,
+            })?
+        {
             issues.rows_read += 1;
-            if self.record.len() != n_cols {
+            if record.len() != n_cols {
                 issues.wrong_field_count_rows += 1;
                 continue;
             }
             let (mut t, mut l) = (0, 0);
-            for (cell, role) in self.record.iter().zip(&self.schema.roles) {
+            for (cell, role) in record.iter().zip(&self.schema.roles) {
                 match role {
                     ColumnRole::Time => {
                         ts.append_option(parse_local_timestamp_ms(cell, self.tz).ok());
@@ -191,7 +343,6 @@ impl CsvBatchReader {
         if rows == 0 {
             return Ok(None);
         }
-
         let mut columns: Vec<ArrayRef> = Vec::with_capacity(1 + tags.len() + labels.len());
         columns.push(Arc::new(ts.finish()));
         columns.extend(tags.iter_mut().map(|b| Arc::new(b.finish()) as ArrayRef));
@@ -203,12 +354,17 @@ impl CsvBatchReader {
     }
 }
 
+/// Number of newlines in a chunk, to size the builders once.
+// Runs once per 64k-row chunk; not worth the `bytecount` dependency.
+#[allow(clippy::naive_bytecount)]
+fn newline_count(bytes: &[u8]) -> usize {
+    bytes.iter().filter(|&&b| b == b'\n').count()
+}
+
 /// Parse one tag cell. Empty or non-numeric → `None` and counted as
 /// unparseable; NaN/±inf → `None` and counted as non-finite.
 fn parse_tag(cell: &[u8], name: &str, issues: &mut IssueCounts) -> Option<f64> {
-    let parsed = std::str::from_utf8(cell.trim_ascii())
-        .ok()
-        .and_then(|s| s.parse::<f64>().ok());
+    let parsed = crate::number::parse_f64(cell.trim_ascii());
     match parsed {
         Some(v) if v.is_finite() => Some(v),
         Some(_) => {
@@ -335,6 +491,39 @@ mod tests {
     }
 
     #[test]
+    fn chunks_never_split_a_quoted_newline() {
+        let csv = "time,a\n1970-01-01 00:00:00,\"1\n2\"\n1970-01-01 00:00:01,3\n";
+        let mut r = reader(csv, 1).unwrap();
+        let first = r.next_chunk().unwrap().unwrap();
+        assert_eq!(first, b"1970-01-01 00:00:00,\"1\n2\"\n");
+        assert_eq!(r.next_chunk().unwrap().unwrap(), b"1970-01-01 00:00:01,3\n");
+        assert!(r.next_chunk().unwrap().is_none());
+    }
+
+    #[test]
+    fn stray_mid_field_quote_does_not_open_a_quoted_field() {
+        // `1a"b` is not quoted (the quote is not the first byte), so the
+        // newline after it ends the record.
+        let csv = "time,a\n1970-01-01 00:00:00,1a\"b\n1970-01-01 00:00:01,\"x\ny\"\n";
+        let mut r = reader(csv, 1).unwrap();
+        assert_eq!(
+            r.next_chunk().unwrap().unwrap(),
+            b"1970-01-01 00:00:00,1a\"b\n"
+        );
+        assert_eq!(
+            r.next_chunk().unwrap().unwrap(),
+            b"1970-01-01 00:00:01,\"x\ny\"\n"
+        );
+    }
+
+    #[test]
+    fn last_line_without_newline_is_kept() {
+        let mut r = reader("time,a\n1970-01-01 00:00:00,1", 8).unwrap();
+        let batch = r.next_batch(&mut IssueCounts::default()).unwrap().unwrap();
+        assert_eq!(batch.num_rows(), 1);
+    }
+
+    #[test]
     fn empty_file_is_a_header_error() {
         assert!(matches!(reader("", 8), Err(IngestError::Header { .. })));
     }
@@ -350,6 +539,36 @@ mod tests {
             ).unwrap();
             let mut issues = IssueCounts::default();
             while let Ok(Some(_)) = r.next_batch(&mut issues) {}
+        }
+
+        /// Cutting into chunks never changes what the csv crate sees: rows,
+        /// counts and values are the same for any batch size.
+        #[test]
+        fn chunking_does_not_change_the_result(
+            body in "([0-9a-z\",;.\n\r]|1970-01-01 00:00:0[0-9]){0,400}",
+            batch_rows in 1usize..9,
+        ) {
+            let text = format!("time,a,attack\n{body}");
+            let run = |rows: usize| {
+                let mut r = CsvBatchReader::from_reader(
+                    Box::new(std::io::Cursor::new(text.clone().into_bytes())), Path::new("p.csv"), SourceTz::UTC, rows,
+                ).unwrap();
+                let mut issues = IssueCounts::default();
+                let mut batches = Vec::new();
+                while let Some(b) = r.next_batch(&mut issues).unwrap() {
+                    batches.push(b);
+                }
+                let all = if batches.is_empty() {
+                    None
+                } else {
+                    Some(arrow_select::concat::concat_batches(&batches[0].schema(), &batches).unwrap())
+                };
+                (issues, all)
+            };
+            let (whole_issues, whole) = run(usize::MAX);
+            let (cut_issues, cut) = run(batch_rows);
+            prop_assert_eq!(whole_issues, cut_issues);
+            prop_assert_eq!(whole, cut);
         }
     }
 }

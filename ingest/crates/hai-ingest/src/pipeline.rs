@@ -7,6 +7,7 @@ use tracing::info;
 
 use crate::IngestError;
 use crate::manifest::{FileEntry, Manifest};
+use crate::parallel::for_each_batch;
 use crate::read::{CsvBatchReader, DEFAULT_BATCH_ROWS};
 use crate::validate::Validator;
 use crate::write::SplitWriter;
@@ -22,6 +23,9 @@ pub struct IngestOptions {
     pub source_tz: SourceTz,
     /// Rows per Arrow batch.
     pub batch_rows: usize,
+    /// Threads for parsing and for Parquet encoding. Output bytes do not
+    /// depend on this.
+    pub threads: usize,
 }
 
 impl IngestOptions {
@@ -33,6 +37,7 @@ impl IngestOptions {
             dataset_version,
             source_tz: SourceTz::KST,
             batch_rows: DEFAULT_BATCH_ROWS,
+            threads: std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
         }
     }
 }
@@ -90,21 +95,26 @@ pub fn ingest_file(input: &Path, opts: &IngestOptions) -> Result<Manifest, Inges
     let features_rel = "features/part-00000.parquet";
     let labels_rel = "labels/part-00000.parquet";
 
-    let mut reader = CsvBatchReader::open(input, opts.source_tz, opts.batch_rows)?;
+    let reader = CsvBatchReader::open(input, opts.source_tz, opts.batch_rows)?;
     let schema = reader.split_schema().clone();
     let tag_names = schema.tag_names();
     let mut writer = SplitWriter::create(
         &schema,
         &split_dir.join(features_rel),
         &split_dir.join(labels_rel),
+        opts.threads,
     )?;
     let mut validator = Validator::new(schema.tag_indices.len());
     let mut issues = IssueCounts::default();
 
-    while let Some(raw) = reader.next_batch(&mut issues)? {
-        let clean = validator.check_batch(&raw, &mut issues)?;
-        writer.write(&clean)?;
-    }
+    for_each_batch(reader, opts.threads, |raw, read_counts| {
+        issues.add_read_counts(read_counts);
+        if let Some(raw) = raw {
+            let clean = validator.check_batch(&raw, &mut issues)?;
+            writer.write(&clean)?;
+        }
+        Ok(())
+    })?;
     writer.finish()?;
     let range = validator.finish(&tag_names, &mut issues);
 

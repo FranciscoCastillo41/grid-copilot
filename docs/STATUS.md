@@ -1,13 +1,13 @@
 # Status
 
 Current phase: 1 (data pipeline), first PR in review.
-Dataset: HAI 21.03 (ADR 0002). Ingest works end to end on all 8 files; 33 tests pass.
+Dataset: HAI 21.03 (ADR 0002). Ingest works end to end on all 8 files (4.35 s for all of 21.03 on 4 cores); 45 tests pass.
 
-Open items (Phase 1 DoD), see `ingest/README.md` exercises:
+Open items (Phase 1 DoD), see the roadmap in `ingest/README.md`:
 - Forward-fill policy, out-of-range checks (needs contract ranges)
-- Throughput 170k → ≥1M rows/s/core (`ingest/BENCHMARKS.md`)
+- Throughput: ~373k rows/s on 4 cores, ~450k/core parse; target ≥1M rows/s/core (`ingest/BENCHMARKS.md`)
 - `hai-replay`, `sensor_frame.v1` contract files + Python consumer test
-- ADRs 0002–0004 are Proposed: accept or amend
+- ADRs 0002–0005 are Proposed: accept or amend
 
 | Phase | Gate | Date |
 |---|---|---|
