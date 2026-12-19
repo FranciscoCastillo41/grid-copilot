@@ -48,6 +48,19 @@ bench-infer:
 bench-alerts:
     [ -d serve/alerts ] && (cd serve/alerts && go test -run '^$' -bench . -benchmem -count=10 ./...) || echo "skip"
 
+# Phase 1: download a HAI release into data/raw/hai (gitignored).
+fetch-hai version="21.03":
+    scripts/fetch-hai.sh {{version}}
+
+# Phase 1: raw HAI CSVs -> data/processed/hai/<version>/ (Parquet + manifests + validation.md).
+ingest version="21.03":
+    cd ingest && cargo run --release -q -p hai-cli -- ingest --input ../data/raw/hai/hai-{{version}} --out ../data/processed/hai --dataset-version {{version}}
+
+# Phase 1: Rust vs polars vs pandas on one raw file (prints a markdown table).
+bench-compare file="data/raw/hai/hai-21.03/train3.csv.gz" runs="5":
+    cd ingest && cargo build --release -q
+    uv run ingest/bench/compare.py {{file}} --runs {{runs}}
+
 eval suite="smoke":
     [ -d evals ] && (cd evals && uv run evals run --suite {{suite}}) || echo "skip evals"
 

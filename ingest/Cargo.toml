@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+members = ["crates/hai-schema", "crates/hai-ingest", "crates/hai-cli"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+publish = false
+rust-version = "1.97"
+
+[workspace.dependencies]
+hai-schema = { path = "crates/hai-schema" }
+hai-ingest = { path = "crates/hai-ingest" }
+arrow-array = "60.2"
+arrow-schema = "60.2"
+arrow-select = "60.2"
+parquet = { version = "60.2", default-features = false, features = ["arrow", "zstd"] }
+csv = "1.4"
+flate2 = "1.1"
+sha2 = "0.11"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+proptest = "1.12"
+criterion = "0.8"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+# Casting between i64/usize/f64 is pervasive in row counting; each cast is bounded by file size.
+cast_precision_loss = "allow"
+module_name_repetitions = "allow"
+
+[profile.release]
+debug = "line-tables-only"
+
+[profile.bench]
+debug = "line-tables-only"
