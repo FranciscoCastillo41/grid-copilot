@@ -61,8 +61,10 @@ bench-compare file="data/raw/hai/hai-21.03/train3.csv.gz" runs="5":
     cd ingest && cargo build --release -q
     uv run ingest/bench/compare.py {{file}} --runs {{runs}}
 
-# Phase 3 smoke suite: the evals tests (synthetic data, full validate + exam flow).
-eval:
+# Phase 3 suites. smoke (CI): the evals tests on synthetic data, incl. the full validate + exam flow.
+# The standard suite on real data is `just eval-validate`.
+eval suite="smoke":
+    [ "{{suite}}" = smoke ] || { echo "unknown suite {{suite}}: use smoke, or just eval-validate"; exit 1; }
     [ -d evals ] && (cd evals && uv run pytest -q) || echo "skip evals"
 
 # Phase 3 (ADR 0009): calibrate on 21.03 validation, freeze, score held-out once, pick the champion.
