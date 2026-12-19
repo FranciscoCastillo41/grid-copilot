@@ -1,0 +1,14 @@
+# ADR 0009 item 7: the final exam. Runs once, on the Mac (HAI 23.05 needs Git LFS). Detectors are retrained on
+# 23.05 train1-4 with the 21.03 configs (same seed and hyperparameters), anchors are recomputed on the 23.05
+# train tail, and the parameters frozen on 21.03 validation (evals/frozen/hai-21.03.json) are applied as-is.
+name: hai-23.05-exam
+dataset_version: "23.05"
+data_root: data/processed/hai/23.05
+detectors:
+  pca: model/configs/hai-23.05/pca.yaml
+  cnn: model/configs/hai-23.05/cnn.yaml
+  zscore: model/configs/hai-23.05/zscore.yaml
+  iforest: model/configs/hai-23.05/iforest.yaml
+exam_splits: [test1, test2]
+frozen: evals/frozen/hai-21.03.json
+bootstrap_resamples: 2000
