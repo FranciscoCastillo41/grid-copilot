@@ -5,11 +5,13 @@ Dataset: HAI 21.03 (ADR 0002). Ingest: all 8 files in 4.35 s on 4 cores; 45 test
 Phase 2: 4 detectors trained and scored (ADR 0006, Accepted); PCA leads.
 
 Open items, Phase 1 (see the roadmap in `ingest/README.md`): forward-fill policy, out-of-range checks,
-≥1M rows/s/core (now ~373k on 4 cores), `hai-replay`, `sensor_frame.v1` contract files, accept ADRs 0002–0005.
+≥1M rows/s/core (now ~373k on 4 cores), `hai-replay`. `sensor_frame.v1` contract merged (ADR 0008, accepted).
+ADRs 0002–0005 are Proposed: accept or amend.
 
 Open items, Phase 2 DoD (see `model/README.md`): ONNX export + parity test + model card
 (`model_artifact.v1`, needs onnx/onnxruntime approval), MLflow or an ADR for run.json-only tracking,
-Rust/Python windowing golden test (needs `serve/infer`), CI smoke-train (Actions not running). ADRs 0006 and 0007 accepted.
+Rust/Python windowing golden test (needs `serve/infer`), CI smoke-train (Actions not running),
+switch `model/` to the `sensor_frame` package loader. ADRs 0006 and 0007 accepted.
 
 Next (Phase 3): labelled validation set, then hybrid PCA tripwire + CNN confirm (ADR 0007).
 
