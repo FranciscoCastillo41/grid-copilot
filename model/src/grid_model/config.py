@@ -29,6 +29,10 @@ class DataConfig(_Strict):
     val_fraction: float = Field(
         gt=0.0, lt=1.0, description="Share of train rows, taken from the end in time, held out for thresholds"
     )
+    purge_seconds: int = Field(
+        ge=0,
+        description="Fit rows this close before the first validation row are dropped (set to the CNN window)",
+    )
 
 
 class ScoringConfig(_Strict):
