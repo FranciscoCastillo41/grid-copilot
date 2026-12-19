@@ -44,8 +44,33 @@ Source: [`evals/results/hai-21.03-validation.md`](../evals/results/hai-21.03-val
 - **P3-only attacks (2 in validation) are missed by every detector.** No P3-only attack is in held-out.
 - **Cross-platform drift (Mac 3.08 vs Linux 4.40 FA/day for the Phase 2 CNN):** 1–5% noise on CNN scores moves its
   anchor 1–9% but leaves the frozen rules' results nearly unchanged (`report.md`, knife-edge table), so the
-  Mac/Linux gap is not explained by small score noise. The 5-seed study below tests whether it is training variance.
+  Mac/Linux gap is not explained by small score noise; the 5-seed study below shows it is training variance.
 
 ## CNN seed study (validation pile only)
 
-*Running; results land in `evals/results/hai-21.03-seeds.json`.*
+Run `hai-21.03-seeds-20261219T224413Z` (`just eval-seeds`), same Linux machine, same config, only the seed changes.
+Source: [`evals/results/hai-21.03-seeds.json`](../evals/results/hai-21.03-seeds.json).
+
+| Seed | Point | Anchor | Caught /25 | FA/day | Median TTD s | eTaPR F1 | AUROC |
+|---|---|---|---|---|---|---|---|
+| 7 | phase2 k=1 | 44.3 | 9 | 5.62 | 47 | 0.218 | 0.881 |
+| 7 | frozen | 44.3 | 8 | 1.69 | 59 | 0.151 | 0.881 |
+| 8 | phase2 k=1 | 51.6 | 12 | 1.69 | 37 | 0.234 | 0.877 |
+| 8 | frozen | 51.6 | 8 | 0.00 | 60 | 0.231 | 0.877 |
+| 9 | phase2 k=1 | 48.7 | 9 | 3.93 | 47 | 0.303 | 0.885 |
+| 9 | frozen | 48.7 | 8 | 3.37 | 60 | 0.267 | 0.885 |
+| 10 | phase2 k=1 | 50.8 | 9 | 2.25 | 47 | 0.193 | 0.883 |
+| 10 | frozen | 50.8 | 8 | 0.00 | 60 | 0.153 | 0.883 |
+| 11 | phase2 k=1 | 47.9 | 10 | 3.37 | 50 | 0.221 | 0.882 |
+| 11 | frozen | 47.9 | 7 | 1.12 | 47 | 0.155 | 0.882 |
+
+- **Seed 7 reproduces the validation run exactly** (same anchor 44.29, same 8/25 at 1.69 FA/day), so runs on one
+  machine are deterministic.
+- **Training variance alone moves the CNN's alarm metrics as much as Mac vs Linux did.** At the Phase 2 point,
+  false alarms/day range 1.69–5.62 across seeds and median detection 37–50 s, while AUROC stays within
+  0.877–0.885. The Mac/Linux pair (3.08 vs 4.40 FA/day, 46 vs 21 s, AUROC 0.917 vs 0.915, on all five test files)
+  fits the same pattern: different float kernels act like a different seed. Not a platform bug.
+- **The frozen line (1.49 × anchor) is calmer but not stable either:** 0–3.37 FA/day across seeds. Anchoring to
+  the train tail does not remove it, because seeds differ in *which* normal seconds spike, not only in scale.
+- Consequence: any CNN number is reported as a spread over seeds, never one run. The PCA champion has no seed
+  (deterministic SVD), which is one more reason it stays champion.
