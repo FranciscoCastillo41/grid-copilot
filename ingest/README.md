@@ -57,7 +57,7 @@ If you change the output on purpose, regenerate the golden manifests with
 ## Contracts
 
 Produces `sensor_frame.v1` (schema version is in each manifest and in the Parquet metadata).
-The formal contract files in `contracts/` are not written yet (roadmap item 6).
+The contract is specified in `contracts/sensor_frame/`; `tests/contract.rs` checks this crate's output against its golden fixture byte for byte.
 
 ## Performance budget
 
@@ -80,4 +80,4 @@ per-core target**; single-threaded gzip decompression (~0.7 s on train3) is now 
 3. **Per-core throughput to 1M rows/s.** Remaining costs: gzip on one thread (a faster inflate backend such as `zlib-rs` would need a dependency decision) and per-cell parsing.
 4. **HAI 23.05** (`just fetch-hai 23.05`, needs `git lfs`): pair `label-test*.csv` with `hai-test*.csv` (ADR).
 5. **`hai-replay`**: stream a split's Parquet at 1×–1000× real time through a bounded channel.
-6. **Contract `sensor_frame.v1`**: JSON Schema + golden fixture in `contracts/`, checked by a Python consumer test.
+6. ~~**Contract `sensor_frame.v1`**~~: done (ADR 0008): JSON Schema + golden fixture in `contracts/`, checked by the Rust producer test and a Python consumer test.

@@ -1,0 +1,42 @@
+{
+  "contract": "sensor_frame",
+  "version": "1.0.0",
+  "description": "Arrow/Parquet schema of the two files of every sensor_frame.v1 split. Read by the producer test (ingest/crates/hai-ingest/tests/contract.rs) and the consumer test (contracts/python). See contracts/sensor_frame/README.md.",
+  "schema_metadata": {
+    "schema_version": "sensor_frame.v1"
+  },
+  "timestamp": {
+    "name": "timestamp",
+    "position": 0,
+    "arrow_type": "Timestamp(Millisecond, \"UTC\")",
+    "nullable": false,
+    "step_ms": 1000,
+    "strictly_increasing": true
+  },
+  "features": {
+    "path_glob": "features/part-*.parquet",
+    "tag_arrow_type": "Float64",
+    "tag_nullable": true
+  },
+  "labels": {
+    "path_glob": "labels/part-*.parquet",
+    "label_arrow_type": "Int8",
+    "label_nullable": true,
+    "label_values": [
+      0,
+      1
+    ]
+  },
+  "forbidden_feature_names": {
+    "case_insensitive": true,
+    "exact": [
+      "label",
+      "time",
+      "timestamp"
+    ],
+    "prefixes": [
+      "attack"
+    ],
+    "why": "Label and time columns never appear among the features, so a model cannot train or score on the answer."
+  }
+}
