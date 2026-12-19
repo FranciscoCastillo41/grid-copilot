@@ -1,6 +1,6 @@
 # 0007 · Plan a hybrid PCA + 1D-CNN detector, fused on labelled validation only
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-19)
 
 **Context:** ADR 0006's first results show the two strongest detectors fail in different ways. PCA has the
 fewest false alarms at the frozen threshold (37/50 attacks, 0.44/day) but is linear and looks at one second

@@ -1,6 +1,6 @@
 # 0006 · Phase 2 detectors, shared scoring pipeline and validation-only threshold rule
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-19)
 
 **Context:** Phase 2 needs a detector that scores every second of HAI 21.03 for anomaly, with baselines
 first (z-score, PCA, Isolation Forest) and a small primary model trained from scratch. HAI's train files are
