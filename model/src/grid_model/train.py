@@ -71,12 +71,8 @@ def _git_state() -> dict[str, object]:
     }
 
 
-def _smoothed(detector: Detector, seg: Segment, norm: Normaliser, window: int) -> FloatArray:
-    return causal_moving_average(detector.score(norm.transform(seg.values)), window)
-
-
-def _load(config: RunConfig, names: list[str]) -> list[Split]:
-    return [load_split(config.data.root, s, config.dataset_version) for s in names]
+def _load(config: RunConfig, names: list[str], *, labels: bool = True) -> list[Split]:
+    return [load_split(config.data.root, s, config.dataset_version, labels=labels) for s in names]
 
 
 def _check_same_tags(splits: list[Split]) -> list[str]:
@@ -87,22 +83,75 @@ def _check_same_tags(splits: list[Split]) -> list[str]:
     return tags
 
 
-def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) -> RunResult:
-    """`started_at` is injectable so tests need no wall clock; it only names and stamps the run."""
+@dataclass(frozen=True)
+class FittedPipeline:
+    """A detector fitted on train data with its normaliser, tag list and frozen train-tail threshold.
+
+    Built from train splits only; `score` takes any segment with the same tags and returns smoothed scores.
+    """
+
+    config: RunConfig
+    train: list[Split]
+    all_tags: list[str]
+    tags: list[str]
+    normaliser: Normaliser
+    detector: Detector
+    fit_rows: int
+    val_segments: list[Segment]  # the attack-free train tail, tags already selected
+    val_scores: list[FloatArray]  # smoothed scores on the train tail
+    threshold: float
+    val_false_alarm_events: int
+
+    def check_tags(self, split: Split) -> None:
+        if split.tags != self.all_tags:
+            raise ValueError(f"split {split.name} has different tags from the train splits")
+
+    def score(self, segment: Segment) -> FloatArray:
+        """Smoothed score per row of one raw segment (all tags, in train order)."""
+        seg = select(segment, self.all_tags, self.tags)
+        raw = self.detector.score(self.normaliser.transform(seg.values))
+        return causal_moving_average(raw, self.config.scoring.smooth_seconds)
+
+    def record(self) -> dict[str, object]:
+        """Provenance of the fit, for run records."""
+        return {
+            "config_hash": self.config.hash(),
+            **_git_state(),
+            "seed": self.config.seed,
+            "dataset_version": self.config.dataset_version,
+            "train_manifests": {s.name: s.manifest_sha256 for s in self.train},
+            "fit_rows": self.fit_rows,
+            "val_rows": sum(len(s) for s in self.val_segments),
+            "purge_seconds": self.config.data.purge_seconds,
+            "tags_used": self.tags,
+            "tags_dropped_constant": [t for t in self.all_tags if t not in self.tags],
+            "normaliser": self.normaliser.to_json(),
+            "threshold": {
+                "value": self.threshold,
+                "rule": "lowest threshold with <= target false-alarm events/day on validation (train tail)",
+                "target_false_alarms_per_day": self.config.scoring.target_false_alarms_per_day,
+                "val_false_alarm_events": self.val_false_alarm_events,
+                "smooth_seconds": self.config.scoring.smooth_seconds,
+            },
+            "model": self.detector.describe(),
+            "versions": {
+                "python": platform.python_version(),
+                **{p: version(p) for p in ("numpy", "polars", "scikit-learn", "torch")},
+            },
+        }
+
+
+def fit_pipeline(config: RunConfig) -> FittedPipeline:
+    """Read train splits only, split fit / train tail by time with a purge gap, fit, freeze the threshold."""
     random.seed(config.seed)
     np.random.seed(config.seed)  # noqa: NPY002 - belt and braces; all our own randomness uses explicit generators.
-    started = started_at or datetime.now(UTC)
-    config_id = f"{config.name}-{config.hash()}"
-    run_id = f"{config_id}-{started.strftime('%Y%m%dT%H%M%S%fZ')}"
-    out = artifacts / run_id
-    out.mkdir(parents=True, exist_ok=False)  # never overwrite an earlier result
-
-    # 1. Train data only: fit / validation by time, tag selection, normaliser.
     train = _load(config, config.data.train_splits)
     all_tags = _check_same_tags(train)
     if any(seg.labels is not None and seg.labels.any() for s in train for seg in s.segments):
         raise ValueError("train splits contain attack labels; they must be normal operation")
-    fit_raw, val_raw = time_split([seg for s in train for seg in s.segments], config.data.val_fraction)
+    fit_raw, val_raw = time_split(
+        [seg for s in train for seg in s.segments], config.data.val_fraction, config.data.purge_seconds
+    )
     tags = varying_tags(fit_raw, all_tags)
     fit = [select(s, all_tags, tags) for s in fit_raw]
     val = [select(s, all_tags, tags) for s in val_raw]
@@ -111,31 +160,54 @@ def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) 
     detector = build_detector(config, len(tags))
     detector.fit([norm.transform(s.values) for s in fit], [norm.transform(s.values) for s in val])
 
-    # 2. Freeze the threshold on validation.
     w = config.scoring.smooth_seconds
-    val_scores = [_smoothed(detector, s, norm, w) for s in val]
+    val_scores = [causal_moving_average(detector.score(norm.transform(s.values)), w) for s in val]
     threshold = threshold_for_false_alarm_rate(val_scores, config.scoring.target_false_alarms_per_day)
     val_events = count_events(val_scores, threshold)
     log.info("threshold=%.6g val_false_alarm_events=%d", threshold, val_events)
+    return FittedPipeline(
+        config=config,
+        train=train,
+        all_tags=all_tags,
+        tags=tags,
+        normaliser=norm,
+        detector=detector,
+        fit_rows=sum(len(s) for s in fit),
+        val_segments=val,
+        val_scores=val_scores,
+        threshold=threshold,
+        val_false_alarm_events=val_events,
+    )
+
+
+def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) -> RunResult:
+    """`started_at` is injectable so tests need no wall clock; it only names and stamps the run."""
+    started = started_at or datetime.now(UTC)
+    config_id = f"{config.name}-{config.hash()}"
+    run_id = f"{config_id}-{started.strftime('%Y%m%dT%H%M%S%fZ')}"
+    out = artifacts / run_id
+    out.mkdir(parents=True, exist_ok=False)  # never overwrite an earlier result
+
+    # 1-2. Train data only: fit, then freeze the threshold on the train tail.
+    pipeline = fit_pipeline(config)
+    threshold = pipeline.threshold
 
     # 3. Only now read the test splits, score once, report.
     test = _load(config, config.data.test_splits)
-    if _check_same_tags([train[0], *test]) != all_tags:
-        raise ValueError("test tags differ from train tags")
     results: list[SegmentResult] = []
     frames: list[pl.DataFrame] = []
     for split in test:
+        pipeline.check_tags(split)
         for seg_raw in split.segments:
             if seg_raw.labels is None:
                 raise ValueError(f"test split {split.name} has no attack labels")
-            seg = select(seg_raw, all_tags, tags)
-            scores = _smoothed(detector, seg, norm, w)
+            scores = pipeline.score(seg_raw)
             results.append(SegmentResult(scores, seg_raw.labels))
             frames.append(
                 pl.DataFrame(
                     {
                         "split": split.name,
-                        "timestamp": seg.timestamps,
+                        "timestamp": seg_raw.timestamps,
                         "score": scores,
                         "alarm": np.nan_to_num(scores, nan=-np.inf) > threshold,
                         "attack": seg_raw.labels,
@@ -150,32 +222,12 @@ def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) 
     record = {
         "run_id": run_id,
         "config_id": config_id,
-        "config_hash": config.hash(),
         "started_at": started.isoformat(),
-        **_git_state(),
-        "seed": config.seed,
-        "dataset_version": config.dataset_version,
-        "manifests": {s.name: s.manifest_sha256 for s in [*train, *test]},
-        "fit_rows": sum(len(s) for s in fit),
-        "val_rows": sum(len(s) for s in val),
-        "tags_used": tags,
-        "tags_dropped_constant": [t for t in all_tags if t not in tags],
-        "normaliser": norm.to_json(),
-        "threshold": {
-            "value": threshold,
-            "rule": "lowest threshold with <= target false-alarm events/day on validation (train tail)",
-            "target_false_alarms_per_day": config.scoring.target_false_alarms_per_day,
-            "val_false_alarm_events": val_events,
-            "smooth_seconds": w,
-        },
-        "model": detector.describe(),
-        "versions": {
-            "python": platform.python_version(),
-            **{p: version(p) for p in ("numpy", "polars", "scikit-learn", "torch")},
-        },
+        **pipeline.record(),
+        "manifests": {s.name: s.manifest_sha256 for s in [*pipeline.train, *test]},
     }
     (out / "run.json").write_text(json.dumps(record, indent=2) + "\n")
     (out / "metrics.json").write_text(json.dumps(metrics.to_json(), indent=2) + "\n")
-    if isinstance(detector, CNNDetector):
-        detector.save(out / "weights.pt")  # gitignored; input to the ONNX export step
-    return RunResult(run_id, config_id, out, threshold, val_events, metrics)
+    if isinstance(pipeline.detector, CNNDetector):
+        pipeline.detector.save(out / "weights.pt")  # gitignored; input to the ONNX export step
+    return RunResult(run_id, config_id, out, threshold, pipeline.val_false_alarm_events, metrics)

@@ -1,8 +1,8 @@
 """Shared fixtures: a tiny synthetic `sensor_frame.v1` dataset written in the exact ingest layout.
 
     <root>/<split>/manifest.json
-    <root>/<split>/features/part-00000.parquet   timestamp Int64 (UTC ms, +1000) + Float64 tags
-    <root>/<split>/labels/part-00000.parquet     timestamp Int64 + attack, attack_P1 as Int8 (test splits)
+    <root>/<split>/features/part-00000.parquet   timestamp Datetime(ms, UTC) + Float64 tags
+    <root>/<split>/labels/part-00000.parquet     timestamp Datetime(ms, UTC) + attack, attack_P1 Int8 (test)
 
 Four correlated tags (phase-shifted, scaled sines plus small seeded noise) and one constant tag.
 Train splits are normal operation and carry no labels. Test splits get step attacks on a single tag,
@@ -62,6 +62,11 @@ def signals(start: int, n: int, seed: int, noise: float) -> dict[str, FloatArray
     }
 
 
+def timestamp_series(timestamps: IntArray) -> pl.Series:
+    """UTC milliseconds as the contract's timestamp column type."""
+    return pl.Series("timestamp", timestamps, dtype=pl.Int64).cast(pl.Datetime("ms", "UTC"))
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -82,13 +87,13 @@ def write_split(
     """
     split_dir = root / split
     (split_dir / "features").mkdir(parents=True, exist_ok=True)
-    feature_cols = [pl.Series("timestamp", timestamps, dtype=pl.Int64)]
+    feature_cols = [timestamp_series(timestamps)]
     feature_cols += [pl.Series(k, v, dtype=pl.Float64, nan_to_null=True) for k, v in columns.items()]
     pl.DataFrame(feature_cols).write_parquet(split_dir / "features" / "part-00000.parquet")
     outputs = ["features/part-00000.parquet"]
     if labels is not None:
         (split_dir / "labels").mkdir(parents=True, exist_ok=True)
-        label_cols = [pl.Series("timestamp", timestamps, dtype=pl.Int64)]
+        label_cols = [timestamp_series(timestamps)]
         label_cols += [pl.Series(k, v, dtype=pl.Int8) for k, v in labels.items()]
         pl.DataFrame(label_cols).write_parquet(split_dir / "labels" / "part-00000.parquet")
         outputs.append("labels/part-00000.parquet")
@@ -104,6 +109,7 @@ def write_split(
             {"path": p, "sha256": _sha256(split_dir / p), "bytes": (split_dir / p).stat().st_size}
             for p in outputs
         ],
+        "issues": {"rows_written": int(timestamps.shape[0]), "off_grid_steps": 0},
         "producer": "tests 0.0.0",
     }
     (split_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -204,6 +210,7 @@ def write_config(ds: SyntheticDataset, kind: str, directory: Path, seed: int = 7
             "train_splits": ds.train_splits,
             "test_splits": ds.test_splits,
             "val_fraction": 0.2,
+            "purge_seconds": 0,
         },
         "scoring": {"smooth_seconds": 5, "target_false_alarms_per_day": 1.0},
         "model": model_section(kind),

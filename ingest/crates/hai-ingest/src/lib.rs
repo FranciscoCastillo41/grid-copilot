@@ -24,4 +24,4 @@ pub mod write;
 
 pub use error::IngestError;
 pub use manifest::Manifest;
-pub use pipeline::{IngestOptions, ingest_file};
+pub use pipeline::{IngestOptions, ingest_file, ingest_with_labels};

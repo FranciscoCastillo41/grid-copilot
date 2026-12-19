@@ -17,18 +17,18 @@ from conftest import (
     SyntheticDataset,
     rewrite_manifest,
     signals,
+    timestamp_series,
     write_split,
 )
 from hypothesis import given
 from hypothesis import strategies as st
+from sensor_frame import ContractError
 
 from grid_model.data import (
-    ManifestError,
     Normaliser,
     Segment,
     contiguous_runs,
     load_split,
-    read_manifest,
     select,
     time_split,
     varying_tags,
@@ -73,30 +73,30 @@ def test_load_valid_test_split_has_labels(dataset: SyntheticDataset) -> None:
 
 def test_missing_manifest_refused(dataset: SyntheticDataset) -> None:
     (dataset.root / "train1" / "manifest.json").unlink()
-    with pytest.raises(ManifestError, match="no manifest"):
+    with pytest.raises(ContractError, match="no manifest"):
         load_split(dataset.root, "train1", DATASET_VERSION)
 
 
 def test_missing_split_directory_refused(dataset: SyntheticDataset) -> None:
-    with pytest.raises(ManifestError, match="no manifest"):
-        read_manifest(dataset.root / "nope", DATASET_VERSION)
+    with pytest.raises(ContractError, match="no manifest"):
+        load_split(dataset.root, "nope", DATASET_VERSION)
 
 
 def test_wrong_schema_version_refused(dataset: SyntheticDataset) -> None:
     rewrite_manifest(dataset.root / "train1", schema_version="sensor_frame.v2")
-    with pytest.raises(ManifestError, match="schema_version"):
+    with pytest.raises(ContractError, match="schema_version"):
         load_split(dataset.root, "train1", DATASET_VERSION)
 
 
 def test_wrong_dataset_version_refused(dataset: SyntheticDataset) -> None:
-    with pytest.raises(ManifestError, match="dataset_version"):
+    with pytest.raises(ContractError, match="dataset_version"):
         load_split(dataset.root, "train1", "23.05")
 
 
 def test_tampered_output_refused(dataset: SyntheticDataset) -> None:
     path = dataset.root / "train1" / "features" / "part-00000.parquet"
     path.write_bytes(path.read_bytes() + b"\x00")
-    with pytest.raises(ManifestError, match="sha256"):
+    with pytest.raises(ContractError, match="sha256"):
         load_split(dataset.root, "train1", DATASET_VERSION)
 
 
@@ -105,13 +105,13 @@ def test_tampered_labels_refused(dataset: SyntheticDataset) -> None:
     data = bytearray(path.read_bytes())
     data[len(data) // 2] ^= 0xFF
     path.write_bytes(bytes(data))
-    with pytest.raises(ManifestError, match="sha256"):
+    with pytest.raises(ContractError, match="sha256"):
         load_split(dataset.root, "test1", DATASET_VERSION)
 
 
 def test_missing_output_file_refused(dataset: SyntheticDataset) -> None:
     (dataset.root / "test1" / "labels" / "part-00000.parquet").unlink()
-    with pytest.raises(ManifestError, match="missing"):
+    with pytest.raises(ContractError, match="missing"):
         load_split(dataset.root, "test1", DATASET_VERSION)
 
 
@@ -119,7 +119,7 @@ def test_unlisted_parquet_file_refused(dataset: SyntheticDataset) -> None:
     """A stale or extra part file that the manifest does not list must not be read unverified."""
     features = dataset.root / "train1" / "features"
     (features / "part-00001.parquet").write_bytes((features / "part-00000.parquet").read_bytes())
-    with pytest.raises(ManifestError, match="not listed"):
+    with pytest.raises(ContractError, match="not listed"):
         load_split(dataset.root, "train1", DATASET_VERSION)
 
 
@@ -127,7 +127,7 @@ def test_infinite_values_refused(tmp_path: Path) -> None:
     cols = signals(0, 50, seed=1, noise=0.05)
     cols["P1_A"][10] = np.inf
     write_split(tmp_path, "train1", _ts(0, 50), cols)
-    with pytest.raises(ManifestError, match="non-finite"):
+    with pytest.raises(ContractError, match="non-finite"):
         load_split(tmp_path, "train1", DATASET_VERSION)
 
 
@@ -135,7 +135,7 @@ def test_null_values_refused(tmp_path: Path) -> None:
     cols = signals(0, 50, seed=1, noise=0.05)
     cols["P1_A"][10] = np.nan  # written as a Parquet null
     write_split(tmp_path, "train1", _ts(0, 50), cols)
-    with pytest.raises(ManifestError, match="null"):
+    with pytest.raises(ContractError, match="null"):
         load_split(tmp_path, "train1", DATASET_VERSION)
 
 
@@ -144,7 +144,7 @@ def test_manifest_tag_missing_from_features_refused(tmp_path: Path) -> None:
     split_dir = write_split(tmp_path, "train1", _ts(0, 50), cols)
     manifest = json.loads((split_dir / "manifest.json").read_text())
     rewrite_manifest(split_dir, tags=[*manifest["tags"], "P1_GHOST"])
-    with pytest.raises(ManifestError, match="P1_GHOST"):
+    with pytest.raises(ContractError, match="P1_GHOST"):
         load_split(tmp_path, "train1", DATASET_VERSION)
 
 
@@ -154,7 +154,7 @@ def test_label_timestamps_must_match_features(tmp_path: Path) -> None:
     # Rewrite labels on shifted timestamps, then fix the manifest hash so only the content check can fire.
     lab = split_dir / "labels" / "part-00000.parquet"
     pl.DataFrame(
-        [pl.Series("timestamp", _ts(1, 50), dtype=pl.Int64), pl.Series("attack", np.zeros(50), dtype=pl.Int8)]
+        [timestamp_series(_ts(1, 50)), pl.Series("attack", np.zeros(50), dtype=pl.Int8)]
     ).write_parquet(lab)
     manifest = json.loads((split_dir / "manifest.json").read_text())
     import hashlib
@@ -164,7 +164,7 @@ def test_label_timestamps_must_match_features(tmp_path: Path) -> None:
             out["sha256"] = hashlib.sha256(lab.read_bytes()).hexdigest()
             out["bytes"] = lab.stat().st_size
     rewrite_manifest(split_dir, outputs=manifest["outputs"])
-    with pytest.raises(ManifestError, match="label timestamps"):
+    with pytest.raises(ContractError, match="label timestamps"):
         load_split(tmp_path, "t", DATASET_VERSION)
 
 
@@ -177,21 +177,25 @@ def test_train_split_with_all_zero_labels_loads(tmp_path: Path) -> None:
     assert not labels.any()
 
 
-def test_unsorted_rows_on_disk_are_sorted(tmp_path: Path) -> None:
+def test_unsorted_rows_on_disk_refused(tmp_path: Path) -> None:
+    """The contract says timestamps strictly increase on disk; the shared reader refuses anything else."""
     cols = signals(0, 50, seed=1, noise=0.05)
     order = np.random.default_rng(0).permutation(50)
     write_split(tmp_path, "train1", _ts(0, 50)[order], {k: v[order] for k, v in cols.items()})
-    split = load_split(tmp_path, "train1", DATASET_VERSION)
-    assert len(split.segments) == 1
-    np.testing.assert_array_equal(split.segments[0].timestamps, _ts(0, 50))
-    np.testing.assert_array_equal(split.segments[0].values[:, 0], cols["P1_A"])
+    with pytest.raises(ContractError, match="strictly increasing"):
+        load_split(tmp_path, "train1", DATASET_VERSION)
+
+
+def test_labels_not_read_when_not_requested(dataset: SyntheticDataset) -> None:
+    split = load_split(dataset.root, "test1", DATASET_VERSION, labels=False)
+    assert all(seg.labels is None for seg in split.segments)
 
 
 def test_duplicate_timestamps_on_disk_refused(tmp_path: Path) -> None:
     ts = _ts(0, 50)
     ts[20] = ts[19]
     write_split(tmp_path, "train1", ts, signals(0, 50, seed=1, noise=0.05))
-    with pytest.raises(ManifestError, match="strictly increasing"):
+    with pytest.raises(ContractError, match="strictly increasing"):
         load_split(tmp_path, "train1", DATASET_VERSION)
 
 
@@ -220,7 +224,7 @@ def test_contiguous_runs_hand_cases() -> None:
 
 @pytest.mark.parametrize("bad", [[0, 1000, 1000], [0, 2000, 1000], [3000, 2000]])
 def test_contiguous_runs_rejects_duplicates_and_disorder(bad: list[int]) -> None:
-    with pytest.raises(ManifestError):
+    with pytest.raises(ContractError):
         contiguous_runs(np.array(bad, dtype=np.int64))
 
 
@@ -250,7 +254,7 @@ def test_non_increasing_step_always_raises(steps: list[int], bad_at: int, bad_st
     steps = list(steps)
     steps[bad_at % len(steps)] = bad_step
     ts = np.concatenate([[10**9], 10**9 + np.cumsum(steps)]).astype(np.int64)
-    with pytest.raises(ManifestError):
+    with pytest.raises(ContractError):
         contiguous_runs(ts)
 
 
@@ -276,9 +280,9 @@ def test_time_split_properties(
     shuffled = [segments[i] for i in np.random.default_rng(shuffle_seed).permutation(len(segments))]
     if n_val == 0 or n_val == total:
         with pytest.raises(ValueError, match="empty"):
-            time_split(shuffled, val_fraction)
+            time_split(shuffled, val_fraction, 0)
         return
-    fit, val = time_split(shuffled, val_fraction)
+    fit, val = time_split(shuffled, val_fraction, 0)
     fit_ts = np.concatenate([s.timestamps for s in fit])
     val_ts = np.concatenate([s.timestamps for s in val])
     assert fit_ts.max() < val_ts.min()
@@ -293,7 +297,7 @@ def test_time_split_properties(
 
 
 def test_time_split_cuts_inside_a_segment() -> None:
-    fit, val = time_split([_seg(0, 100)], 0.25)
+    fit, val = time_split([_seg(0, 100)], 0.25, 0)
     assert [len(s) for s in fit] == [75]
     assert [len(s) for s in val] == [25]
     assert fit[0].timestamps[-1] + 1000 == val[0].timestamps[0]
@@ -301,7 +305,7 @@ def test_time_split_cuts_inside_a_segment() -> None:
 
 def test_time_split_keeps_labels_aligned() -> None:
     seg = Segment("s", _ts(0, 10), np.arange(10.0).reshape(10, 1), np.arange(10, dtype=np.int64))
-    fit, val = time_split([seg], 0.3)
+    fit, val = time_split([seg], 0.3, 0)
     np.testing.assert_array_equal(fit[0].values[:, 0], np.arange(7.0))
     assert val[0].labels is not None
     np.testing.assert_array_equal(val[0].labels, [7, 8, 9])
@@ -309,18 +313,32 @@ def test_time_split_keeps_labels_aligned() -> None:
 
 
 def test_time_split_overlapping_segments_raise() -> None:
-    with pytest.raises(ManifestError, match="overlap"):
-        time_split([_seg(0, 50, "a"), _seg(40, 50, "b")], 0.2)
+    with pytest.raises(ContractError, match="duplicate"):
+        time_split([_seg(0, 50, "a"), _seg(40, 50, "b")], 0.2, 0)
 
 
 def test_time_split_touching_timestamp_raises() -> None:
-    with pytest.raises(ManifestError, match="overlap"):
-        time_split([_seg(0, 50, "a"), _seg(49, 10, "b")], 0.2)
+    with pytest.raises(ContractError, match="duplicate"):
+        time_split([_seg(0, 50, "a"), _seg(49, 10, "b")], 0.2, 0)
+
+
+@given(
+    n=st.integers(min_value=50, max_value=300),
+    val_fraction=st.floats(min_value=0.1, max_value=0.5),
+    purge_s=st.integers(min_value=0, max_value=10),
+)
+def test_time_split_purge_gap(n: int, val_fraction: float, purge_s: int) -> None:
+    """Every fit row is more than `purge_s` s before every validation row; only purged rows vanish."""
+    fit, val = time_split([_seg(0, n)], val_fraction, purge_s)
+    fit_ts = np.concatenate([s.timestamps for s in fit])
+    val_ts = np.concatenate([s.timestamps for s in val])
+    assert val_ts.min() - fit_ts.max() > purge_s * 1000
+    assert len(fit_ts) + len(val_ts) + purge_s == n
 
 
 def test_time_split_never_random_same_input_same_output() -> None:
-    a = time_split([_seg(0, 100), _seg(500, 100)], 0.3)
-    b = time_split([_seg(0, 100), _seg(500, 100)], 0.3)
+    a = time_split([_seg(0, 100), _seg(500, 100)], 0.3, 0)
+    b = time_split([_seg(0, 100), _seg(500, 100)], 0.3, 0)
     for x, y in zip(a, b, strict=True):
         assert [s.timestamps.tolist() for s in x] == [s.timestamps.tolist() for s in y]
 
@@ -367,7 +385,7 @@ def test_normaliser_hand_example() -> None:
 def test_normaliser_fitted_on_fit_only() -> None:
     values = np.arange(100.0).reshape(100, 1)
     seg = Segment("s", _ts(0, 100), values, None)
-    fit, val = time_split([seg], 0.2)
+    fit, val = time_split([seg], 0.2, 0)
     norm = Normaliser.fit(fit, ["a"])
     assert norm.mean[0] == pytest.approx(np.mean(np.arange(80.0)))
     assert norm.mean[0] != pytest.approx(np.mean(values))

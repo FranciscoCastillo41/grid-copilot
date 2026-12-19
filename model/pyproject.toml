@@ -10,9 +10,14 @@ dependencies = [
   "pydantic>=2.9",
   "pyyaml>=6.0",
   "scikit-learn>=1.6",
+  "sensor-frame",
   "torch>=2.5",
   "typer>=0.15",
 ]
+
+[tool.uv.sources]
+# The shared sensor_frame.v1 reader in this repo (contracts/python), not a third-party package.
+sensor-frame = { path = "../contracts/python", editable = true }
 
 [project.scripts]
 grid-model = "grid_model.cli:app"

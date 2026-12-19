@@ -59,6 +59,14 @@ pub enum IngestError {
     /// Writing Parquet failed.
     #[error("Parquet error: {0}")]
     Parquet(#[from] parquet::errors::ParquetError),
+    /// A separate label file does not line up with its feature file (HAI 23.05 layout).
+    #[error("label file {path} does not match its features: {reason}")]
+    LabelMismatch {
+        /// The label file.
+        path: PathBuf,
+        /// What differs.
+        reason: String,
+    },
     /// Serialising the manifest failed.
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),

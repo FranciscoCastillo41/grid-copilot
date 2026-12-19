@@ -103,9 +103,9 @@ def test_threshold_is_frozen_before_test_splits_are_loaded(
     calls: list[str] = []
     real = train_module.load_split
 
-    def recording(root: Path, split: str, dataset_version: str) -> Split:
+    def recording(root: Path, split: str, dataset_version: str, *, labels: bool = True) -> Split:
         calls.append(split)
-        return real(root, split, dataset_version)
+        return real(root, split, dataset_version, labels=labels)
 
     monkeypatch.setattr(train_module, "load_split", recording)
     _run(dataset, "zscore", tmp_path)
@@ -138,7 +138,7 @@ def test_normaliser_in_run_record_is_fitted_on_fit_rows_only(
     record = json.loads((result.out_dir / "run.json").read_text())
     train = [load_split(dataset.root, s, dataset.dataset_version) for s in dataset.train_splits]
     segs = [seg for s in train for seg in s.segments]
-    fit_raw, val_raw = time_split(segs, 0.2)
+    fit_raw, val_raw = time_split(segs, 0.2, 0)
     tags = varying_tags(fit_raw, train[0].tags)
     fit = [select(s, train[0].tags, tags) for s in fit_raw]
     expected = _Normaliser.fit(fit, tags)
