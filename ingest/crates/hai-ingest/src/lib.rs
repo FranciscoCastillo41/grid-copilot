@@ -14,6 +14,8 @@
 
 pub mod error;
 pub mod manifest;
+pub mod number;
+pub mod parallel;
 pub mod pipeline;
 pub mod read;
 pub mod report;

@@ -94,6 +94,21 @@ pub struct IssueCounts {
 }
 
 impl IssueCounts {
+    /// Add the counts the read stage produces (rows read, wrong field
+    /// counts, bad cells) from a per-chunk counter into this one.
+    pub fn add_read_counts(&mut self, other: &Self) {
+        self.rows_read += other.rows_read;
+        self.wrong_field_count_rows += other.wrong_field_count_rows;
+        for (dst, src) in [
+            (&mut self.unparseable_values, &other.unparseable_values),
+            (&mut self.non_finite_values, &other.non_finite_values),
+        ] {
+            for (name, n) in src {
+                *dst.entry(name.clone()).or_default() += n;
+            }
+        }
+    }
+
     /// Rows dropped for any reason.
     #[must_use]
     pub fn rows_dropped(&self) -> u64 {

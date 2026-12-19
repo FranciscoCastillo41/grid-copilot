@@ -44,7 +44,7 @@ impl Validator {
 
     /// Validate one raw batch, returning the rows to keep.
     ///
-    /// LEARN: the policy (ADR 0004) decides what happens to each bad row.
+    /// The policy (ADR 0004) decides what happens to each bad row.
     /// Here we build a boolean *mask* (true = keep) in one pass over the
     /// timestamp column, then let Arrow's `filter` kernel copy every column
     /// at once. That is the columnar way: decide per row, move per column.

@@ -1,4 +1,4 @@
-# 0005 · Phase 2 detectors, shared scoring pipeline and validation-only threshold rule
+# 0006 · Phase 2 detectors, shared scoring pipeline and validation-only threshold rule
 
 **Status:** Proposed
 

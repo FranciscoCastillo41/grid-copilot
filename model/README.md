@@ -2,7 +2,7 @@
 
 Learns how the plant behaves in normal operation from the HAI train files, then gives every second of
 the test files an anomaly score. Standard: [`docs/standards/02-model.md`](../docs/standards/02-model.md).
-Decision and results: [ADR 0005](../docs/adr/0005-phase2-detectors-and-threshold-rule.md).
+Decision and results: [ADR 0006](../docs/adr/0006-phase2-detectors-and-threshold-rule.md).
 
 ## What is here
 

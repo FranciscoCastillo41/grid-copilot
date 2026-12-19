@@ -1,8 +1,8 @@
-# 0006 · Plan a hybrid PCA + 1D-CNN detector, fused on labelled validation only
+# 0007 · Plan a hybrid PCA + 1D-CNN detector, fused on labelled validation only
 
 **Status:** Proposed
 
-**Context:** ADR 0005's first results show the two strongest detectors fail in different ways. PCA has the
+**Context:** ADR 0006's first results show the two strongest detectors fail in different ways. PCA has the
 fewest false alarms at the frozen threshold (37/50 attacks, 0.44/day) but is linear and looks at one second
 at a time. The 1D-CNN ranks seconds best overall (AUROC 0.915) and is the fastest to detect (median 21 s),
 but at its threshold raises 4.4 false alarms/day. The CNN also gives a forecast error per tag, which is the

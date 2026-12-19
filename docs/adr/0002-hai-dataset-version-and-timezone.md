@@ -7,7 +7,7 @@
 **Decision:** Build and test Phase 1 on HAI **21.03**. The pipeline is version-agnostic (header-driven, `,` or `;` delimiter, `time` or `timestamp`, `.csv` or `.csv.gz`), and every manifest records `dataset_version`. Treat source timestamps as **KST (UTC+09:00)**, a fixed offset with no DST, convert to UTC milliseconds, and record `source_tz` in every manifest. The offset is a CLI flag (`--source-tz`) so it can be corrected without code changes.
 
 **Alternatives considered:**
-- *23.05 first*: newest and has endpoint (HAIEnd) data, but needs Git LFS, and its labels live in separate files, so the first version would carry two layouts at once. Worth adding next (exercise 4 in `ingest/README.md`).
+- *23.05 first*: newest and has endpoint (HAIEnd) data, but needs Git LFS, and its labels live in separate files, so the first version would carry two layouts at once. Worth adding next (roadmap in `ingest/README.md`).
 - *22.04*: harder attacks, but also LFS-only, and fewer published results to compare against than 21.03 (HAICon 2021).
 - *Keep timestamps naive (no timezone)*: simplest, but every later phase (alerts, dashboard) shows times to operators, and naive times invite off-by-9-hours bugs.
 

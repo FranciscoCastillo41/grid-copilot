@@ -6,7 +6,7 @@
 //! daylight saving), which is why a fixed offset is enough and we do not need
 //! a timezone database. See `docs/adr/0002-hai-dataset-version-and-timezone.md`.
 //!
-//! LEARN: why hand-roll this instead of pulling in `chrono`? The format is
+//! Why hand-roll this instead of pulling in `chrono`? The format is
 //! fixed and this function runs once per row (millions of times). A tiny
 //! parser over bytes is fast, has no allocation, and is easy to property-test.
 
@@ -142,7 +142,7 @@ pub fn parse_local_timestamp_ms(raw: &[u8], tz: SourceTz) -> Result<i64, TimePar
 
 /// Days since 1970-01-01 for a proleptic Gregorian date.
 ///
-/// LEARN: this is Howard Hinnant's `days_from_civil`. It shifts the year to
+/// This is Howard Hinnant's `days_from_civil`. It shifts the year to
 /// start in March so the leap day is the *last* day of the year, which turns
 /// month lengths into a simple linear formula `(153 * m + 2) / 5`.
 /// <http://howardhinnant.github.io/date_algorithms.html#days_from_civil>

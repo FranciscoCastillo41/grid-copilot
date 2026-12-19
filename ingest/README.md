@@ -9,14 +9,17 @@ Decisions: ADR [0002](../docs/adr/0002-hai-dataset-version-and-timezone.md) (dat
 
 ```
 crates/hai-schema   column roles, timestamp parsing, issue counters, policy (no I/O)
-crates/hai-ingest   read.rs → validate.rs → write.rs, composed in pipeline.rs; manifest + report
+crates/hai-ingest   read.rs → validate.rs → write.rs, composed in pipeline.rs (threads in parallel.rs);
+                    number.rs (fast float parsing); manifest + report
 crates/hai-cli      `hai-cli ingest` binary
 bench/              compare.py (Rust vs polars vs pandas), python/baseline.py
 tests/fixtures/     10-minute slices of HAI 21.03 + golden manifests (CC BY-SA 4.0, see NOTICE.md)
 ```
 
-The pipeline streams 64k-row Arrow batches, so memory stays flat whatever the file size.
-Look for `LEARN:` comments in the code: they explain the parts worth understanding first.
+The pipeline streams 64k-row Arrow batches, so memory stays bounded whatever the file size.
+One thread decompresses and cuts the CSV into line-aligned chunks, the other cores parse them,
+and Parquet columns are encoded in parallel per row group (`parallel.rs`, `write.rs`, ADR 0005).
+Output bytes do not depend on the thread count.
 
 ## Run it
 
@@ -54,12 +57,14 @@ If you change the output on purpose, regenerate the golden manifests with
 ## Contracts
 
 Produces `sensor_frame.v1` (schema version is in each manifest and in the Parquet metadata).
-The formal contract files in `contracts/` are not written yet (exercise 6).
+The formal contract files in `contracts/` are not written yet (roadmap item 6).
 
 ## Performance budget
 
 Target: ≥ 1M rows/s per core, peak RSS ≤ 2× the largest input. Current numbers in
-[`BENCHMARKS.md`](BENCHMARKS.md): about 170k rows/s on one core, 153 MiB peak. **Not yet at target.**
+[`BENCHMARKS.md`](BENCHMARKS.md): train3 (479k rows, gzip) in 1.28 s on 4 cores (~373k rows/s,
+faster than polars at 1.74 s), 291 MiB peak. Per core the parse stage is ~450k rows/s, so **not yet at the
+per-core target**; single-threaded gzip decompression (~0.7 s on train3) is now the floor.
 
 ## Known limits
 
@@ -68,22 +73,11 @@ Target: ≥ 1M rows/s per core, peak RSS ≤ 2× the largest input. Current numb
 - `hai-replay` (live stream) does not exist yet.
 - Tested on HAI 21.03 only. 23.05 needs Git LFS to download and keeps labels in separate files.
 
-## Your turn: exercises
+## Roadmap (open Phase 1 items)
 
-Each one is a real Definition-of-Done item. Write the failing test first, then the code, then `just check-ingest`.
-
-1. **Forward-fill with a limit.** Add a `Policy` option that fills nulls from the previous row for at most
-   *N* seconds, and record it in the manifest. Start in `hai-schema/src/issues.rs` (`Action`) and
-   `hai-ingest/src/validate.rs`. Test: a null after a value is filled; the (N+1)th is not; nothing is
-   filled across a batch boundary incorrectly.
-2. **Out-of-range checks.** Compute per-tag min/max on the *train* files only (why not test?), write them
-   as a contract file in `contracts/`, and count values outside them. Needs an ADR (it is a contract).
-3. **Hit 1M rows/s per core.** Profile first (`cargo install samply`, then
-   `samply record target/release/hai-cli ingest ...`). Suspects: float parsing, the per-cell `match`,
-   gzip on the same thread. Keep the criterion bench that proves each win and update `BENCHMARKS.md`.
-4. **HAI 23.05.** `just fetch-hai 23.05` (needs `brew install git-lfs`). Its labels are in
-   `label-test*.csv`; decide how to pair them with `hai-test*.csv` and record it in an ADR.
-5. **`hai-replay`.** New crate that reads a split's Parquet and emits batches at 1×–1000× real time
-   through a bounded `std::sync::mpsc::sync_channel` (that is the backpressure).
-6. **Contract `sensor_frame.v1`.** JSON Schema + golden fixture in `contracts/`, and a small Python test
-   (pyarrow) that reads the fixture Parquet and checks it against the schema.
+1. **Forward-fill with a limit** as an opt-in `Policy` action, recorded in the manifest.
+2. **Out-of-range checks** from per-tag ranges computed on train files only, stored as a contract in `contracts/` (needs an ADR).
+3. **Per-core throughput to 1M rows/s.** Remaining costs: gzip on one thread (a faster inflate backend such as `zlib-rs` would need a dependency decision) and per-cell parsing.
+4. **HAI 23.05** (`just fetch-hai 23.05`, needs `git lfs`): pair `label-test*.csv` with `hai-test*.csv` (ADR).
+5. **`hai-replay`**: stream a split's Parquet at 1×–1000× real time through a bounded channel.
+6. **Contract `sensor_frame.v1`**: JSON Schema + golden fixture in `contracts/`, checked by a Python consumer test.
