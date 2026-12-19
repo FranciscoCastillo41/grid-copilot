@@ -8,12 +8,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Free: runs on the self-hosted runner on the owner's Mac (GitHub-hosted minutes are off).
+    # It only picks up jobs while the Mac is awake and the runner is running.
+    runs-on: [self-hosted, macOS]
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: "rustfmt, clippy" }
+      # rustup's cargo, not another one on PATH (Homebrew's on the Mac), so ingest/rust-toolchain.toml
+      # picks the Rust version. A toolchain action would override that pin.
+      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: taiki-e/install-action@v2
         with: { tool: "cargo-nextest,cargo-deny" }
       - uses: astral-sh/setup-uv@v6
