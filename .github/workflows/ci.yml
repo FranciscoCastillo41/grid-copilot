@@ -31,8 +31,9 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         if: hashFiles('serve/alerts/go.mod') != ''
         with: { go-version-file: serve/alerts/go.mod }
+      # Built with the module's pinned toolchain: a govulncheck built with the older `go` line cannot load it.
       - if: hashFiles('serve/alerts/go.mod') != ''
-        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+        run: GOTOOLCHAIN="$(sed -n 's/^toolchain //p' serve/alerts/go.mod)" go install golang.org/x/vuln/cmd/govulncheck@latest
       - uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
         if: hashFiles('serve/alerts/go.mod') != ''
         with: { working-directory: serve/alerts }
