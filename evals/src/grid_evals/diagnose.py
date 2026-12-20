@@ -39,6 +39,7 @@ def tag_schema(reference_record: Path, pipeline: FittedPipeline) -> dict[str, An
     return {
         "reference_tags": len(old),
         "new_tags": len(new),
+        "shared_tags": len(old & new),
         "added": sorted(new - old),
         "removed": sorted(old - new),
         "constant_in_new_train": sorted(set(pipeline.all_tags) - set(pipeline.tags)),

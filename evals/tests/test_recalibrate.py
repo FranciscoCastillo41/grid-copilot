@@ -151,6 +151,7 @@ def test_report_has_every_point_fold_and_pooled(recal_run: tuple[Path, Path, dic
     assert report["file_gap_s"] >= 70
     assert set(report["ceiling"]) == set(FILES)
     assert report["diagnosis"]["tags"]["added"] == ["P1_D"]
+    assert report["diagnosis"]["tags"]["shared_tags"] == 4
     assert len(report["diagnosis"]["events"]) == 4
 
 

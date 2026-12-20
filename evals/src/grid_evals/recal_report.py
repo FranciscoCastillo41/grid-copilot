@@ -84,7 +84,8 @@ def diagnosis_section(d: dict[str, Any]) -> list[str]:
     lines = [
         "## Shift diagnosis (after scoring; nothing here was used to choose)",
         "",
-        f"**Tags.** {tags['reference_tags']} in the frozen version, {tags['new_tags']} in this one. "
+        f"**Tags.** {tags['reference_tags']} in the frozen version, {tags['new_tags']} in this one, "
+        f"{tags['shared_tags']} shared. "
         f"Added: {', '.join(tags['added']) or 'none'}. Removed: {', '.join(tags['removed']) or 'none'}. "
         f"Constant on this version's train data (dropped by every detector): "
         f"{len(tags['constant_in_new_train'])} (frozen version: {len(tags['constant_in_reference_train'])}).",

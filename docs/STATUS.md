@@ -14,7 +14,8 @@ Phase 3 (ADR 0009): split fixed before results; rules frozen on 21.03 test2+test
 21/25 caught, 0.36 FA/day, median TTD 24 s (`docs/phase3-scorecard.md`). Next: `just final-exam` on the Mac.
 Follow-up (ADR 0012, not the exam): per-site recalibration on 23.05, two whole-file folds, learning curve over
 labelled attacks, shift diagnosis; `just eval-recal` on the Mac writes `evals/results/hai-23.05-recal.md`,
-`evals/sites/*.json` (per-site params for Phase 4) and the scorecard's recal block.
+`evals/sites/*.json` (per-site params for Phase 4) and the scorecard's recal block. Why 21.03 and 23.05 differ
+(tags, attack design, labels, cited research): `docs/why-21.03-and-23.05-differ.md`.
 Open: eval_report.v1 contract, ablations, CI regression gate, eTaPR goldens from the real reference.
 
 | Phase | Gate | Date |
