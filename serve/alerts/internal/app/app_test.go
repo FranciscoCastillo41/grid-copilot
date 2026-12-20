@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/config"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
 )
 
@@ -249,4 +250,62 @@ func logOf(t *testing.T, path string) []string {
 		t.Fatal("empty log")
 	}
 	return out
+}
+
+// TestPerSiteChampion: a plant with its own calibration is scored on its own line, and every event it emits
+// carries its own pins; the other plant keeps the global champion. /readyz lists both.
+func TestPerSiteChampion(t *testing.T) {
+	c := testConfig(t, 2, 200, 0)
+	b, err := os.ReadFile(golden + "frozen_params.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := strings.Replace(string(b), `"k": 0.7937005259840997`, `"k": 1.25`, 1)
+	if site == string(b) {
+		t.Fatal("fixture k not found")
+	}
+	sitePath := filepath.Join(t.TempDir(), "site_frozen.json")
+	if err := os.WriteFile(sitePath, []byte(site), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.Plants[1].Champion = &config.Champion{DatasetVersion: "21.03", Artifact: c.Artifact, Frozen: pin(t, sitePath)}
+	chs, err := champions(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, own := chs[c.ChampionFor(c.Plants[0])], chs[c.ChampionFor(c.Plants[1])]
+	if def.Ref.ParamsSHA256 == own.Ref.ParamsSHA256 || own.Ref.K != 1.25 {
+		t.Fatalf("site champion not distinct: %+v vs %+v", def.Ref, own.Ref)
+	}
+	info := modelInfo(c, chs)["plants"].(map[string]any)
+	if got := info["plant-001"].(map[string]any)["ref"].(incident.ModelRef); got != own.Ref {
+		t.Fatalf("readyz plant-001 ref = %+v", got)
+	}
+	if err := Run(context.Background(), c, quiet(), nil); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), c.StorePath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	evs, err := st.EventsSince(context.Background(), 0, 1_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, e := range evs {
+		want := def
+		if e.Event.Plant == "plant-001" {
+			want = own
+		}
+		if e.Event.Model != want.Ref || e.Event.Line != want.Line {
+			t.Fatalf("%s %s: model %+v line %v, want %+v line %v", e.Event.Plant, e.Event.Kind, e.Event.Model,
+				e.Event.Line, want.Ref, want.Line)
+		}
+		seen[e.Event.Plant]++
+	}
+	if seen["plant-000"] == 0 || seen["plant-001"] == 0 {
+		t.Fatalf("both plants should alert: %v", seen)
+	}
 }

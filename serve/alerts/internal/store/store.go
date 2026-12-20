@@ -6,9 +6,12 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -291,22 +294,25 @@ func (s *Store) EventsSince(ctx context.Context, after int64, limit int) ([]Stor
 
 // Incident is the current view of one incident, folded from its events.
 type Incident struct {
-	ID       string             `json:"id"`
-	Plant    string             `json:"plant"`
-	Status   string             `json:"status"` // open | acknowledged | cleared
-	Acked    bool               `json:"acknowledged"`
-	AckedBy  string             `json:"acknowledged_by,omitempty"`
-	Verdict  string             `json:"verdict,omitempty"`
-	Severity string             `json:"severity"`
-	StartTS  int64              `json:"start_ts_ms"`
-	OpenedTS int64              `json:"opened_ts_ms"`
-	EndTS    int64              `json:"end_ts_ms,omitempty"`
-	Peak     float64            `json:"peak_score"`
-	Line     float64            `json:"line"`
-	Model    incident.ModelRef  `json:"model"`
-	Evidence *incident.Evidence `json:"evidence,omitempty"`
-	Events   []Stored           `json:"events,omitempty"`
-	LastSeq  int64              `json:"last_seq"`
+	ID        string             `json:"id"`
+	Plant     string             `json:"plant"`
+	Status    string             `json:"status"` // open | acknowledged | cleared
+	Acked     bool               `json:"acknowledged"`
+	AckedBy   string             `json:"acknowledged_by,omitempty"`
+	Verdict   string             `json:"verdict,omitempty"`
+	Severity  string             `json:"severity"`
+	StartTS   int64              `json:"start_ts_ms"`
+	OpenedTS  int64              `json:"opened_ts_ms"`
+	EndTS     int64              `json:"end_ts_ms,omitempty"`
+	EndReason string             `json:"end_reason,omitempty"`
+	LastTS    int64              `json:"last_event_ts_ms"`
+	Reopens   int                `json:"reopens"`
+	Peak      float64            `json:"peak_score"`
+	Line      float64            `json:"line"`
+	Model     incident.ModelRef  `json:"model"`
+	Evidence  *incident.Evidence `json:"evidence,omitempty"`
+	Events    []Stored           `json:"events,omitempty"`
+	LastSeq   int64              `json:"last_seq"`
 }
 
 // Statuses.
@@ -319,25 +325,36 @@ const (
 // Fold builds the incident view from its events (in log order).
 func Fold(evs []Stored) Incident {
 	var inc Incident
-	cleared := false
+	life := incident.Opened
 	for _, st := range evs {
 		e := st.Event
-		inc.LastSeq = st.Seq
+		inc.LastSeq, inc.LastTS = st.Seq, max(inc.LastTS, e.TS)
 		switch e.Kind {
 		case incident.Opened:
 			inc.ID, inc.Plant, inc.StartTS, inc.OpenedTS = e.IncidentID, e.Plant, e.StartTS, e.TS
 			inc.Line, inc.Model, inc.Evidence = e.Line, e.Model, e.Evidence
+			life = e.Kind
+		case incident.Reopened:
+			inc.Reopens++
+			inc.EndTS, inc.EndReason = 0, ""
+			if e.Evidence != nil {
+				inc.Evidence = e.Evidence
+			}
+			life = e.Kind
 		case incident.Escalated:
 			if e.Evidence != nil {
 				inc.Evidence = e.Evidence
 			}
 		case incident.Cleared:
-			cleared, inc.EndTS = true, e.EndTS
+			inc.EndTS, inc.EndReason = e.EndTS, e.Reason
+			life = e.Kind
 		case incident.Acknowledged:
 			inc.Acked, inc.AckedBy, inc.Verdict = true, e.Operator, e.Verdict
 		}
 		if e.Kind != incident.Acknowledged {
-			inc.Severity = e.Severity
+			if e.Severity == incident.High || inc.Severity == "" {
+				inc.Severity = e.Severity
+			}
 			inc.Peak = max(inc.Peak, e.Peak)
 		}
 		if inc.ID == "" {
@@ -345,7 +362,7 @@ func Fold(evs []Stored) Incident {
 		}
 	}
 	switch {
-	case cleared:
+	case life == incident.Cleared:
 		inc.Status = StatusCleared
 	case inc.Acked:
 		inc.Status = StatusAcknowledged
@@ -353,6 +370,51 @@ func Fold(evs []Stored) Incident {
 		inc.Status = StatusOpen
 	}
 	return inc
+}
+
+// Summary is the compact view of an incident: what an operator or an LLM needs to triage it, in a few
+// hundred bytes, with human-readable times.
+type Summary struct {
+	ID           string   `json:"id"`
+	Plant        string   `json:"plant"`
+	Status       string   `json:"status"`
+	Severity     string   `json:"severity"`
+	Start        string   `json:"start"`         // RFC 3339 UTC, first second above the line
+	End          string   `json:"end,omitempty"` // RFC 3339 UTC, last second in alarm (cleared only)
+	DurationS    int64    `json:"duration_s"`    // end (or latest event) minus start, seconds
+	PeakOverLine float64  `json:"peak_over_line"`
+	TopTags      []string `json:"top_tags"` // tags with the largest residuals when it opened, largest first
+	Acknowledged bool     `json:"acknowledged"`
+	Verdict      string   `json:"verdict,omitempty"`
+	Reopens      int      `json:"reopens"`
+	EndReason    string   `json:"end_reason,omitempty"`
+}
+
+// Summarise builds the compact view.
+func (inc Incident) Summarise() Summary {
+	rfc := func(ms int64) string { return time.UnixMilli(ms).UTC().Format(time.RFC3339) }
+	end := inc.LastTS
+	sum := Summary{
+		ID: inc.ID, Plant: inc.Plant, Status: inc.Status, Severity: inc.Severity, Start: rfc(inc.StartTS),
+		Acknowledged: inc.Acked, Verdict: inc.Verdict, Reopens: inc.Reopens, EndReason: inc.EndReason,
+		TopTags: []string{},
+	}
+	if inc.Status == StatusCleared && inc.EndTS > 0 {
+		sum.End, end = rfc(inc.EndTS), inc.EndTS
+	}
+	sum.DurationS = max(end-inc.StartTS, 0) / 1000
+	if inc.Line > 0 {
+		sum.PeakOverLine = math.Round(inc.Peak/inc.Line*100) / 100
+	}
+	if inc.Evidence != nil {
+		for i, c := range inc.Evidence.TopTags {
+			if i == 3 {
+				break
+			}
+			sum.TopTags = append(sum.TopTags, c.Tag)
+		}
+	}
+	return sum
 }
 
 // Get returns one incident with its full event history.
@@ -369,65 +431,125 @@ func (s *Store) Get(ctx context.Context, id string) (Incident, error) {
 	return inc, nil
 }
 
-// Filter selects incidents for List.
+// Filter selects incidents for List. Results are ordered by opening time, newest first.
 type Filter struct {
-	Plant  string
-	Status string // "" = any
-	Limit  int    // most recent first
+	Plant       string
+	Status      string // "" = any; open | acknowledged | cleared
+	Severity    string // "" = any; low | high (high = ever reached high)
+	OpenedSince int64  // UTC ms, inclusive; 0 = no bound
+	OpenedUntil int64  // UTC ms, exclusive; 0 = no bound
+	Limit       int    // 1..1000, default 50
+	Cursor      string // from a previous page's next cursor
 }
 
-// List returns the most recently opened incidents matching the filter, without their event histories.
-func (s *Store) List(ctx context.Context, f Filter) ([]Incident, error) {
-	if f.Limit <= 0 || f.Limit > 1000 {
-		f.Limit = 100
+// ErrBadCursor means the cursor was not produced by List.
+var ErrBadCursor = errors.New("invalid cursor")
+
+func encodeCursor(ts, seq int64) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(ts, 10) + ":" + strconv.FormatInt(seq, 10)))
+}
+
+func decodeCursor(c string) (int64, int64, error) {
+	b, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil {
+		return 0, 0, ErrBadCursor
 	}
-	q := `SELECT incident_id FROM incident_events WHERE kind = 'opened'`
+	a, z, ok := strings.Cut(string(b), ":")
+	ts, err1 := strconv.ParseInt(a, 10, 64)
+	seq, err2 := strconv.ParseInt(z, 10, 64)
+	if !ok || err1 != nil || err2 != nil {
+		return 0, 0, ErrBadCursor
+	}
+	return ts, seq, nil
+}
+
+// List returns one page of incidents (without event histories) and the cursor of the next page ("" if none).
+// Every filter, including status, is applied in SQL, so a page is never short while more matches exist.
+func (s *Store) List(ctx context.Context, f Filter) ([]Incident, string, error) {
+	if f.Limit <= 0 || f.Limit > 1000 {
+		f.Limit = 50
+	}
+	inner := `SELECT o.incident_id AS id, o.ts_ms AS opened_ts, o.seq AS opened_seq,
+		(SELECT l.kind FROM incident_events l WHERE l.incident_id = o.incident_id
+			AND l.kind IN ('opened', 'reopened', 'cleared') ORDER BY l.seq DESC LIMIT 1) AS life,
+		EXISTS (SELECT 1 FROM incident_events a WHERE a.incident_id = o.incident_id AND a.kind = 'acknowledged') AS acked,
+		EXISTS (SELECT 1 FROM incident_events h WHERE h.incident_id = o.incident_id
+			AND json_extract(h.payload, '$.severity') = 'high' AND h.kind <> 'acknowledged') AS high
+		FROM incident_events o WHERE o.kind = 'opened'`
 	var args []any
 	if f.Plant != "" {
-		q += ` AND plant = ?`
+		inner += ` AND o.plant = ?`
 		args = append(args, f.Plant)
 	}
-	switch f.Status {
-	case StatusOpen, StatusAcknowledged:
-		q += ` AND incident_id NOT IN (SELECT incident_id FROM incident_events WHERE kind = 'cleared')`
-	case StatusCleared:
-		q += ` AND incident_id IN (SELECT incident_id FROM incident_events WHERE kind = 'cleared')`
+	if f.OpenedSince > 0 {
+		inner += ` AND o.ts_ms >= ?`
+		args = append(args, f.OpenedSince)
 	}
-	q += ` ORDER BY ts_ms DESC, seq DESC LIMIT ?`
-	args = append(args, f.Limit*4) // acknowledged/open split is decided after folding
+	if f.OpenedUntil > 0 {
+		inner += ` AND o.ts_ms < ?`
+		args = append(args, f.OpenedUntil)
+	}
+	q := `SELECT id, opened_ts, opened_seq FROM (` + inner + `) WHERE 1 = 1`
+	switch f.Status {
+	case StatusOpen:
+		q += ` AND life <> 'cleared' AND NOT acked`
+	case StatusAcknowledged:
+		q += ` AND life <> 'cleared' AND acked`
+	case StatusCleared:
+		q += ` AND life = 'cleared'`
+	}
+	switch f.Severity {
+	case incident.High:
+		q += ` AND high`
+	case incident.Low:
+		q += ` AND NOT high`
+	}
+	if f.Cursor != "" {
+		ts, seq, err := decodeCursor(f.Cursor)
+		if err != nil {
+			return nil, "", err
+		}
+		q += ` AND (opened_ts, opened_seq) < (?, ?)`
+		args = append(args, ts, seq)
+	}
+	q += ` ORDER BY opened_ts DESC, opened_seq DESC LIMIT ?`
+	args = append(args, f.Limit+1)
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, fmt.Errorf("listing incidents: %w", err)
+		return nil, "", fmt.Errorf("listing incidents: %w", err)
 	}
-	var ids []string
+	type key struct {
+		id      string
+		ts, seq int64
+	}
+	var keys []key
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var k key
+		if err := rows.Scan(&k.id, &k.ts, &k.seq); err != nil {
 			_ = rows.Close()
-			return nil, fmt.Errorf("scanning id: %w", err)
+			return nil, "", fmt.Errorf("scanning incident: %w", err)
 		}
-		ids = append(ids, id)
+		keys = append(keys, k)
 	}
 	_ = rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("listing incidents: %w", err)
+		return nil, "", fmt.Errorf("listing incidents: %w", err)
 	}
-	out := make([]Incident, 0, min(len(ids), f.Limit))
-	for _, id := range ids {
-		evs, err := eventsOf(ctx, s.db, id)
+	next := ""
+	if len(keys) > f.Limit {
+		keys = keys[:f.Limit]
+		last := keys[len(keys)-1]
+		next = encodeCursor(last.ts, last.seq)
+	}
+	out := make([]Incident, 0, len(keys))
+	for _, k := range keys {
+		evs, err := eventsOf(ctx, s.db, k.id)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		inc := Fold(evs)
-		if f.Status != "" && inc.Status != f.Status {
-			continue
-		}
-		out = append(out, inc)
-		if len(out) == f.Limit {
-			break
-		}
+		out = append(out, Fold(evs))
 	}
-	return out, nil
+	return out, next, nil
 }
 
 // Delivery is one pending outbox row.
@@ -439,12 +561,13 @@ type Delivery struct {
 	Event          incident.Event
 }
 
-// DueDeliveries returns pending deliveries whose next attempt time has come.
-func (s *Store) DueDeliveries(ctx context.Context, limit int) ([]Delivery, error) {
+// DueDeliveries returns a route's pending deliveries whose next attempt time has come ("" = every route).
+func (s *Store) DueDeliveries(ctx context.Context, route string, limit int) ([]Delivery, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT o.id, o.route, o.idempotency_key, o.attempts, e.payload FROM outbox o
 		 JOIN incident_events e ON e.seq = o.event_seq
-		 WHERE o.status = 'pending' AND o.next_at_ms <= ? ORDER BY o.id LIMIT ?`, s.now().UnixMilli(), limit)
+		 WHERE o.status = 'pending' AND o.next_at_ms <= ? AND (? = '' OR o.route = ?) ORDER BY o.id LIMIT ?`,
+		s.now().UnixMilli(), route, route, limit)
 	if err != nil {
 		return nil, fmt.Errorf("querying outbox: %w", err)
 	}

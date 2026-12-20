@@ -13,6 +13,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
@@ -53,7 +54,7 @@ func RoutesFor(routes []Route) store.RouteFor {
 
 // Outbox is the part of the store the router needs.
 type Outbox interface {
-	DueDeliveries(ctx context.Context, limit int) ([]store.Delivery, error)
+	DueDeliveries(ctx context.Context, route string, limit int) ([]store.Delivery, error)
 	MarkDelivered(ctx context.Context, id int64) error
 	MarkRetry(ctx context.Context, id int64, next time.Time, failed bool, msg string) error
 }
@@ -63,7 +64,8 @@ type Metrics interface {
 	Delivery(route, outcome string)
 }
 
-// Router polls the outbox and sends due deliveries, with exponential backoff and jitter between attempts.
+// Router sends due outbox deliveries, one worker per route so a route that is down (and waiting out its
+// timeouts) never delays another route's pages. Failed attempts back off exponentially with jitter.
 type Router struct {
 	Outbox   Outbox
 	Routes   map[string]Route
@@ -71,33 +73,59 @@ type Router struct {
 	Log      *slog.Logger
 	Metrics  Metrics
 	Now      func() time.Time
-	Rand     *rand.Rand
-	BaseWait time.Duration // first retry delay
-	MaxWait  time.Duration // cap
+	Rand     *rand.Rand // jitter; used under mu
+	BaseWait time.Duration
+	MaxWait  time.Duration
 	Poll     time.Duration // outbox poll interval when nobody wakes the router
 	Wake     <-chan struct{}
+
+	mu sync.Mutex
 }
 
 // Run sends deliveries until ctx ends.
 func (r *Router) Run(ctx context.Context) error {
-	t := time.NewTicker(r.Poll)
-	defer t.Stop()
+	wakes := make([]chan struct{}, 0, len(r.Routes))
+	var wg sync.WaitGroup
+	for name := range r.Routes {
+		w := make(chan struct{}, 1)
+		wakes = append(wakes, w)
+		wg.Go(func() { r.worker(ctx, name, w) })
+	}
 	for {
-		if err := r.drain(ctx); err != nil && ctx.Err() == nil {
-			r.Log.Error("outbox", "err", err)
-		}
 		select {
 		case <-ctx.Done():
+			wg.Wait()
 			return nil
-		case <-t.C:
 		case <-r.Wake:
+			for _, w := range wakes {
+				select {
+				case w <- struct{}{}:
+				default:
+				}
+			}
 		}
 	}
 }
 
-func (r *Router) drain(ctx context.Context) error {
+func (r *Router) worker(ctx context.Context, route string, wake <-chan struct{}) {
+	t := time.NewTicker(r.Poll)
+	defer t.Stop()
 	for {
-		due, err := r.Outbox.DueDeliveries(ctx, 50)
+		if err := r.drain(ctx, route); err != nil && ctx.Err() == nil {
+			r.Log.Error("outbox", "route", route, "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-wake:
+		}
+	}
+}
+
+func (r *Router) drain(ctx context.Context, route string) error {
+	for {
+		due, err := r.Outbox.DueDeliveries(ctx, route, 50)
 		if err != nil {
 			return fmt.Errorf("reading outbox: %w", err)
 		}
@@ -144,13 +172,17 @@ func (r *Router) deliver(ctx context.Context, d store.Delivery) error {
 	return r.Outbox.MarkRetry(ctx, d.ID, next, failed, err.Error())
 }
 
-// backoff is BaseWait x 2^(attempt-1), capped, with full jitter in [d/2, d].
+// backoff is BaseWait x 2^(attempt-1), capped at MaxWait, with jitter in [d/2, d]; never below 1 ms, so a
+// misconfigured zero can not turn the retry loop into a hot loop.
 func (r *Router) backoff(attempt int) time.Duration {
 	d := r.BaseWait << min(attempt-1, 20)
 	if d <= 0 || d > r.MaxWait {
 		d = r.MaxWait
 	}
+	d = max(d, 2*time.Millisecond)
 	half := d / 2
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return half + time.Duration(r.Rand.Int64N(int64(half)+1))
 }
 

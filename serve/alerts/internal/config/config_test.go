@@ -41,6 +41,26 @@ func TestLoadDefaultsAndExample(t *testing.T) {
 	}
 }
 
+const hash64 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+// TestAuthAndPlantChampion: a public address with hashed tokens, and a plant calibrated on its own champion.
+func TestAuthAndPlantChampion(t *testing.T) {
+	body := strings.Replace(valid, `"store_path"`, `"http_addr":"0.0.0.0:8080","auth":{"tokens":[{"name":"agent","sha256":"`+
+		hash64+`","scope":"read"}]},"store_path"`, 1)
+	body = strings.Replace(body, `"source":{"kind":"synth"}`, `"source":{"kind":"synth"},"champion":{"dataset_version":"23.05",`+
+		`"artifact":{"path":"a2","sha256":"x2"},"frozen":{"path":"f2","sha256":"y2"}}`, 1)
+	c, err := Load(write(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.ChampionFor(c.Plants[0]); got.DatasetVersion != "23.05" || got.Frozen.Path != "f2" {
+		t.Fatalf("plant champion %+v", got)
+	}
+	if got := c.ChampionFor(Plant{}); got.DatasetVersion != "21.03" || got.Artifact.Path != "a" {
+		t.Fatalf("global champion %+v", got)
+	}
+}
+
 func TestLoadRefuses(t *testing.T) {
 	cases := map[string]string{
 		"unknown field":    strings.Replace(valid, `"store_path"`, `"surprise":1,"store_path"`, 1),
@@ -51,6 +71,15 @@ func TestLoadRefuses(t *testing.T) {
 		"bad duration":     strings.Replace(valid, `"3s"`, `"soon"`, 1),
 		"route no timeout": strings.Replace(valid, `,"timeout":"3s"`, ``, 1),
 		"duplicate plant":  strings.Replace(valid, `[{"id":"p1","source":{"kind":"synth"}}]`, `[{"id":"p1","source":{"kind":"synth"}},{"id":"p1","source":{"kind":"synth"}}]`, 1),
+		"public no tokens": strings.Replace(valid, `"store_path"`, `"http_addr":"0.0.0.0:8080","store_path"`, 1),
+		"token not hashed": strings.Replace(valid, `"store_path"`, `"auth":{"tokens":[{"name":"a","sha256":"secret","scope":"read"}]},"store_path"`, 1),
+		"token bad scope":  strings.Replace(valid, `"store_path"`, `"auth":{"tokens":[{"name":"a","sha256":"`+hash64+`","scope":"admin"}]},"store_path"`, 1),
+		"retry inverted":   strings.Replace(valid, `"store_path"`, `"retry_base":"2s","retry_max":"1s","store_path"`, 1),
+		"route ack kind":   strings.Replace(valid, `"timeout":"3s"`, `"timeout":"3s","kinds":["acknowledged"]`, 1),
+		"route bad sev":    strings.Replace(valid, `["high"]`, `["critical"]`, 1),
+		"shed no budget":   strings.Replace(valid, `"store_path"`, `"overflow":"shed","shed_after":"0s","store_path"`, 1),
+		"plant champion unpinned": strings.Replace(valid, `"source":{"kind":"synth"}`,
+			`"source":{"kind":"synth"},"champion":{"dataset_version":"23.05","artifact":{"path":"a2","sha256":""},"frozen":{"path":"f2","sha256":"z"}}`, 1),
 	}
 	for name, body := range cases {
 		if _, err := Load(write(t, body)); err == nil {

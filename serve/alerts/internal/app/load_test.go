@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
 )
 
 // TestLoad runs N synthetic plants through the whole service at `speed` x real time and reports the
@@ -32,28 +33,20 @@ func TestLoad(t *testing.T) {
 
 	var latencies []float64
 	byKind := map[incident.Kind]int{}
-	done := make(chan struct{})
 	start := time.Now()
 	err := Run(context.Background(), c, quiet(), func(s *Service) {
-		sub := s.Hub.Subscribe(1 << 16)
-		go func() {
-			defer close(done)
-			for e := range sub.C {
+		s.Hub.Observe(func(evs []store.Stored) { // runs on the store writer, right after the commit
+			for _, e := range evs {
 				if !e.Event.Ingested.IsZero() {
 					latencies = append(latencies, time.Since(e.Event.Ingested).Seconds())
 				}
 				byKind[e.Event.Kind]++
 			}
-		}()
-		go func() {
-			<-s.Pipeline.Done()
-			s.Hub.Unsubscribe(sub)
-		}()
+		})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-done
 	wall := time.Since(start)
 	if len(latencies) == 0 {
 		t.Fatal("no incident events")

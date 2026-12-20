@@ -29,8 +29,13 @@ holds 0010.)
 3. **Incident engine:** a pure, clock-free state machine per plant (`normal → suspect → alarm → cleared`,
    acknowledgement recorded separately), driven only by frame timestamps. Debounce (`open_after_s` seconds
    above the line), hysteresis (clear only after `clear_after_s` seconds below `clear_ratio × line`),
-   grouping (a new alarm within `merge_gap_s` of a clear re-opens the same incident) and suppression windows
-   (maintenance: no incident opens; counted). With `open_after_s=1, clear_ratio=1, clear_after_s=1,
+   grouping (a new alarm within `merge_gap_s` of a clear emits `reopened` on the same incident id instead
+   of paging a new one), `hold_on_nan` (a second with no score holds the state instead of counting as
+   below the line, so a dropped tag cannot clear an alarm) and suppression windows (maintenance: no
+   incident opens; seconds inside a window reset the debounce; counted). A stream gap clears an open
+   incident with reason `stream_gap`. If a restart finds a checkpoint written under a different model or
+   params hash, the open incident is closed with reason `model_changed` and the new model starts clean, so
+   no incident spans two models. With `open_after_s=1, clear_ratio=1, clear_after_s=1,
    merge_gap_s=0` it reproduces Phase 3's alarm runs exactly: that is the parity mode. A gap in the stream
    (step ≠ 1 s) resets the smoother, as Phase 3's tracks do.
 4. **Store: SQLite (`modernc.org/sqlite`, pure Go, no cgo)**, one append-only `incident_events` table
@@ -42,18 +47,47 @@ holds 0010.)
    `ticket` webhook). Each delivery carries `Idempotency-Key: <incident>:<kind>:<route>`; retries use
    exponential backoff with jitter, a per-call timeout and a cap, and a delivery is marked done only after a
    2xx. A crash between send and mark resends with the same key, so a receiver that honours the key never
-   double-pages.
-6. **API:** `net/http` (Go 1.22 routing): `GET /incidents`, `GET /incidents/{id}`, `POST /incidents/{id}/ack`,
+   double-pages. Each route has its own worker, so a hung pager endpoint cannot delay tickets.
+6. **API, contract `alerts_api.v1` (`contracts/alerts_api/openapi.json`, OpenAPI 3.1, version 1.0.0):**
+   `net/http` (Go 1.22 routing): `GET /incidents`, `GET /incidents/{id}`, `POST /incidents/{id}/ack`,
    `GET /stream` (Server-Sent Events, resumable with `Last-Event-ID` from the log), `/healthz`, `/readyz`,
-   `/metrics`. Ack only writes to this service's own log. No code path writes to a control system.
+   `/openapi.json`, `/metrics`. The API is built to be read by an agent as well as the dashboard (the Phase 5
+   copilot, which may be an MCP server over this API):
+   - Every field in the spec has a description and a unit; every operation has an example.
+   - Errors are RFC 9457 `application/problem+json` with a stable `code` from a closed enum in the spec
+     (`invalid_cursor`, `invalid_body`, `incident_not_found`, `unauthorized`, `forbidden`, `store_error`, …),
+     so a client branches on the code, never on prose. A repeated ack is not an error: 200 with the
+     original acknowledgement.
+   - `GET /incidents` filters by plant, status, severity and opened time, and pages with an opaque cursor
+     (row-value keyset on `(opened, id)`, stable under inserts). `view=summary` returns a compact row
+     (no evidence) sized for a model's context window.
+   - Bearer tokens, stored only as sha256 in config, carry a scope: `read` (an agent can read and stream,
+     never acknowledge) or `ack` (an operator console). With no tokens configured the service refuses to
+     bind anything but loopback.
+   - The served spec is byte-identical to the contract file (a test enforces it and that every route is
+     documented).
+   Ack only writes to this service's own log. No code path writes to a control system.
 7. **Backpressure:** bounded channels between reader, scorer and store writer. `overflow: block` (replay: the
    reader slows, lag is reported) or `overflow: shed` (live: drop after `shed_after`, count
-   `alerts_frames_shed_total`). Memory never grows without bound.
+   `alerts_frames_shed_total`). Memory never grows without bound. Exactly-once in the log holds for
+   `block`; under `shed` which frames are dropped depends on timing, so a replay after a crash can differ
+   from the first pass (no duplicates, but not byte-identical). The store writer is fail-stop: a store
+   error stops the pipeline and the process exits non-zero rather than scoring frames it cannot record.
 8. **New Go dependencies:** `github.com/parquet-go/parquet-go` (read `sensor_frame.v1` Parquet; the
    standard library has no Parquet reader, and Apache `arrow-go` is far larger for read-only use),
    `modernc.org/sqlite` (pure Go keeps the single static binary; `mattn/go-sqlite3` needs cgo),
    `github.com/prometheus/client_golang` (the de facto `/metrics` exposition; hand-rolling histograms is a
    bug farm). Config is JSON (standard library) rather than YAML to avoid a fourth.
+9. **Per-site calibration.** The Phase 3 final exam (PR 8, HAI 23.05) showed the frozen 21.03 PCA line does
+   not transfer across releases: 13 of 52 attacks caught, 2.22 false alarms/day, eTaPR F1 0.221, against
+   F1 0.743 on the 21.03 held-out splits. A real fleet will see the same thing across plants. So the
+   champion is per plant: a plant may name its own `champion` (dataset version, scorer artifact, frozen
+   params), each file pinned by its own sha256 and loaded and checked like the global one; plants without
+   one use the global champion. Every event stamps its plant's model reference (artifact sha256, params
+   sha256, frozen run id, k, anchor) and line, and `/readyz` lists the model per plant. Changing a plant's
+   calibration retires its open incident with `model_changed`. The calibration procedure itself (fit the
+   scorer on the site's normal history, choose k on its validation window, freeze) is a follow-up; this
+   decision only makes the service ready to serve its output.
 
 **Alternatives considered:**
 - *Rust `infer` + gRPC as in the standard:* right for an ONNX CNN, overhead for PCA. Deferred, not dropped.
@@ -76,4 +110,5 @@ the exporter CLI is wired to it once PR 6 merges; until then parity is proven on
 parity mode); table-driven and fuzz tests of the engine's invariants; a chaos test that SIGKILLs the binary
 mid-stream repeatedly and compares the final log with an uninterrupted run (no lost, no duplicate events);
 a load test of 100 plants reporting p99 sensor-to-visible latency against the 2 s budget, results in
-`serve/BENCHMARKS.md`; `go test -race`.
+`serve/BENCHMARKS.md`; `go test -race`; API tests for problem codes, scopes, pagination and the spec;
+a two-plant test where each plant's events carry its own champion's pins and line.

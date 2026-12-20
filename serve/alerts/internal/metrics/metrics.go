@@ -27,7 +27,6 @@ type Metrics struct {
 	CommitSeconds   prometheus.Histogram
 	Deliveries      *prometheus.CounterVec
 	SSESubscribers  prometheus.Gauge
-	SSEDropped      prometheus.Counter
 	HTTPRequests    *prometheus.CounterVec
 	HTTPDuration    *prometheus.HistogramVec
 }
@@ -84,9 +83,6 @@ func New() *Metrics {
 		SSESubscribers: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "alerts_sse_subscribers", Help: "Connected stream clients.",
 		}),
-		SSEDropped: prometheus.NewCounter(prometheus.CounterOpts{
-			Name: "alerts_sse_dropped_total", Help: "Stream clients disconnected for being too slow.",
-		}),
 		HTTPRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "http_requests_total", Help: "HTTP requests by route and status code.",
 		}, []string{"route", "code"}),
@@ -96,7 +92,7 @@ func New() *Metrics {
 	}
 	for _, c := range []prometheus.Collector{
 		m.Frames, m.FramesShed, m.FramesDuplicate, m.FramesUnscored, m.Lag, m.Score, m.OpenIncidents, m.Events,
-		m.Suppressed, m.Verdicts, m.SensorToVisible, m.CommitSeconds, m.Deliveries, m.SSESubscribers, m.SSEDropped,
+		m.Suppressed, m.Verdicts, m.SensorToVisible, m.CommitSeconds, m.Deliveries, m.SSESubscribers,
 		m.HTTPRequests, m.HTTPDuration,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 	} {

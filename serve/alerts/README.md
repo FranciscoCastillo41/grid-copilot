@@ -23,8 +23,17 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
   - `clear_ratio` and `clear_after_s` (hysteresis and grouping): the incident clears only after
     `clear_after_s` seconds at or below `clear_ratio × line`, so flags close together become one incident.
   - `high_ratio`: severity escalates once the peak reaches `high_ratio × line`.
+  - `merge_gap_s` (grouping across clears): a new alarm within this many seconds of a clear emits `reopened`
+    on the same incident id instead of paging a new one.
+  - `hold_on_nan`: a second with no score holds the current state, so a dropped tag cannot clear an alarm.
   - Per-plant maintenance windows: nothing opens inside them, and suppressed seconds are counted.
-  - A gap in the 1 Hz stream also closes an open incident.
+  - A gap in the 1 Hz stream closes an open incident (`stream_gap`). A restart under a different model or
+    params hash closes it with `model_changed`, so no incident spans two models.
+- **Per-site calibration.** A plant can name its own `champion` (dataset version, scorer artifact, frozen
+  params, each pinned by sha256); others use the global one. Events carry their plant's model reference and
+  line, and `/readyz` lists the model per plant. Motivation: the frozen HAI 21.03 line did not transfer to
+  HAI 23.05 in the Phase 3 final exam (PR 8: 13 of 52 attacks caught, 2.22 false alarms/day, eTaPR F1 0.221).
+  The procedure that produces a site calibration is a follow-up.
 - **Audit trail.** Every event goes to the append-only `incident_events` table (triggers refuse UPDATE and
   DELETE). Each event carries the model artifact sha256, the Phase 3 params sha256
   (`45030e1a…` for HAI 21.03), the frozen run id, `k`, the anchor, the line, a score history and the top
@@ -37,10 +46,14 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
     nothing.
 - **Delivery without double pages.** Webhooks carry `Idempotency-Key: incident:kind:ts:route`. Failed
   deliveries retry with exponential backoff, jitter, a timeout and a maximum number of attempts. A crash
-  between send and mark resends with the same key.
+  between send and mark resends with the same key. Each route has its own worker, so a hung pager cannot
+  hold up tickets.
+- **Fail-stop on store errors.** If the store cannot commit, the pipeline stops and the process exits
+  non-zero instead of scoring frames it cannot record.
 - **Bounded memory.** Every queue between stages is bounded:
   - With `overflow=block` (replay), the source waits and lag is reported.
-  - With `overflow=shed` (live), a frame is dropped after `shed_after` and counted.
+  - With `overflow=shed` (live), a frame is dropped after `shed_after` and counted. Which frames drop depends on
+    timing, so exactly-once in the log is only guaranteed with `block`.
   - A slow stream client is disconnected and resumes from `Last-Event-ID`.
 - **Advisory only.** The service reads streams and writes its own database and webhooks. No code path writes
   to a control system.
@@ -64,16 +77,24 @@ bin/alerts parity -config my-hai.json -plant hai-test2 -reference test2_referenc
 
 ## API (`alerts_api.v1`)
 
+The contract is [`contracts/alerts_api/openapi.json`](../../contracts/alerts_api/openapi.json) (OpenAPI 3.1,
+served at `/openapi.json`). It is written for agents as well as the dashboard: every field has a description
+and unit, every operation an example, and errors are RFC 9457 `application/problem+json` with a stable `code`.
+
 | Endpoint | What |
 |---|---|
-| `GET /incidents?status=open\|acknowledged\|cleared&plant=&limit=` | Most recently opened first |
+| `GET /incidents?plant=&status=&severity=&opened_since=&opened_until=&limit=&cursor=&view=summary` | Most recently opened first; cursor pages; `view=summary` is a compact row without evidence |
 | `GET /incidents/{id}` | Incident with its full event history |
 | `POST /incidents/{id}/ack` `{operator, note?, verdict?: real\|false_alarm\|unsure}` | 201 first time; 200 with the original on repeat |
 | `GET /stream` | SSE of `alert.v1` events; `id:` is the log seq; resumes from `Last-Event-ID` or `?after=` |
-| `GET /healthz`, `GET /readyz` | Liveness; readiness (store reachable, every plant running or done, model provenance) |
+| `GET /healthz`, `GET /readyz` | Liveness; readiness (store reachable, every plant running or done, model per plant) |
+| `GET /openapi.json` | The contract above |
 | `GET /metrics` | Prometheus |
 
-The OpenAPI document and generated TypeScript types come with the dashboard.
+Auth: bearer tokens in config, stored only as sha256, each with a scope. `read` can list, fetch and stream (an
+agent or the Phase 5 copilot); `ack` can also acknowledge. With no tokens the service refuses a non-loopback
+`http_addr`. `/healthz`, `/readyz`, `/openapi.json` and `/metrics` stay open for probes, scrapers and clients
+that need the spec before they have a token.
 
 ## Metrics
 
@@ -113,7 +134,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 
 - Consumes `sensor_frame.v1` (verifies the manifest, sizes and sha256 like the Python consumer).
 - Consumes `pca_scorer.v1` and Phase 3's frozen params.
-- Produces `alert.v1` (`contracts/alert/`).
+- Produces `alert.v1` (`contracts/alert/`) and serves `alerts_api.v1` (`contracts/alerts_api/`).
 
 ## Threat model
 
@@ -125,7 +146,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 | Audit log | An incident is edited or deleted after the fact | Append-only table enforced by triggers; acknowledgements are new events, never updates |
 | Operators | Alarm floods or double pages erode trust | Debounce, hysteresis, grouping, maintenance suppression; idempotency keys on every delivery |
 | Service availability | Slow consumers or scoring lag exhaust memory | Bounded queues, explicit shedding with a metric, slow SSE clients dropped |
-| API | Unauthenticated ack or reading incident data | Binds to 127.0.0.1 by default; request bodies capped and strictly decoded. **Gap:** no authentication yet. Put it behind the plant's reverse proxy or SSO before exposing it beyond the host |
+| API | Unauthenticated ack or reading incident data | Bearer tokens with read/ack scopes, compared in constant time, stored as sha256; no tokens means loopback only; request bodies capped and strictly decoded. **Gap:** no TLS in process; terminate it at the plant's reverse proxy |
 | Webhook targets | Secrets in config or logs | Config holds URLs only; no secrets are read or logged. Signed webhooks are a follow-up |
 | Container | Privilege escalation | Distroless static image, non-root user, read-only root filesystem, one writable volume |
 
@@ -137,7 +158,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
   committed 600 s fixture.
 - Severity is derived from the score alone. Per-process grouping (P1–P4) and asset-based routing need tag
   metadata.
-- No OpenTelemetry traces yet (logs carry the incident id), and no OpenAPI file or Grafana dashboard JSON yet.
+- No OpenTelemetry traces yet (logs carry the incident id), and no Grafana dashboard JSON yet.
 - The Dockerfile and `compose.yaml` have not been built or run yet: the session that wrote them had no Docker
   daemon. Run `docker compose up` on the Mac before ticking that DoD item.
 - SQLite allows one writer process. A fleet-wide store would be Postgres behind the same `store` API.

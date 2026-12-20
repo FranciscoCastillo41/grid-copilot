@@ -110,6 +110,27 @@ func TestEngineTable(t *testing.T) {
 			want:    []brief{{Kind: Opened, At: 6, Start: 4, Severity: Low}},
 		},
 		{
+			name:   "merge gap: a new alarm soon after a clear re-opens the same incident",
+			p:      Params{Line: 1, OpenAfterS: 2, ClearRatio: 1, ClearAfterS: 1, HighRatio: 3, MergeGapS: 3},
+			scores: []float64{1.5, 1.5, 0, 0, 1.5, 1.5, 0, 0, 0, 0, 0, 1.5, 1.5},
+			want: []brief{
+				{Kind: Opened, At: 1, Start: 0, Severity: Low},
+				{Kind: Cleared, At: 2, Start: 0, End: 1, Severity: Low},
+				{Kind: Reopened, At: 5, Start: 0, Severity: Low},
+				{Kind: Cleared, At: 6, Start: 0, End: 5, Severity: Low},
+				{Kind: Opened, At: 12, Start: 11, Severity: Low},
+			},
+		},
+		{
+			name:   "NaN holds an open incident when HoldOnNaN (a sensor dropout is not a clear)",
+			p:      Params{Line: 1, OpenAfterS: 1, ClearRatio: 1, ClearAfterS: 2, HighRatio: 3, HoldOnNaN: true},
+			scores: []float64{1.5, nan, nan, nan, nan, 1.5, 0, 0},
+			want: []brief{
+				{Kind: Opened, At: 0, Start: 0, Severity: Low},
+				{Kind: Cleared, At: 7, Start: 0, End: 5, Severity: Low},
+			},
+		},
+		{
 			name: "parity: every run above the line is one incident", p: Parity(1),
 			scores: []float64{0, 1.5, 0, 1.5, 1.5, 1, 1.5},
 			want: []brief{
@@ -149,6 +170,28 @@ func TestGapClosesIncident(t *testing.T) {
 	}
 	if evs[0].Reason != ReasonStreamGap || evs[0].IncidentID == evs[1].IncidentID {
 		t.Fatalf("gap clear: %+v", evs[0])
+	}
+}
+
+func TestGapWithinMergeGapReopens(t *testing.T) {
+	p := Params{Line: 1, OpenAfterS: 1, ClearRatio: 1, ClearAfterS: 5, HighRatio: 3, MergeGapS: 30}
+	e, _ := New("plant", p, model, nil)
+	e.Step(Sample{TS: t0, Score: 1.5})
+	evs, _ := e.Step(Sample{TS: t0 + 3000, Score: 1.5}) // one shed/missing frame pair
+	if len(evs) != 2 || evs[0].Kind != Cleared || evs[1].Kind != Reopened || evs[0].IncidentID != evs[1].IncidentID {
+		t.Fatalf("gap inside merge window: %+v", briefs(evs))
+	}
+}
+
+func TestRetire(t *testing.T) {
+	e, _ := New("plant", Parity(1), model, nil)
+	e.Step(Sample{TS: t0, Score: 1.5})
+	evs := e.Retire()
+	if len(evs) != 1 || evs[0].Reason != ReasonModelChanged || evs[0].TS != t0 {
+		t.Fatalf("retire: %+v", evs)
+	}
+	if evs := e.Retire(); len(evs) != 0 {
+		t.Fatalf("second retire: %+v", evs)
 	}
 }
 
@@ -263,11 +306,12 @@ func FuzzParityMatchesRuns(f *testing.F) {
 // before it escalates or clears, clears at most once, never overlaps another, and a checkpoint restored at
 // any second (through JSON, as the store does) continues exactly as the uninterrupted engine.
 func FuzzInvariants(f *testing.F) {
-	f.Add([]byte{150, 150, 150, 40, 90, 250, 0, 0, 0, 254, 150}, uint8(2), uint8(50), uint8(2), uint8(5))
-	f.Fuzz(func(t *testing.T, data []byte, openAfter, clearPct, clearAfter, cut uint8) {
+	f.Add([]byte{150, 150, 150, 40, 90, 250, 0, 0, 0, 254, 150}, uint8(2), uint8(50), uint8(2), uint8(5), uint8(3))
+	f.Fuzz(func(t *testing.T, data []byte, openAfter, clearPct, clearAfter, cut, merge uint8) {
 		p := Params{
 			Line: 1, OpenAfterS: int(openAfter%5) + 1, ClearRatio: float64(clearPct%100+1) / 100,
-			ClearAfterS: int(clearAfter%5) + 1, HighRatio: 2, EvidenceS: 4,
+			ClearAfterS: int(clearAfter%5) + 1, HighRatio: 2, EvidenceS: 4, MergeGapS: int(merge % 8),
+			HoldOnNaN: merge&8 != 0,
 		}
 		samples := decode(data)
 		full, _ := New("plant", p, model, nil)
@@ -323,14 +367,17 @@ func checkInvariants(t *testing.T, evs []Event) {
 	for _, e := range evs {
 		prev, seen := state[e.IncidentID]
 		switch e.Kind {
-		case Opened:
-			if seen {
+		case Opened, Reopened:
+			if e.Kind == Opened && seen {
 				t.Fatalf("incident %s opened twice", e.IncidentID)
+			}
+			if e.Kind == Reopened && prev != Cleared {
+				t.Fatalf("incident %s reopened from state %q", e.IncidentID, prev)
 			}
 			if openID != "" {
 				t.Fatalf("incident %s opened while %s is open", e.IncidentID, openID)
 			}
-			if e.StartTS <= lastEnd || e.StartTS > e.TS {
+			if (e.Kind == Opened && e.StartTS <= lastEnd) || e.StartTS > e.TS {
 				t.Fatalf("incident %s start %d overlaps the previous end %d or is after %d", e.IncidentID, e.StartTS,
 					lastEnd, e.TS)
 			}

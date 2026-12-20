@@ -22,6 +22,7 @@ type Kind string
 // Event kinds. Acknowledged is written by operators through the API, never by the engine.
 const (
 	Opened       Kind = "opened"
+	Reopened     Kind = "reopened"
 	Escalated    Kind = "escalated"
 	Cleared      Kind = "cleared"
 	Acknowledged Kind = "acknowledged"
@@ -37,6 +38,8 @@ const (
 const (
 	ReasonBelowLine = "below_line"
 	ReasonStreamGap = "stream_gap"
+	// ReasonModelChanged closes an incident left open by a different model or engine config at restart.
+	ReasonModelChanged = "model_changed"
 )
 
 // Params are the operator-facing knobs. Parity() reproduces Phase 3's raw alarm runs.
@@ -47,6 +50,12 @@ type Params struct {
 	ClearAfterS int     // grouping: seconds at or below the clear line before it clears (>= 1)
 	HighRatio   float64 // severity is high once the peak reaches HighRatio x Line (>= 1)
 	EvidenceS   int     // seconds of score history attached to opened/escalated events (>= 0)
+	// MergeGapS groups across a clear: an alarm starting within this many seconds of the last incident's end
+	// re-opens that incident (same id, kind "reopened") instead of paging a new one. 0 disables it.
+	MergeGapS int
+	// HoldOnNaN: a second with no score neither extends nor ends an open incident (a sensor dropout in the
+	// middle of an attack must not clear it). Parity mode counts NaN as quiet, as Phase 3 does.
+	HoldOnNaN bool
 }
 
 // Parity returns the parameters under which incidents are exactly Phase 3's alarm runs.
@@ -69,6 +78,8 @@ func (p Params) Validate() error {
 		return errors.New("high_ratio must be >= 1")
 	case p.EvidenceS < 0 || p.EvidenceS > 3600:
 		return errors.New("evidence_s must be in [0, 3600]")
+	case p.MergeGapS < 0 || p.MergeGapS > 86400:
+		return errors.New("merge_gap_s must be in [0, 86400]")
 	}
 	return nil
 }
@@ -148,6 +159,7 @@ type State struct {
 	SuspectPeak float64            `json:"suspect_peak"`
 	Below       int                `json:"below"`
 	Open        *OpenIncident      `json:"open,omitempty"`
+	Last        *OpenIncident      `json:"last,omitempty"` // the last cleared incident, for merge_gap_s
 	History     []scorer.NullFloat `json:"history"`
 	HistoryFrom int64              `json:"history_from_ts_ms"`
 }
@@ -182,6 +194,10 @@ func (e *Engine) State() State {
 		o := *e.st.Open
 		s.Open = &o
 	}
+	if e.st.Last != nil {
+		l := *e.st.Last
+		s.Last = &l
+	}
 	return s
 }
 
@@ -192,6 +208,10 @@ func (e *Engine) Restore(s State) {
 	if s.Open != nil {
 		o := *s.Open
 		e.st.Open = &o
+	}
+	if s.Last != nil {
+		l := *s.Last
+		e.st.Last = &l
 	}
 }
 
@@ -253,7 +273,9 @@ func (e *Engine) Step(s Sample) (events []Event, suppressed bool) {
 		}
 	} else {
 		o := st.Open
-		if !math.IsNaN(s.Score) && s.Score > e.p.ClearRatio*e.p.Line {
+		switch {
+		case math.IsNaN(s.Score) && e.p.HoldOnNaN:
+		case !math.IsNaN(s.Score) && s.Score > e.p.ClearRatio*e.p.Line:
 			st.Below = 0
 			o.LastInAlarm = s.TS
 			o.Peak = max(o.Peak, s.Score)
@@ -261,7 +283,7 @@ func (e *Engine) Step(s Sample) (events []Event, suppressed bool) {
 				o.Severity = High
 				events = append(events, e.event(Escalated, s.TS, s.Score, s.Top))
 			}
-		} else {
+		default:
 			st.Below++
 			if st.Below >= e.p.ClearAfterS {
 				events = append(events, e.clear(s.TS, s.Score, ReasonBelowLine))
@@ -293,18 +315,39 @@ func (e *Engine) open(s Sample) Event {
 	if st.SuspectPeak >= e.p.HighRatio*e.p.Line {
 		sev = High
 	}
+	st.Above, st.Below = 0, 0
+	if l := st.Last; l != nil && e.p.MergeGapS > 0 && st.FirstAbove-l.LastInAlarm <= int64(e.p.MergeGapS)*frame.StepMS {
+		if l.Severity == High {
+			sev = High
+		}
+		st.Open = &OpenIncident{ID: l.ID, StartTS: l.StartTS, LastInAlarm: s.TS, Severity: sev,
+			Peak: max(l.Peak, st.SuspectPeak)}
+		st.Last = nil
+		return e.event(Reopened, s.TS, s.Score, s.Top)
+	}
 	st.Open = &OpenIncident{
 		ID: ID(e.plant, st.FirstAbove, e.model), StartTS: st.FirstAbove, LastInAlarm: s.TS, Severity: sev,
 		Peak: st.SuspectPeak,
 	}
-	st.Above, st.Below = 0, 0
 	return e.event(Opened, s.TS, s.Score, s.Top)
+}
+
+// Retire closes an open incident because the engine is being replaced (model or config change at restart),
+// and forgets the grouping memory. It returns the cleared event, if any.
+func (e *Engine) Retire() []Event {
+	st := &e.st
+	var out []Event
+	if st.Open != nil {
+		out = append(out, e.clear(st.LastTS, math.NaN(), ReasonModelChanged))
+	}
+	st.Last = nil
+	return out
 }
 
 func (e *Engine) clear(ts int64, score float64, reason string) Event {
 	ev := e.event(Cleared, ts, score, nil)
 	ev.EndTS, ev.Reason = e.st.Open.LastInAlarm, reason
-	e.st.Open, e.st.Below = nil, 0
+	e.st.Last, e.st.Open, e.st.Below = e.st.Open, nil, 0
 	return ev
 }
 

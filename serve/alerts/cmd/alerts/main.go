@@ -99,20 +99,21 @@ func runParity(args []string) error {
 	if err != nil {
 		return err
 	}
-	ch, err := app.LoadChampion(c)
+	var target *config.Plant
+	for i, p := range c.Plants {
+		if p.ID == *plant && p.Source.Kind == "parquet" {
+			target = &c.Plants[i]
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("no parquet plant %q in the config", *plant)
+	}
+	cc := c.ChampionFor(*target)
+	ch, err := app.LoadPlantChampion(cc)
 	if err != nil {
 		return err
 	}
-	var split string
-	for _, p := range c.Plants {
-		if p.ID == *plant && p.Source.Kind == "parquet" {
-			split = p.Source.SplitDir
-		}
-	}
-	if split == "" {
-		return fmt.Errorf("no parquet plant %q in the config", *plant)
-	}
-	src, err := source.OpenReplay(*plant, split, c.DatasetVersion, ch.Model.InputTags(), 0)
+	src, err := source.OpenReplay(*plant, target.Source.SplitDir, cc.DatasetVersion, ch.Model.InputTags(), 0)
 	if err != nil {
 		return err
 	}

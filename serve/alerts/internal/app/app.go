@@ -36,18 +36,21 @@ type Champion struct {
 	Ref      incident.ModelRef
 }
 
-// LoadChampion loads both pinned files and checks they belong together.
-func LoadChampion(c *config.Config) (*Champion, error) {
-	art, err := scorer.LoadArtifact(c.Artifact.Path, c.Artifact.SHA256)
+// LoadPlantChampion loads one calibration (the global champion or a plant's own), e.g. for `alerts parity`.
+func LoadPlantChampion(cc config.Champion) (*Champion, error) { return loadChampion(cc) }
+
+// loadChampion loads both pinned files of one calibration and checks they belong together.
+func loadChampion(cc config.Champion) (*Champion, error) {
+	art, err := scorer.LoadArtifact(cc.Artifact.Path, cc.Artifact.SHA256)
 	if err != nil {
 		return nil, fmt.Errorf("loading artifact: %w", err)
 	}
-	fz, err := scorer.LoadFrozen(c.Frozen.Path, c.Frozen.SHA256)
+	fz, err := scorer.LoadFrozen(cc.Frozen.Path, cc.Frozen.SHA256)
 	if err != nil {
 		return nil, fmt.Errorf("loading frozen params: %w", err)
 	}
-	if v := art.DatasetVersion(); v != "" && v != c.DatasetVersion {
-		return nil, fmt.Errorf("artifact was fitted on HAI %s, config says %s", v, c.DatasetVersion)
+	if v := art.DatasetVersion(); v != "" && v != cc.DatasetVersion {
+		return nil, fmt.Errorf("artifact was fitted on HAI %s, config says %s", v, cc.DatasetVersion)
 	}
 	m, err := scorer.NewModel(art)
 	if err != nil {
@@ -58,9 +61,33 @@ func LoadChampion(c *config.Config) (*Champion, error) {
 		Model: m, Artifact: art, Frozen: fz, Line: line,
 		Ref: incident.ModelRef{
 			ArtifactSHA256: art.SHA256, ParamsSHA256: fz.ParamsSHA256, FrozenRunID: fz.SourceRunID,
-			DatasetVersion: c.DatasetVersion, K: fz.K, Anchor: art.Anchor,
+			DatasetVersion: cc.DatasetVersion, K: fz.K, Anchor: art.Anchor,
 		},
 	}, nil
+}
+
+// champions loads every distinct calibration once: the global one and each plant's own.
+func champions(c *config.Config) (map[config.Champion]*Champion, error) {
+	out := map[config.Champion]*Champion{}
+	for _, cc := range append([]config.Champion{c.ChampionFor(config.Plant{})}, plantChampions(c)...) {
+		if _, ok := out[cc]; ok {
+			continue
+		}
+		ch, err := loadChampion(cc)
+		if err != nil {
+			return nil, err
+		}
+		out[cc] = ch
+	}
+	return out, nil
+}
+
+func plantChampions(c *config.Config) []config.Champion {
+	out := make([]config.Champion, 0, len(c.Plants))
+	for _, p := range c.Plants {
+		out = append(out, c.ChampionFor(p))
+	}
+	return out
 }
 
 // Service is a running instance (exposed for in-process tests).
@@ -76,13 +103,17 @@ type Service struct {
 // Run starts everything and blocks until ctx is cancelled (or, with exit_when_done, every source ends).
 // started, if not nil, is called once the HTTP listener is bound.
 func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*Service)) error {
-	ch, err := LoadChampion(c)
+	chs, err := champions(c)
 	if err != nil {
 		return err
 	}
-	log.Info("champion loaded", "artifact_sha256", ch.Ref.ArtifactSHA256, "params_sha256", ch.Ref.ParamsSHA256,
-		"frozen_run_id", ch.Ref.FrozenRunID, "k", ch.Ref.K, "anchor", ch.Ref.Anchor, "line", ch.Line)
-	plants, err := buildPlants(c, ch)
+	ch := chs[c.ChampionFor(config.Plant{})]
+	for cc, x := range chs {
+		log.Info("champion loaded", "dataset_version", cc.DatasetVersion, "artifact_sha256", x.Ref.ArtifactSHA256,
+			"params_sha256", x.Ref.ParamsSHA256, "frozen_run_id", x.Ref.FrozenRunID, "k", x.Ref.K,
+			"anchor", x.Ref.Anchor, "line", x.Line)
+	}
+	plants, err := buildPlants(c, chs)
 	if err != nil {
 		return err
 	}
@@ -93,7 +124,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	defer func() { _ = st.Close() }()
 
 	m := metrics.New()
-	hub := pipeline.NewHub(m.SSEDropped.Inc, func(n int) { m.SSESubscribers.Set(float64(n)) })
+	hub := pipeline.NewHub(func(n int) { m.SSESubscribers.Set(float64(n)) })
 	routes := make([]route.Route, 0, len(c.Routes))
 	byName := map[string]route.Route{}
 	for _, r := range c.Routes {
@@ -108,13 +139,27 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 		TopTags: c.Engine.TopTags, WriteBatch: c.WriteBatch,
 	}, st, route.RoutesFor(routes), hub, m, log)
 
+	tokens := make([]api.Token, 0, len(c.Auth.Tokens))
+	for _, t := range c.Auth.Tokens {
+		tokens = append(tokens, api.Token{Name: t.Name, SHA256: t.SHA256, Scope: t.Scope})
+	}
+	if len(tokens) == 0 {
+		log.Warn("no API tokens configured: the API is unauthenticated (allowed on loopback only)")
+	}
 	srv := &api.Server{Store: st, Hub: hub, Pipeline: pl, Metrics: m, Log: log, Heartbeat: 15 * time.Second,
-		Info: map[string]any{"ref": ch.Ref, "line": ch.Line}}
+		Info: modelInfo(c, chs), Tokens: tokens}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", c.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", c.HTTPAddr, err)
 	}
-	httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	// Request contexts derive from httpCtx, cancelled when shutdown starts, so long-lived streams end promptly
+	// instead of holding Shutdown for its whole grace period.
+	httpCtx, cancelHTTP := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelHTTP()
+	httpSrv := &http.Server{
+		Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return httpCtx },
+	}
 	svc := &Service{Store: st, Hub: hub, Pipeline: pl, Metrics: m, Addr: ln.Addr(), Champion: ch}
 	log.Info("listening", "addr", ln.Addr().String())
 
@@ -149,14 +194,20 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	var runErr error
 	select {
 	case runErr = <-pipeErr:
-		if !c.ExitWhenDone {
-			<-ctx.Done() // keep serving the API after a replay ends
+		// Sources ended (replay) or the pipeline failed. After a clean replay keep serving the API; after a
+		// failure exit, so a supervisor restarts from the last durable checkpoint.
+		if runErr == nil && !c.ExitWhenDone {
+			select {
+			case <-ctx.Done():
+			case err := <-httpErr:
+				runErr = fmt.Errorf("http server: %w", err)
+			}
 		}
 	case <-ctx.Done():
-		runErr = <-pipeErr // sources stop, workers flush final checkpoints, writer drains
+		runErr = waitDrain(pipeErr, log)
 	case err := <-httpErr:
 		cancelRun()
-		if perr := <-pipeErr; perr != nil {
+		if perr := waitDrain(pipeErr, log); perr != nil {
 			log.Error("pipeline after http failure", "err", perr)
 		}
 		runErr = fmt.Errorf("http server: %w", err)
@@ -164,25 +215,41 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	if c.ExitWhenDone && runErr == nil {
 		drainOutbox(ctx, st, pl)
 	}
-	stopRouter()
-	<-routerDone
+	// Stop accepting and end streams, then stop the router; the store closes (deferred) after both.
+	cancelHTTP()
+	hub.Close()
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownGrace)
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Warn("http shutdown", "err", err)
 	}
 	wg.Wait()
+	stopRouter()
+	<-routerDone
 	log.Info("stopped")
 	return runErr
 }
 
-func buildPlants(c *config.Config, ch *Champion) ([]pipeline.Plant, error) {
+// modelInfo is what /readyz shows: the default champion and each plant's, with its line.
+func modelInfo(c *config.Config, chs map[config.Champion]*Champion) map[string]any {
+	def := chs[c.ChampionFor(config.Plant{})]
+	per := map[string]any{}
+	for _, p := range c.Plants {
+		ch := chs[c.ChampionFor(p)]
+		per[p.ID] = map[string]any{"ref": ch.Ref, "line": ch.Line}
+	}
+	return map[string]any{"ref": def.Ref, "line": def.Line, "plants": per}
+}
+
+func buildPlants(c *config.Config, chs map[config.Champion]*Champion) ([]pipeline.Plant, error) {
 	out := make([]pipeline.Plant, 0, len(c.Plants))
 	for _, p := range c.Plants {
+		cc := c.ChampionFor(p)
+		ch := chs[cc]
 		var src source.Source
 		switch p.Source.Kind {
 		case "parquet":
-			r, err := source.OpenReplay(p.ID, p.Source.SplitDir, c.DatasetVersion, ch.Model.InputTags(), p.Source.Speed)
+			r, err := source.OpenReplay(p.ID, p.Source.SplitDir, cc.DatasetVersion, ch.Model.InputTags(), p.Source.Speed)
 			if err != nil {
 				return nil, fmt.Errorf("plant %s: %w", p.ID, err)
 			}
@@ -202,9 +269,22 @@ func buildPlants(c *config.Config, ch *Champion) ([]pipeline.Plant, error) {
 		for _, w := range p.Maintenance {
 			windows = append(windows, incident.Window{Start: w.Start.UnixMilli(), End: w.End.UnixMilli(), Reason: w.Reason})
 		}
-		out = append(out, pipeline.Plant{ID: p.ID, Source: src, Windows: windows})
+		out = append(out, pipeline.Plant{ID: p.ID, Source: src, Windows: windows, Model: ch.Model, ModelRef: ch.Ref,
+			Params: c.Engine.Params(ch.Line)})
 	}
 	return out, nil
+}
+
+// waitDrain waits for the pipeline to flush its final checkpoints, within the shutdown budget. If it runs
+// over, the process exits anyway: whatever was not committed is replayed from the last checkpoint next start.
+func waitDrain(pipeErr <-chan error, log *slog.Logger) error {
+	select {
+	case err := <-pipeErr:
+		return err
+	case <-time.After(ShutdownGrace):
+		log.Error("pipeline did not drain within the shutdown budget; exiting, restart replays from the checkpoint")
+		return errors.New("pipeline drain exceeded the shutdown budget")
+	}
 }
 
 // drainOutbox gives queued deliveries up to ShutdownGrace before a batch replay exits. Whatever is left stays
@@ -212,7 +292,7 @@ func buildPlants(c *config.Config, ch *Champion) ([]pipeline.Plant, error) {
 func drainOutbox(ctx context.Context, st *store.Store, pl *pipeline.Pipeline) {
 	deadline := time.Now().Add(ShutdownGrace)
 	for time.Now().Before(deadline) && ctx.Err() == nil {
-		due, err := st.DueDeliveries(ctx, 1)
+		due, err := st.DueDeliveries(ctx, "", 1)
 		if err != nil || len(due) == 0 {
 			return
 		}

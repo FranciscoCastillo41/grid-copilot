@@ -6,46 +6,172 @@
   "version": "1.0.0",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "incident_id", "kind", "plant", "ts_ms", "start_ts_ms", "severity", "score", "peak_score",
-    "line", "model"],
+  "required": [
+    "schema",
+    "incident_id",
+    "kind",
+    "plant",
+    "ts_ms",
+    "start_ts_ms",
+    "severity",
+    "score",
+    "peak_score",
+    "line",
+    "model"
+  ],
   "properties": {
-    "schema": {"const": "alert.v1"},
-    "incident_id": {"type": "string", "pattern": "^[0-9a-f]{24}$",
-      "description": "sha256(plant | start_ts_ms | artifact_sha256 | params_sha256), first 12 bytes: stable across replays"},
-    "kind": {"enum": ["opened", "escalated", "cleared", "acknowledged"]},
-    "plant": {"type": "string", "minLength": 1},
-    "ts_ms": {"type": "integer", "description": "Sensor time of the transition (wall time for acknowledged)"},
-    "start_ts_ms": {"type": "integer", "description": "First second above the line"},
-    "end_ts_ms": {"type": "integer", "description": "cleared: last second in alarm"},
-    "severity": {"enum": ["low", "high"]},
-    "score": {"type": ["number", "null"], "description": "Smoothed score at ts_ms; null when there was none"},
-    "peak_score": {"type": "number"},
-    "line": {"type": "number", "exclusiveMinimum": 0, "description": "k x anchor"},
-    "reason": {"enum": ["below_line", "stream_gap"]},
-    "operator": {"type": "string", "maxLength": 100},
-    "note": {"type": "string", "maxLength": 2000},
-    "verdict": {"enum": ["real", "false_alarm", "unsure"]},
+    "schema": {
+      "const": "alert.v1"
+    },
+    "incident_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{24}$",
+      "description": "sha256(plant | start_ts_ms | artifact_sha256 | params_sha256), first 12 bytes: stable across replays"
+    },
+    "kind": {
+      "enum": [
+        "opened",
+        "reopened",
+        "escalated",
+        "cleared",
+        "acknowledged"
+      ]
+    },
+    "plant": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ts_ms": {
+      "type": "integer",
+      "description": "Sensor time of the transition (wall time for acknowledged)"
+    },
+    "start_ts_ms": {
+      "type": "integer",
+      "description": "First second above the line"
+    },
+    "end_ts_ms": {
+      "type": "integer",
+      "description": "cleared: last second in alarm"
+    },
+    "severity": {
+      "enum": [
+        "low",
+        "high"
+      ]
+    },
+    "score": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Smoothed score at ts_ms; null when there was none"
+    },
+    "peak_score": {
+      "type": "number"
+    },
+    "line": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "k x anchor"
+    },
+    "reason": {
+      "enum": [
+        "below_line",
+        "stream_gap",
+        "model_changed"
+      ]
+    },
+    "operator": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "verdict": {
+      "enum": [
+        "real",
+        "false_alarm",
+        "unsure"
+      ]
+    },
     "evidence": {
-      "type": "object", "additionalProperties": false, "required": ["from_ts_ms", "scores", "top_tags"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from_ts_ms",
+        "scores",
+        "top_tags"
+      ],
       "properties": {
-        "from_ts_ms": {"type": "integer"},
-        "scores": {"type": "array", "items": {"type": ["number", "null"]}},
-        "top_tags": {"type": ["array", "null"], "items": {
-          "type": "object", "additionalProperties": false, "required": ["tag", "z"],
-          "properties": {"tag": {"type": "string"}, "z": {"type": "number", "minimum": 0}}
-        }}
+        "from_ts_ms": {
+          "type": "integer"
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "top_tags": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tag",
+              "z"
+            ],
+            "properties": {
+              "tag": {
+                "type": "string"
+              },
+              "z": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        }
       }
     },
     "model": {
-      "type": "object", "additionalProperties": false,
-      "required": ["artifact_sha256", "params_sha256", "frozen_run_id", "dataset_version", "k", "anchor"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_sha256",
+        "params_sha256",
+        "frozen_run_id",
+        "dataset_version",
+        "k",
+        "anchor"
+      ],
       "properties": {
-        "artifact_sha256": {"type": "string"},
-        "params_sha256": {"type": "string"},
-        "frozen_run_id": {"type": "string"},
-        "dataset_version": {"type": "string"},
-        "k": {"type": "number"},
-        "anchor": {"type": "number"}
+        "artifact_sha256": {
+          "type": "string"
+        },
+        "params_sha256": {
+          "type": "string"
+        },
+        "frozen_run_id": {
+          "type": "string"
+        },
+        "dataset_version": {
+          "type": "string"
+        },
+        "k": {
+          "type": "number"
+        },
+        "anchor": {
+          "type": "number"
+        }
       }
     }
   }

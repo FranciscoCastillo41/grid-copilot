@@ -4,9 +4,11 @@ package config
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"time"
 
@@ -45,7 +47,21 @@ type Engine struct {
 	HighRatio   float64 `json:"high_ratio"`
 	EvidenceS   int     `json:"evidence_s"`
 	TopTags     int     `json:"top_tags"`
+	MergeGapS   int     `json:"merge_gap_s"`
+	HoldOnNaN   bool    `json:"hold_on_nan"`
 	Parity      bool    `json:"parity"` // reproduce Phase 3's raw alarm runs (ignores the knobs above)
+}
+
+// Token is an API credential: a name, the sha256 (hex) of the bearer token, and its scope.
+type Token struct {
+	Name   string `json:"name"`
+	SHA256 string `json:"sha256"`
+	Scope  string `json:"scope"` // read | ack
+}
+
+// Auth lists the API tokens. Empty means no authentication, which is only allowed on a loopback address.
+type Auth struct {
+	Tokens []Token `json:"tokens"`
 }
 
 // Source is where a plant's frames come from.
@@ -71,11 +87,29 @@ type Maintenance struct {
 	Reason string    `json:"reason"`
 }
 
+// Champion is a calibrated model: scorer artifact and frozen params (whose k sets the alarm line), each
+// pinned by sha256, for one HAI release or one site.
+type Champion struct {
+	DatasetVersion string `json:"dataset_version"`
+	Artifact       Pinned `json:"artifact"`
+	Frozen         Pinned `json:"frozen"`
+}
+
 // Plant is one monitored stream.
 type Plant struct {
 	ID          string        `json:"id"`
 	Source      Source        `json:"source"`
 	Maintenance []Maintenance `json:"maintenance"`
+	// Champion calibrates this site: its own scorer, frozen params and line. Omitted: the global champion.
+	Champion *Champion `json:"champion,omitempty"`
+}
+
+// ChampionFor returns the champion that scores a plant.
+func (c *Config) ChampionFor(p Plant) Champion {
+	if p.Champion != nil {
+		return *p.Champion
+	}
+	return Champion{DatasetVersion: c.DatasetVersion, Artifact: c.Artifact, Frozen: c.Frozen}
 }
 
 // Route is a delivery destination.
@@ -107,6 +141,7 @@ type Config struct {
 	RetryBase       Duration `json:"retry_base"`
 	RetryMax        Duration `json:"retry_max"`
 	LogLevel        string   `json:"log_level"`
+	Auth            Auth     `json:"auth"`
 }
 
 // Load reads and validates a config file, filling defaults.
@@ -118,7 +153,8 @@ func Load(path string) (*Config, error) {
 	c := Config{
 		HTTPAddr: "127.0.0.1:8080", QueueFrames: 1024, Overflow: "block", ShedAfter: Duration(5 * time.Second),
 		CheckpointEvery: 30, WriteBatch: 64, RetryBase: Duration(time.Second), RetryMax: Duration(5 * time.Minute),
-		Engine: Engine{OpenAfterS: 5, ClearRatio: 0.8, ClearAfterS: 120, HighRatio: 2, EvidenceS: 60, TopTags: 5},
+		Engine: Engine{OpenAfterS: 5, ClearRatio: 0.8, ClearAfterS: 120, HighRatio: 2, EvidenceS: 60, TopTags: 5,
+			MergeGapS: 300, HoldOnNaN: true},
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
@@ -145,6 +181,16 @@ func (c *Config) validate() error {
 	if c.Overflow != "block" && c.Overflow != "shed" {
 		errs = append(errs, errors.New("overflow must be block or shed"))
 	}
+	if c.Overflow == "shed" && c.ShedAfter <= 0 {
+		errs = append(errs, errors.New("shed_after must be > 0 with overflow shed"))
+	}
+	if c.RetryBase <= 0 || c.RetryMax < c.RetryBase {
+		errs = append(errs, errors.New("need 0 < retry_base <= retry_max"))
+	}
+	if err := c.Engine.Params(1).Validate(); err != nil && !c.Engine.Parity {
+		errs = append(errs, fmt.Errorf("engine: %w", err))
+	}
+	errs = append(errs, c.validateAuth()...)
 	if c.QueueFrames < 1 || c.CheckpointEvery < 1 || c.WriteBatch < 1 {
 		errs = append(errs, errors.New("queue_frames, checkpoint_every and write_batch must be >= 1"))
 	}
@@ -169,6 +215,10 @@ func (c *Config) validate() error {
 		if p.Source.Speed < 0 {
 			errs = append(errs, fmt.Errorf("plant %s: speed must be >= 0", p.ID))
 		}
+		if ch := p.Champion; ch != nil && (ch.DatasetVersion == "" || ch.Artifact.Path == "" ||
+			ch.Artifact.SHA256 == "" || ch.Frozen.Path == "" || ch.Frozen.SHA256 == "") {
+			errs = append(errs, fmt.Errorf("plant %s: champion needs dataset_version and pinned artifact and frozen", p.ID))
+		}
 		for _, m := range p.Maintenance {
 			if !m.End.After(m.Start) {
 				errs = append(errs, fmt.Errorf("plant %s: maintenance window ends before it starts", p.ID))
@@ -184,8 +234,45 @@ func (c *Config) validate() error {
 		if r.Timeout <= 0 {
 			errs = append(errs, fmt.Errorf("route %s: timeout must be > 0", r.Name))
 		}
+		for _, sev := range r.Severities {
+			if sev != incident.Low && sev != incident.High {
+				errs = append(errs, fmt.Errorf("route %s: severity %q (low | high)", r.Name, sev))
+			}
+		}
+		for _, k := range r.Kinds {
+			switch k {
+			case incident.Opened, incident.Reopened, incident.Escalated, incident.Cleared:
+			default: // acknowledgements are operator actions, never routed
+				errs = append(errs, fmt.Errorf("route %s: kind %q (opened | reopened | escalated | cleared)", r.Name, k))
+			}
+		}
 	}
 	return errors.Join(errs...)
+}
+
+func (c *Config) validateAuth() []error {
+	var errs []error
+	if len(c.Auth.Tokens) == 0 {
+		host, _, err := net.SplitHostPort(c.HTTPAddr)
+		ip := net.ParseIP(host)
+		if err != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
+			errs = append(errs, fmt.Errorf("http_addr %q is not loopback: configure auth.tokens", c.HTTPAddr))
+		}
+	}
+	names := map[string]bool{}
+	for _, t := range c.Auth.Tokens {
+		if t.Name == "" || names[t.Name] {
+			errs = append(errs, fmt.Errorf("token name %q is empty or repeated", t.Name))
+		}
+		names[t.Name] = true
+		if b, err := hex.DecodeString(t.SHA256); err != nil || len(b) != 32 {
+			errs = append(errs, fmt.Errorf("token %s: sha256 must be 64 hex characters (the hash, never the token)", t.Name))
+		}
+		if t.Scope != "read" && t.Scope != "ack" {
+			errs = append(errs, fmt.Errorf("token %s: scope %q (read | ack)", t.Name, t.Scope))
+		}
+	}
+	return errs
 }
 
 // Params turns the engine config into incident parameters at the given alarm line.
@@ -195,6 +282,6 @@ func (e Engine) Params(line float64) incident.Params {
 	}
 	return incident.Params{
 		Line: line, OpenAfterS: e.OpenAfterS, ClearRatio: e.ClearRatio, ClearAfterS: e.ClearAfterS,
-		HighRatio: e.HighRatio, EvidenceS: e.EvidenceS,
+		HighRatio: e.HighRatio, EvidenceS: e.EvidenceS, MergeGapS: e.MergeGapS, HoldOnNaN: e.HoldOnNaN,
 	}
 }

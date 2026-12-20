@@ -1,0 +1,1409 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "alerts_api.v1",
+    "version": "1.0.0",
+    "description": "Grid monitoring alert service (serve/alerts, ADR 0011). Read-only view of incidents detected on power-plant sensor data, operator acknowledgements, and a live event stream. Advisory only: nothing here can write to a control system.\n\nConventions: times are UTC epoch milliseconds in fields ending _ts_ms (summary view: RFC 3339 strings); durations end in _s; scores are the 10 s smoothed PCA anomaly score (dimensionless, residual standard deviations); line = k x anchor is the alarm threshold frozen in Phase 3. Errors are RFC 9457 problem+json with a stable `code`. For LLM agents: prefer `view=summary` (a few hundred bytes per incident) and a `read` token; fetch the full view only for the incident being explained."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "Default: loopback only. Any other bind address requires tokens."
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "incidents"
+    },
+    {
+      "name": "stream"
+    },
+    {
+      "name": "ops",
+      "description": "Unauthenticated health, readiness and metrics"
+    }
+  ],
+  "paths": {
+    "/incidents": {
+      "get": {
+        "operationId": "listIncidents",
+        "tags": [
+          "incidents"
+        ],
+        "summary": "List incidents, newest opened first",
+        "description": "One page of incidents matching every filter, newest opened first. Pass `next_cursor` back as `cursor` for the next page; it is null on the last page. Needs scope read.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "open (in alarm, not acknowledged) | acknowledged (in alarm, acknowledged) | cleared",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "acknowledged",
+                "cleared"
+              ]
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "high = reached high at any point; low = never did",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "high"
+              ]
+            }
+          },
+          {
+            "name": "plant",
+            "in": "query",
+            "description": "Exact plant id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "opened_since_ms",
+            "in": "query",
+            "description": "Opened at or after this UTC epoch millisecond",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "opened_until_ms",
+            "in": "query",
+            "description": "Opened before this UTC epoch millisecond",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 50",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "next_cursor from the previous page (opaque)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "full (default) or summary (compact, token-cheap)",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "full",
+                "summary"
+              ],
+              "default": "full"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of incidents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentPage"
+                },
+                "examples": {
+                  "summary": {
+                    "value": {
+                      "incidents": [
+                        {
+                          "id": "9876d0c0f7401d31722669d1",
+                          "plant": "synthetic-01",
+                          "status": "cleared",
+                          "severity": "high",
+                          "start": "2020-09-13T13:21:42Z",
+                          "end": "2020-09-13T13:23:16Z",
+                          "duration_s": 94,
+                          "peak_over_line": 2.85,
+                          "top_tags": [
+                            "P1_FCV03Z",
+                            "P1_FT03",
+                            "P1_FT03Z"
+                          ],
+                          "acknowledged": false,
+                          "reopens": 0,
+                          "end_reason": "below_line"
+                        }
+                      ],
+                      "next_cursor": "MTYwMDAwMzMwNjAwMDo2"
+                    }
+                  },
+                  "full": {
+                    "value": {
+                      "incidents": [
+                        {
+                          "id": "9876d0c0f7401d31722669d1",
+                          "plant": "synthetic-01",
+                          "status": "cleared",
+                          "acknowledged": false,
+                          "severity": "high",
+                          "start_ts_ms": 1600003302000,
+                          "opened_ts_ms": 1600003306000,
+                          "end_ts_ms": 1600003396000,
+                          "end_reason": "below_line",
+                          "last_event_ts_ms": 1600003516000,
+                          "reopens": 0,
+                          "peak_score": 8.42,
+                          "line": 2.953,
+                          "model": {
+                            "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
+                            "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+                            "frozen_run_id": "hai-21.03-20261219T222456Z",
+                            "dataset_version": "21.03",
+                            "k": 0.7937005259840997,
+                            "anchor": 3.720572698892121
+                          },
+                          "evidence": {
+                            "from_ts_ms": 1600003302000,
+                            "scores": [
+                              2.99,
+                              3.78,
+                              4.57,
+                              5.32,
+                              6.08
+                            ],
+                            "top_tags": [
+                              {
+                                "tag": "P1_FCV03Z",
+                                "z": 8.14
+                              },
+                              {
+                                "tag": "P1_FT03",
+                                "z": 2.4
+                              }
+                            ]
+                          },
+                          "last_seq": 7
+                        }
+                      ],
+                      "next_cursor": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/{id}": {
+      "get": {
+        "operationId": "getIncident",
+        "tags": [
+          "incidents"
+        ],
+        "summary": "One incident",
+        "description": "The incident with its full audit history (`events`, in log order), or its summary. Needs scope read.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id (24 hex characters)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "full (default, with events) or summary",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "full",
+                "summary"
+              ],
+              "default": "full"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Incident"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Summary"
+                    }
+                  ]
+                },
+                "examples": {
+                  "summary": {
+                    "value": {
+                      "id": "9876d0c0f7401d31722669d1",
+                      "plant": "synthetic-01",
+                      "status": "cleared",
+                      "severity": "high",
+                      "start": "2020-09-13T13:21:42Z",
+                      "end": "2020-09-13T13:23:16Z",
+                      "duration_s": 94,
+                      "peak_over_line": 2.85,
+                      "top_tags": [
+                        "P1_FCV03Z",
+                        "P1_FT03",
+                        "P1_FT03Z"
+                      ],
+                      "acknowledged": false,
+                      "reopens": 0,
+                      "end_reason": "below_line"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/{id}/ack": {
+      "post": {
+        "operationId": "acknowledgeIncident",
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Acknowledge an incident",
+        "description": "Records that an operator has seen the incident, with an optional verdict that feeds the live false-alarm rate. Idempotent: the first acknowledgement wins (201); repeats return it unchanged (200). Writes only to the alert service's own log. Needs scope ack: a read token gets 403.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AckRequest"
+              },
+              "example": {
+                "operator": "francisco",
+                "note": "checked FIT",
+                "verdict": "real"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Acknowledged now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvent"
+                },
+                "example": {
+                  "seq": 8,
+                  "recorded_at_ms": 1797724168193,
+                  "event": {
+                    "schema": "alert.v1",
+                    "incident_id": "9876d0c0f7401d31722669d1",
+                    "kind": "acknowledged",
+                    "plant": "synthetic-01",
+                    "ts_ms": 1797724168193,
+                    "start_ts_ms": 1600003302000,
+                    "severity": "high",
+                    "score": 0,
+                    "peak_score": 8.42,
+                    "line": 2.953,
+                    "operator": "francisco",
+                    "note": "checked FIT",
+                    "verdict": "real",
+                    "model": {
+                      "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
+                      "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+                      "frozen_run_id": "hai-21.03-20261219T222456Z",
+                      "dataset_version": "21.03",
+                      "k": 0.7937005259840997,
+                      "anchor": 3.720572698892121
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already acknowledged; the original acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stream": {
+      "get": {
+        "operationId": "streamEvents",
+        "tags": [
+          "stream"
+        ],
+        "summary": "Live alert.v1 events (Server-Sent Events)",
+        "description": "text/event-stream. Each event: `id:` = log seq, `event:` = kind, `data:` = one alert.v1 JSON object. Sends the log after Last-Event-ID (or ?after=) first, then live events, always in seq order. Reconnect with the last id to resume without gaps or repeats. A `: keep-alive` comment every 15 s. Needs scope read.",
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "Resume after this seq",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Resume after this seq (for clients that cannot set headers)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "id: 4\nevent: opened\ndata: {\"schema\":\"alert.v1\",\"incident_id\":\"4851ee2fa7cc4be1900a02cf\",\"kind\":\"opened\",...}\n\n"
+              }
+            }
+          },
+          "400": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "health",
+        "tags": [
+          "ops"
+        ],
+        "security": [],
+        "summary": "Liveness",
+        "responses": {
+          "200": {
+            "description": "Alive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "const": "ok"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "ready",
+        "tags": [
+          "ops"
+        ],
+        "security": [],
+        "summary": "Readiness and the model being served",
+        "description": "200 when the store answers and every plant is running or done; 503 otherwise. Shows the pinned model provenance and alarm line.",
+        "responses": {
+          "200": {
+            "description": "Ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                },
+                "example": {
+                  "ready": true,
+                  "plants": {
+                    "hai-test1": "running"
+                  },
+                  "model": {
+                    "line": 2.953,
+                    "ref": {
+                      "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
+                      "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+                      "frozen_run_id": "hai-21.03-20261219T222456Z",
+                      "dataset_version": "21.03",
+                      "k": 0.7937005259840997,
+                      "anchor": 3.720572698892121
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "tags": [
+          "ops"
+        ],
+        "security": [],
+        "summary": "This document",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "tags": [
+          "ops"
+        ],
+        "security": [],
+        "summary": "Prometheus metrics",
+        "responses": {
+          "200": {
+            "description": "Prometheus text format",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Opaque token. The server stores only its sha256. Scope read: GET endpoints and the stream (for agents and dashboards). Scope ack: also POST /incidents/{id}/ack (operator consoles). With no tokens configured the service only binds to loopback and needs none."
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457 problem details",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "instance"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "urn:grid-copilot:alerts:problem:<code>"
+          },
+          "title": {
+            "type": "string",
+            "description": "HTTP status text"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code, repeated in the body."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Human-readable explanation"
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable error code",
+            "enum": [
+              "invalid_status",
+              "invalid_severity",
+              "invalid_limit",
+              "invalid_time",
+              "invalid_view",
+              "invalid_cursor",
+              "invalid_body",
+              "invalid_operator",
+              "invalid_note",
+              "invalid_verdict",
+              "invalid_after",
+              "incident_not_found",
+              "route_not_found",
+              "unauthorized",
+              "forbidden",
+              "store_error",
+              "streaming_unsupported"
+            ]
+          },
+          "instance": {
+            "type": "string",
+            "description": "Request path"
+          }
+        }
+      },
+      "ModelRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "artifact_sha256",
+          "params_sha256",
+          "frozen_run_id",
+          "dataset_version",
+          "k",
+          "anchor"
+        ],
+        "properties": {
+          "artifact_sha256": {
+            "type": "string",
+            "description": "sha256 of the pca_scorer.v1 artifact file that scored this plant."
+          },
+          "params_sha256": {
+            "type": "string",
+            "description": "Phase 3 frozen params hash (as Python Frozen.params_sha256() prints it)."
+          },
+          "frozen_run_id": {
+            "type": "string",
+            "description": "Eval run id the frozen params came from."
+          },
+          "dataset_version": {
+            "type": "string",
+            "description": "HAI release (or site calibration) the model was fitted on, e.g. 21.03."
+          },
+          "k": {
+            "type": "number",
+            "description": "Frozen multiplier: line = k x anchor. Unitless."
+          },
+          "anchor": {
+            "type": "number",
+            "description": "Score at 1 false alarm/day on the attack-free train tail. Unitless PCA score."
+          }
+        }
+      },
+      "Evidence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from_ts_ms",
+          "scores",
+          "top_tags"
+        ],
+        "properties": {
+          "from_ts_ms": {
+            "type": "integer",
+            "description": "Time of scores[0], Unix ms (UTC). Scores are one per second from here."
+          },
+          "scores": {
+            "type": "array",
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "description": "Smoothed score per second up to the event; null where the second had no score."
+          },
+          "top_tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tag",
+                "z"
+              ],
+              "properties": {
+                "tag": {
+                  "type": "string",
+                  "description": "Sensor tag name as in sensor_frame.v1."
+                },
+                "z": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Absolute PCA residual of the tag, in standard deviations of its training data."
+                }
+              }
+            },
+            "description": "Tags with the largest residual at the event, largest first; null if the score was missing."
+          }
+        }
+      },
+      "Alert": {
+        "title": "alert.v1",
+        "description": "One state change of one incident, as written to the alert service's append-only log, streamed on GET /stream and posted to webhooks (ADR 0011).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "incident_id",
+          "kind",
+          "plant",
+          "ts_ms",
+          "start_ts_ms",
+          "severity",
+          "score",
+          "peak_score",
+          "line",
+          "model"
+        ],
+        "properties": {
+          "schema": {
+            "const": "alert.v1",
+            "description": "Contract name of this payload."
+          },
+          "incident_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "description": "sha256(plant | start_ts_ms | artifact_sha256 | params_sha256), first 12 bytes: stable across replays"
+          },
+          "kind": {
+            "enum": [
+              "opened",
+              "reopened",
+              "escalated",
+              "cleared",
+              "acknowledged"
+            ],
+            "description": "The state change: opened, reopened (same id, within merge_gap_s of a clear), escalated, cleared or acknowledged."
+          },
+          "plant": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Plant id from the service config."
+          },
+          "ts_ms": {
+            "type": "integer",
+            "description": "Sensor time of the transition (wall time for acknowledged)"
+          },
+          "start_ts_ms": {
+            "type": "integer",
+            "description": "First second above the line"
+          },
+          "end_ts_ms": {
+            "type": "integer",
+            "description": "cleared: last second in alarm"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "high"
+            ],
+            "description": "high when the score reached high_ratio x line, else low."
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Smoothed score at ts_ms; null when there was none"
+          },
+          "peak_score": {
+            "type": "number",
+            "description": "Highest smoothed score of the incident so far. Unitless."
+          },
+          "line": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "k x anchor"
+          },
+          "reason": {
+            "enum": [
+              "below_line",
+              "stream_gap",
+              "model_changed"
+            ],
+            "description": "Why a cleared event closed the incident."
+          },
+          "operator": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Operator name from the ack request (acknowledged only)."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Operator note (acknowledged only)."
+          },
+          "verdict": {
+            "enum": [
+              "real",
+              "false_alarm",
+              "unsure"
+            ],
+            "description": "Operator verdict (acknowledged only); feeds false-alarm tracking."
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/Evidence"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelRef"
+          }
+        }
+      },
+      "StoredEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seq",
+          "recorded_at_ms",
+          "event"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "Position in the append-only log; the SSE id"
+          },
+          "recorded_at_ms": {
+            "type": "integer",
+            "description": "Wall time the event was written, UTC epoch ms"
+          },
+          "event": {
+            "$ref": "#/components/schemas/Alert"
+          }
+        }
+      },
+      "Incident": {
+        "type": "object",
+        "description": "Current state of an incident, folded from its events",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "plant",
+          "status",
+          "acknowledged",
+          "severity",
+          "start_ts_ms",
+          "opened_ts_ms",
+          "last_event_ts_ms",
+          "reopens",
+          "peak_score",
+          "line",
+          "model",
+          "last_seq"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Incident id: 24 hex characters, deterministic from plant, start time and model."
+          },
+          "plant": {
+            "type": "string",
+            "description": "Plant id."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "acknowledged",
+              "cleared"
+            ],
+            "description": "open (alarm active, not acknowledged), acknowledged (active, acknowledged) or cleared."
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "description": "Whether an operator acknowledged it."
+          },
+          "acknowledged_by": {
+            "type": "string",
+            "description": "Operator name from the ack request."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "real",
+              "false_alarm",
+              "unsure"
+            ],
+            "description": "Operator verdict at acknowledgement."
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "description": "high once the peak reached high_ratio x line"
+          },
+          "start_ts_ms": {
+            "type": "integer",
+            "description": "First second above the line"
+          },
+          "opened_ts_ms": {
+            "type": "integer",
+            "description": "Second the incident opened (start + debounce)"
+          },
+          "end_ts_ms": {
+            "type": "integer",
+            "description": "Last second in alarm (cleared only)"
+          },
+          "end_reason": {
+            "type": "string",
+            "enum": [
+              "below_line",
+              "stream_gap",
+              "model_changed"
+            ],
+            "description": "Why it cleared; absent while open."
+          },
+          "last_event_ts_ms": {
+            "type": "integer",
+            "description": "Frame time of the latest event, Unix ms (UTC)."
+          },
+          "reopens": {
+            "type": "integer",
+            "description": "Times it re-opened within merge_gap_s of clearing"
+          },
+          "peak_score": {
+            "type": "number",
+            "description": "Highest smoothed score. Unitless."
+          },
+          "line": {
+            "type": "number",
+            "description": "Alarm line the incident was judged against (k x anchor). Unitless."
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelRef"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/Evidence"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoredEvent"
+            },
+            "description": "Full history (GET /incidents/{id} full view only)"
+          },
+          "last_seq": {
+            "type": "integer",
+            "description": "Log sequence number of the latest event; use as Last-Event-ID on /stream."
+          }
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "description": "Compact, token-cheap view for triage and LLM agents",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "plant",
+          "status",
+          "severity",
+          "start",
+          "duration_s",
+          "peak_over_line",
+          "top_tags",
+          "acknowledged",
+          "reopens"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Incident id."
+          },
+          "plant": {
+            "type": "string",
+            "description": "Plant id."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "acknowledged",
+              "cleared"
+            ],
+            "description": "open, acknowledged or cleared."
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "description": "Highest severity reached."
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 UTC, first second above the line"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 UTC, last second in alarm (cleared only)"
+          },
+          "duration_s": {
+            "type": "integer",
+            "description": "Seconds from start to end (or to the latest event while open)"
+          },
+          "peak_over_line": {
+            "type": "number",
+            "description": "Peak score / alarm line; > 1 means it crossed, 2+ is high"
+          },
+          "top_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "description": "Sensor tags with the largest residuals when it opened, largest first"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "description": "Whether an operator acknowledged it."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "real",
+              "false_alarm",
+              "unsure"
+            ],
+            "description": "Operator verdict, if acknowledged."
+          },
+          "reopens": {
+            "type": "integer",
+            "description": "How many times it reopened within merge_gap_s."
+          },
+          "end_reason": {
+            "type": "string",
+            "enum": [
+              "below_line",
+              "stream_gap",
+              "model_changed"
+            ],
+            "description": "Why it cleared; absent while open."
+          }
+        }
+      },
+      "IncidentPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "incidents",
+          "next_cursor"
+        ],
+        "properties": {
+          "incidents": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Incident"
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            ],
+            "description": "One page, newest opened first: Summary rows with view=summary, else full Incidents."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as cursor for the next page; null on the last page"
+          }
+        }
+      },
+      "AckRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operator"
+        ],
+        "properties": {
+          "operator": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Who acknowledged"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Free-text note, at most 2000 characters."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "real",
+              "false_alarm",
+              "unsure"
+            ],
+            "description": "Operator's judgement; false_alarm feeds alerts_operator_verdicts_total"
+          }
+        }
+      },
+      "Readiness": {
+        "type": "object",
+        "required": [
+          "ready",
+          "plants",
+          "model"
+        ],
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "description": "True once the store is open and every plant is loaded."
+          },
+          "plants": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "plant -> starting | running | done | failed: <reason>"
+          },
+          "model": {
+            "type": "object",
+            "description": "Default champion (ref, line) and, under plants, each plant's own champion: plants can be calibrated separately."
+          },
+          "store": {
+            "const": "unavailable",
+            "description": "Present only when the store cannot be reached."
+          }
+        }
+      }
+    }
+  }
+}

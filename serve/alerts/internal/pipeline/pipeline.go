@@ -34,6 +34,18 @@ type Plant struct {
 	ID      string
 	Source  source.Source
 	Windows []incident.Window
+	// Site calibration: this plant's own scorer, provenance and alarm line. Nil Model uses Config's.
+	Model    *scorer.Model
+	ModelRef incident.ModelRef
+	Params   incident.Params
+}
+
+// champion returns the plant's model, provenance and engine parameters.
+func (p *Pipeline) champion(pl Plant) (*scorer.Model, incident.ModelRef, incident.Params) {
+	if pl.Model != nil {
+		return pl.Model, pl.ModelRef, pl.Params
+	}
+	return p.cfg.Model, p.cfg.ModelRef, p.cfg.Params
 }
 
 // Config holds the pipeline settings.
@@ -49,10 +61,20 @@ type Config struct {
 	WriteBatch      int // commits coalesced per transaction
 }
 
+// Store is what the pipeline needs from the store.
+type Store interface {
+	Apply(ctx context.Context, commits []store.Commit, routes store.RouteFor) ([]store.Stored, error)
+	LoadCheckpoint(ctx context.Context, plant string) (store.Checkpoint, bool, error)
+}
+
+// ErrStore means a commit failed after retries. The pipeline stops rather than let a later checkpoint move
+// past events that were never written; a restart replays from the last durable checkpoint.
+var ErrStore = errors.New("store commit failed; pipeline stopped")
+
 // Pipeline runs plants. Create with New, then call Run once.
 type Pipeline struct {
 	cfg     Config
-	store   *store.Store
+	store   Store
 	routes  store.RouteFor
 	hub     *Hub
 	m       *metrics.Metrics
@@ -66,7 +88,7 @@ type Pipeline struct {
 }
 
 // New builds a pipeline.
-func New(cfg Config, st *store.Store, routes store.RouteFor, hub *Hub, m *metrics.Metrics,
+func New(cfg Config, st Store, routes store.RouteFor, hub *Hub, m *metrics.Metrics,
 	log *slog.Logger,
 ) *Pipeline {
 	return &Pipeline{
@@ -111,6 +133,10 @@ func (p *Pipeline) setStatus(plant, s string) {
 }
 
 type checkpointState struct {
+	// Model and Params are what produced the state. A restart under a different model or engine config
+	// retires the old open incident instead of carrying it on under new numbers.
+	Model    incident.ModelRef    `json:"model"`
+	Params   incident.Params      `json:"params"`
 	Engine   incident.State       `json:"engine"`
 	Smoother scorer.SmootherState `json:"smoother"`
 }
@@ -121,21 +147,26 @@ type commitReq struct {
 
 // Run processes every plant until their sources end or ctx is cancelled, then flushes the final checkpoints
 // and returns. A source error is returned; cancellation is not an error.
-func (p *Pipeline) Run(ctx context.Context, plants []Plant) error {
+func (p *Pipeline) Run(parent context.Context, plants []Plant) error {
 	defer close(p.done)
+	ctx, stop := context.WithCancel(parent)
+	defer stop()
 	commits := make(chan commitReq, max(p.cfg.QueueFrames, 1))
 	writerDone := make(chan error, 1)
-	go func() { writerDone <- p.writer(ctx, commits) }()
+	go func() { writerDone <- p.writer(ctx, stop, commits) }()
 
 	var wg sync.WaitGroup
 	errs := make(chan error, len(plants))
 	for _, pl := range plants {
 		p.setStatus(pl.ID, "starting")
-		w, after, err := p.newWorker(ctx, pl)
+		w, after, retired, err := p.newWorker(ctx, pl)
 		if err != nil {
 			p.setStatus(pl.ID, "failed: "+err.Error())
 			errs <- err
 			continue
+		}
+		if len(retired) > 0 {
+			commits <- commitReq{commit: store.Commit{Events: retired}}
 		}
 		frames := make(chan frame.Frame, p.cfg.QueueFrames)
 		wg.Add(2)
@@ -214,6 +245,9 @@ func (p *Pipeline) emitter(plant string, frames chan<- frame.Frame) source.Emit 
 type worker struct {
 	p       *Pipeline
 	plant   string
+	model   *scorer.Model
+	ref     incident.ModelRef
+	params  incident.Params
 	eng     *incident.Engine
 	sm      *scorer.Smoother
 	sinceCP int
@@ -223,12 +257,19 @@ type worker struct {
 	}
 }
 
-func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (*worker, int64, error) {
-	eng, err := incident.New(pl.ID, p.cfg.Params, p.cfg.ModelRef, pl.Windows)
+// newWorker restores a plant from its checkpoint. If the checkpoint was written under another model or engine
+// config, the old open incident is closed (reason model_changed, returned as `retired`) and the new engine
+// starts clean after the checkpoint.
+func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (w *worker, after int64, retired []incident.Event,
+	err error,
+) {
+	model, ref, params := p.champion(pl)
+	eng, err := incident.New(pl.ID, params, ref, pl.Windows)
 	if err != nil {
-		return nil, 0, fmt.Errorf("plant %s: %w", pl.ID, err)
+		return nil, 0, nil, fmt.Errorf("plant %s: %w", pl.ID, err)
 	}
-	w := &worker{p: p, plant: pl.ID, eng: eng, sm: scorer.NewSmoother(p.cfg.Model.Smooth)}
+	w = &worker{p: p, plant: pl.ID, model: model, ref: ref, params: params, eng: eng,
+		sm: scorer.NewSmoother(model.Smooth)}
 	w.m.frames = p.m.Frames.WithLabelValues(pl.ID)
 	w.m.dup = p.m.FramesDuplicate.WithLabelValues(pl.ID)
 	w.m.unscored = p.m.FramesUnscored.WithLabelValues(pl.ID)
@@ -236,27 +277,38 @@ func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (*worker, int64, err
 	w.m.lag = p.m.Lag.WithLabelValues(pl.ID)
 	w.m.score = p.m.Score.WithLabelValues(pl.ID)
 	w.m.open = p.m.OpenIncidents.WithLabelValues(pl.ID)
-	after := int64(math.MinInt64)
+	after = int64(math.MinInt64)
 	cp, ok, err := p.store.LoadCheckpoint(ctx, pl.ID)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, nil, fmt.Errorf("plant %s: loading checkpoint: %w", pl.ID, err)
 	}
 	if ok {
 		var st checkpointState
 		if err := json.Unmarshal(cp.State, &st); err != nil {
-			return nil, 0, fmt.Errorf("plant %s: decoding checkpoint: %w", pl.ID, err)
-		}
-		eng.Restore(st.Engine)
-		if err := w.sm.Restore(st.Smoother); err != nil {
-			return nil, 0, fmt.Errorf("plant %s: %w", pl.ID, err)
+			return nil, 0, nil, fmt.Errorf("plant %s: decoding checkpoint: %w", pl.ID, err)
 		}
 		after = cp.LastTS
-		p.log.Info("resuming from checkpoint", "plant", pl.ID, "last_ts_ms", cp.LastTS)
+		if st.Model != ref || st.Params != params {
+			old, err := incident.New(pl.ID, st.Params, st.Model, pl.Windows)
+			if err == nil {
+				old.Restore(st.Engine)
+				retired = old.Retire()
+			}
+			p.log.Warn("checkpoint was written by another model or engine config; starting clean",
+				"plant", pl.ID, "last_ts_ms", cp.LastTS, "old_params_sha256", st.Model.ParamsSHA256,
+				"old_artifact_sha256", st.Model.ArtifactSHA256, "retired_incidents", len(retired))
+		} else {
+			eng.Restore(st.Engine)
+			if err := w.sm.Restore(st.Smoother); err != nil {
+				return nil, 0, nil, fmt.Errorf("plant %s: %w", pl.ID, err)
+			}
+			p.log.Info("resuming from checkpoint", "plant", pl.ID, "last_ts_ms", cp.LastTS)
+		}
 	}
 	if st := eng.State(); st.Open != nil {
 		w.m.open.Set(1)
 	}
-	return w, after, nil
+	return w, after, retired, nil
 }
 
 func (w *worker) run(frames <-chan frame.Frame, commits chan<- commitReq) {
@@ -277,7 +329,7 @@ func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 	if has && f.TS-last != frame.StepMS {
 		w.sm.Reset()
 	}
-	raw, top := w.p.cfg.Model.Raw(f.Values, w.p.cfg.TopTags)
+	raw, top := w.model.Raw(f.Values, w.p.cfg.TopTags)
 	if math.IsNaN(raw) {
 		w.m.unscored.Inc()
 	}
@@ -312,7 +364,9 @@ func (w *worker) checkpoint(evs []incident.Event, commits chan<- commitReq) {
 	if !has {
 		return
 	}
-	state, err := json.Marshal(checkpointState{Engine: w.eng.State(), Smoother: w.sm.State()})
+	state, err := json.Marshal(checkpointState{
+		Model: w.ref, Params: w.params, Engine: w.eng.State(), Smoother: w.sm.State(),
+	})
 	if err != nil { // cannot happen for these types; never lose the events over it
 		w.p.log.Error("encoding checkpoint", "plant", w.plant, "err", err)
 		state = nil
@@ -326,12 +380,17 @@ func (w *worker) checkpoint(evs []incident.Event, commits chan<- commitReq) {
 }
 
 // writer commits batches until commits is closed. It keeps writing after ctx is cancelled, so the final
-// checkpoints of a graceful shutdown land; each transaction still has a deadline.
-func (p *Pipeline) writer(ctx context.Context, commits <-chan commitReq) error {
+// checkpoints of a graceful shutdown land; each transaction still has a deadline. On a failed commit it stops
+// the pipeline and discards everything after it: nothing later may be written, or a later checkpoint would
+// skip the lost events. A restart replays them from the last durable checkpoint.
+func (p *Pipeline) writer(ctx context.Context, stop context.CancelFunc, commits <-chan commitReq) error {
 	base := context.WithoutCancel(ctx)
 	batch := make([]store.Commit, 0, p.cfg.WriteBatch)
 	var firstErr error
 	for c := range commits {
+		if firstErr != nil {
+			continue // drain so workers can exit
+		}
 		batch = append(batch[:0], c.commit)
 	fill:
 		for len(batch) < p.cfg.WriteBatch {
@@ -346,10 +405,14 @@ func (p *Pipeline) writer(ctx context.Context, commits <-chan commitReq) error {
 			}
 		}
 		if err := p.apply(base, batch); err != nil {
-			p.log.Error("store commit failed", "err", err)
-			if firstErr == nil {
-				firstErr = err
+			p.log.Error("store commit failed; stopping the pipeline", "err", err)
+			firstErr = fmt.Errorf("%w: %w", ErrStore, err)
+			p.mu.Lock()
+			for plant := range p.status {
+				p.status[plant] = "failed: store"
 			}
+			p.mu.Unlock()
+			stop()
 		}
 	}
 	return firstErr

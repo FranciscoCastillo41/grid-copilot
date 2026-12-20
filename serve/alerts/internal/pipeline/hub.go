@@ -6,35 +6,41 @@ import (
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
 )
 
-// Hub fans committed events out to live stream clients. A client that cannot keep up is disconnected rather
-// than allowed to block the pipeline or grow a queue; it reconnects with Last-Event-ID and resumes from the log.
+// Hub tells live stream clients that the log has grown. It carries no events: each client then reads the log
+// after its own last seq, in seq order. Events committed by different writers (the pipeline, an operator's
+// ack) can reach the hub out of order; reading the log instead means a client never skips one. Wake-ups
+// coalesce, so a slow client costs nothing and never blocks the pipeline.
 type Hub struct {
-	mu      sync.Mutex
-	subs    map[*Sub]struct{}
-	onDrop  func()
-	onCount func(int)
+	mu        sync.Mutex
+	subs      map[*Sub]struct{}
+	observers []func([]store.Stored)
+	onCount   func(int)
 }
 
-// Sub is one client. C is closed when the hub drops it or the client unsubscribes.
+// Sub is one client; C receives a wake-up whenever new events may be in the log.
 type Sub struct {
-	C      chan store.Stored
-	closed bool
+	C chan struct{}
 }
 
-// NewHub makes a hub; onDrop and onCount feed metrics and may be nil.
-func NewHub(onDrop func(), onCount func(int)) *Hub {
-	if onDrop == nil {
-		onDrop = func() {}
-	}
+// NewHub makes a hub; onCount (subscriber gauge) may be nil.
+func NewHub(onCount func(int)) *Hub {
 	if onCount == nil {
 		onCount = func(int) {}
 	}
-	return &Hub{subs: map[*Sub]struct{}{}, onDrop: onDrop, onCount: onCount}
+	return &Hub{subs: map[*Sub]struct{}{}, onCount: onCount}
 }
 
-// Subscribe adds a client with a buffer of `buf` events.
-func (h *Hub) Subscribe(buf int) *Sub {
-	s := &Sub{C: make(chan store.Stored, buf)}
+// Observe registers an in-process callback that receives every published batch (latency tests, metrics).
+// It runs on the publisher's goroutine and must be fast.
+func (h *Hub) Observe(fn func([]store.Stored)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.observers = append(h.observers, fn)
+}
+
+// Subscribe adds a client.
+func (h *Hub) Subscribe() *Sub {
+	s := &Sub{C: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.subs[s] = struct{}{}
@@ -46,36 +52,34 @@ func (h *Hub) Subscribe(buf int) *Sub {
 func (h *Hub) Unsubscribe(s *Sub) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.remove(s)
+	if _, ok := h.subs[s]; ok {
+		delete(h.subs, s)
+		h.onCount(len(h.subs))
+	}
 }
 
-func (h *Hub) remove(s *Sub) {
-	if _, ok := h.subs[s]; !ok {
-		return
-	}
-	delete(h.subs, s)
-	if !s.closed {
-		s.closed = true
-		close(s.C)
-	}
-	h.onCount(len(h.subs))
-}
-
-// Publish sends to every client without blocking.
+// Publish wakes every client without blocking and hands the batch to observers.
 func (h *Hub) Publish(evs ...store.Stored) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	for _, fn := range h.observers {
+		fn(evs)
+	}
 	for s := range h.subs {
-		for _, e := range evs {
-			select {
-			case s.C <- e:
-			default:
-				h.remove(s)
-				h.onDrop()
-			}
-			if s.closed {
-				break
-			}
+		select {
+		case s.C <- struct{}{}:
+		default: // already has a pending wake-up
 		}
 	}
+}
+
+// Close wakes every client one last time and drops them all (shutdown).
+func (h *Hub) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for s := range h.subs {
+		close(s.C)
+		delete(h.subs, s)
+	}
+	h.onCount(0)
 }

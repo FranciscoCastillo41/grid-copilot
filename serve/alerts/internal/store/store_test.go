@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -23,10 +24,14 @@ func open(t *testing.T) *Store {
 }
 
 func ev(id string, kind incident.Kind, ts int64) incident.Event {
-	return incident.Event{
+	e := incident.Event{
 		Schema: incident.AlertSchema, IncidentID: id, Kind: kind, Plant: "p1", TS: ts, StartTS: 1000,
 		Severity: incident.High, Peak: 3, Line: 1,
 	}
+	if kind == incident.Cleared {
+		e.EndTS, e.Reason = ts-1000, incident.ReasonBelowLine
+	}
+	return e
 }
 
 func allRoutes(incident.Event) []string { return []string{"pager"} }
@@ -109,7 +114,7 @@ func TestAcknowledgeOnceAndFold(t *testing.T) {
 		t.Fatal(err)
 	}
 	for status, want := range map[string]int{"": 1, StatusCleared: 1, StatusOpen: 0, StatusAcknowledged: 0} {
-		got, err := s.List(ctx, Filter{Status: status})
+		got, _, err := s.List(ctx, Filter{Status: status})
 		if err != nil || len(got) != want {
 			t.Errorf("list status=%q: %d (%v), want %d", status, len(got), err, want)
 		}
@@ -126,14 +131,14 @@ func TestOutboxRetryAndDeliver(t *testing.T) {
 	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Opened, 2000)}}}, allRoutes); err != nil {
 		t.Fatal(err)
 	}
-	due, err := s.DueDeliveries(ctx, 10)
+	due, err := s.DueDeliveries(ctx, "", 10)
 	if err != nil || len(due) != 1 || due[0].IdempotencyKey != "i1:opened:2000:pager" {
 		t.Fatalf("due %+v %v", due, err)
 	}
 	if err := s.MarkRetry(ctx, due[0].ID, s.now().Add(time.Minute), false, "503"); err != nil {
 		t.Fatal(err)
 	}
-	if due, _ := s.DueDeliveries(ctx, 10); len(due) != 0 {
+	if due, _ := s.DueDeliveries(ctx, "pager", 10); len(due) != 0 {
 		t.Fatalf("retry not deferred: %+v", due)
 	}
 	if err := s.MarkDelivered(ctx, 1); err != nil {
@@ -142,5 +147,71 @@ func TestOutboxRetryAndDeliver(t *testing.T) {
 	counts, _ := s.OutboxCounts(ctx)
 	if counts["delivered"] != 1 {
 		t.Fatalf("counts %v", counts)
+	}
+}
+
+func TestListPagesFiltersAndReopen(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	var commits []Commit
+	for i := range 7 {
+		id := fmt.Sprintf("i%d", i)
+		e := ev(id, incident.Opened, int64(10_000+i*1000))
+		e.Severity = incident.Low
+		if i%2 == 0 {
+			e.Severity = incident.High
+		}
+		commits = append(commits, Commit{Events: []incident.Event{e}})
+	}
+	// i6 clears and re-opens: still open. i5 clears for good.
+	commits = append(commits, Commit{Events: []incident.Event{
+		ev("i6", incident.Cleared, 20_000), ev("i6", incident.Reopened, 21_000), ev("i5", incident.Cleared, 22_000),
+	}})
+	if _, err := s.Apply(ctx, commits, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 { // acknowledge the three oldest: an open-status page must still be full
+		if _, _, err := s.Acknowledge(ctx, fmt.Sprintf("i%d", i), "op", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var seen []string
+	cursor := ""
+	for {
+		page, next, err := s.List(ctx, Filter{Limit: 2, Cursor: cursor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, inc := range page {
+			seen = append(seen, inc.ID)
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	if fmt.Sprint(seen) != "[i6 i5 i4 i3 i2 i1 i0]" {
+		t.Fatalf("pages: %v", seen)
+	}
+	open, _, err := s.List(ctx, Filter{Status: StatusOpen, Limit: 2})
+	if err != nil || len(open) != 2 || open[0].ID != "i6" || open[0].Reopens != 1 || open[1].ID != "i4" {
+		t.Fatalf("open page: %+v %v", open, err)
+	}
+	high, _, _ := s.List(ctx, Filter{Severity: incident.High, Status: StatusAcknowledged})
+	if len(high) != 2 { // i0, i2
+		t.Fatalf("high acknowledged: %d", len(high))
+	}
+	since, _, _ := s.List(ctx, Filter{OpenedSince: 14_000, OpenedUntil: 16_000})
+	if len(since) != 2 {
+		t.Fatalf("opened window: %d", len(since))
+	}
+	if _, _, err := s.List(ctx, Filter{Cursor: "!!"}); !errors.Is(err, ErrBadCursor) {
+		t.Fatalf("bad cursor: %v", err)
+	}
+	inc, _ := s.Get(ctx, "i5")
+	sum := inc.Summarise()
+	if sum.Status != StatusCleared || sum.End == "" || sum.PeakOverLine != 3 || sum.Start != "1970-01-01T00:00:01Z" ||
+		sum.End != "1970-01-01T00:00:21Z" || sum.DurationS != 20 || sum.EndReason != incident.ReasonBelowLine {
+		t.Fatalf("summary %+v", sum)
 	}
 }

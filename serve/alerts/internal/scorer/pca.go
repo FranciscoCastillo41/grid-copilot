@@ -87,6 +87,9 @@ func (m *Model) Raw(values []float64, top int) (float64, []Contribution) {
 		norm[i] = r
 		best = max(best, r)
 	}
+	if math.IsInf(best, 0) || math.IsNaN(best) { // overflowing input: no score, never an unencodable +Inf
+		return math.NaN(), nil
+	}
 	if top <= 0 {
 		return best, nil
 	}

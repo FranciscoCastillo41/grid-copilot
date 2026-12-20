@@ -5,7 +5,7 @@ JSON Schemas, and the schemas reject what they should."""
 import copy
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -58,3 +58,84 @@ def test_alert_schema_rejects_unknown_fields_and_kinds() -> None:
     for bad in ({**event, "surprise": 1}, {**event, "kind": "deleted"}, {**event, "severity": "medium"}):
         with pytest.raises(ValidationError):
             v.validate(bad)
+
+
+# alerts_api.v1: the OpenAPI 3.1 spec. Its schemas are JSON Schema 2020-12, so every example in it must
+# validate against the schema it illustrates, and the alert goldens must satisfy its Alert component.
+
+
+def _spec() -> dict[str, Any]:
+    return _json(CONTRACTS / "alerts_api" / "openapi.json")
+
+
+def _component_validator(spec: dict[str, Any], schema: dict[str, Any]) -> Draft202012Validator:
+    # Resolve "#/components/schemas/X" refs against the spec itself.
+    root = {**schema, "components": spec["components"]}
+    Draft202012Validator.check_schema(root)
+    return Draft202012Validator(root)
+
+
+def _examples() -> list[tuple[str, dict[str, Any], Any]]:
+    spec = _spec()
+    out: list[tuple[str, dict[str, Any], Any]] = []
+    for path, ops in spec["paths"].items():
+        for method, op in ops.items():
+            if method == "parameters":
+                continue
+            for code, resp in op.get("responses", {}).items():
+                for ctype, media in resp.get("content", {}).items():
+                    if not ctype.endswith("json"):
+                        continue
+                    found = [media["example"]] if "example" in media else []
+                    found += [e["value"] for e in media.get("examples", {}).values()]
+                    out += [(f"{method.upper()} {path} {code}", media["schema"], ex) for ex in found]
+    return out
+
+
+def test_openapi_is_3_1_and_versioned() -> None:
+    spec = _spec()
+    assert spec["openapi"].startswith("3.1")
+    assert spec["info"]["version"] == "1.0.0"
+    assert "bearer" in spec["components"]["securitySchemes"]
+
+
+def _example_id(v: object) -> str:
+    return v if isinstance(v, str) else ""
+
+
+@pytest.mark.parametrize(("where", "schema", "example"), _examples(), ids=_example_id)
+def test_openapi_examples_match_their_schemas(where: str, schema: dict[str, Any], example: Any) -> None:
+    _component_validator(_spec(), schema).validate(example)
+
+
+def test_openapi_documents_every_field() -> None:
+    missing: list[str] = []
+
+    def walk(node: object, at: str) -> None:
+        if isinstance(node, dict):
+            obj = cast(dict[str, Any], node)
+            props = cast(dict[str, dict[str, Any]], obj.get("properties", {}))
+            missing.extend(
+                f"{at}.{n}" for n, p in props.items() if "description" not in p and "$ref" not in p
+            )
+            for k, v in obj.items():
+                walk(v, f"{at}.{k}")
+        elif isinstance(node, list):
+            for i, v in enumerate(cast(list[Any], node)):
+                walk(v, f"{at}[{i}]")
+
+    walk(_spec()["components"]["schemas"], "schemas")
+    assert not missing, missing
+
+
+def test_alert_goldens_match_the_api_alert_component() -> None:
+    v = _component_validator(_spec(), {"$ref": "#/components/schemas/Alert"})
+    for kind in ("opened", "escalated", "cleared", "acknowledged"):
+        v.validate(_json(CONTRACTS / "fixtures" / "alert" / f"{kind}.json"))
+
+
+def test_problem_codes_are_closed() -> None:
+    v = _component_validator(_spec(), {"$ref": "#/components/schemas/Problem"})
+    bad = {"type": "about:blank", "title": "x", "status": 400, "code": "something_new"}
+    with pytest.raises(ValidationError):
+        v.validate(bad)

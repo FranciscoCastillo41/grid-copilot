@@ -3,7 +3,7 @@
 Budgets from `docs/standards/04-serving.md`. `serve/infer` is deferred (ADR 0011: PCA is scored inside
 `serve/alerts`), so its rows are measured as the in-process scorer.
 
-**Machine:** cloud VM, 4 vCPU Intel Xeon @ 2.30 GHz, 15 GB RAM, Linux 6.18, Go 1.27.5. Run on 2026-12-19,
+**Machine:** cloud VM, 4 vCPU Intel Xeon @ 2.30 GHz, 15 GB RAM, Linux 6.18, Go 1.27.5. Run on 2026-12-19 (load rows re-run 2026-12-20 after the review fixes),
 synthetic plants built on the fixture-fitted PCA (79 input tags, 47 used, 26 components; the real HAI 21.03
 model has a similar shape). Re-run on the Mac before quoting these in `business/`.
 
@@ -12,10 +12,10 @@ model has a similar shape). Re-run on the Mac before quoting these in `business/
 | Scoring per frame (PCA + smoother, top-5 tags) | ≤ 10 ms p99 | 3.4 µs mean | `BenchmarkRawScore` |
 | Scoring throughput | ≥ 5,000 windows/s | ~295,000 frames/s per core | same |
 | Incident engine step | n/a | 19 ns, 0 allocs | `BenchmarkStep` |
-| Sensor → alert visible, 100 plants at 1 Hz (real time, 30 s) | ≤ 2 s p99 | p50 1.10 ms, p99 3.55 ms, max 3.67 ms | `TestLoad` (below) |
-| Sensor → alert visible, 1,000 plants at 1 Hz (30 s, 600 incidents open at the end) | ≤ 2 s p99 | p50 1.05 ms, p99 7.71 ms, heap 39.8 MB | `TestLoad` |
-| Sensor → alert visible, 100 plants at 20x (2,000 frames/s, 20 s) | ≤ 2 s p99 | p50 1.20 ms, p99 17.3 ms, max 20.4 ms | `TestLoad` |
-| alerts memory at 1,000 open incidents | ≤ 150 MB RSS | 39.8 MB Go heap with 600 open (RSS not sampled in-test) | `TestLoad` |
+| Sensor → alert visible, 100 plants at 1 Hz (real time, 30 s) | ≤ 2 s p99 | p50 1.79 ms, p99 4.78 ms, max 5.02 ms | `TestLoad` (below) |
+| Sensor → alert visible, 1,000 plants at 1 Hz (30 s, 600 incidents open at the end) | ≤ 2 s p99 | p50 1.14 ms, p99 8.87 ms, heap 25.1 MB | `TestLoad` |
+| Sensor → alert visible, 100 plants at 20x (2,000 frames/s, 30 s) | ≤ 2 s p99 | p50 0.87 ms, p99 3.32 ms, max 8.42 ms | `TestLoad` |
+| alerts memory at 1,000 open incidents | ≤ 150 MB RSS | 25.1 MB Go heap with 600 open (RSS not sampled in-test) | `TestLoad` |
 | Fixture replay process | n/a | peak RSS 25.8 MB (`VmHWM`) | `alerts serve -config configs/fixture.json` |
 | Cold start to ready | ≤ 5 s | 18 ms to `/readyz` 200 | static binary, fixture config |
 | Graceful shutdown | ≤ 10 s | 3 ms after SIGTERM at idle | same |
