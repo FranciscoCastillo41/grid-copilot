@@ -1,0 +1,109 @@
+{
+  "protocol": "ADR 0015",
+  "source_run_id": "hai-21.03-layered-v2-20261220T013048Z",
+  "git_sha": "df5e35a19c7ac40ec5e75b5a7819c21bcbaf3a7c",
+  "dataset_version": "21.03",
+  "validation_splits": [
+    "test2",
+    "test4"
+  ],
+  "choices": {
+    "pca": {
+      "name": "pca",
+      "rule": {
+        "kind": "single",
+        "detector": "pca",
+        "k": 0.7937005259840997
+      },
+      "blend_line": null,
+      "val_f1": 0.5465403128391315,
+      "val_f1_guarded": 0.5401124298043679,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "subsystem": {
+      "name": "subsystem",
+      "rule": {
+        "kind": "single",
+        "detector": "subsystem",
+        "k": 0.8385866370621349
+      },
+      "blend_line": null,
+      "val_f1": 0.5818140423538928,
+      "val_f1_guarded": 0.5518502045767182,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "physics": {
+      "name": "physics",
+      "rule": {
+        "kind": "single",
+        "detector": "physics",
+        "k": 2.519842099789745
+      },
+      "blend_line": null,
+      "val_f1": 0.21923525319306797,
+      "val_f1_guarded": 0.21799133975915327,
+      "val_false_alarms_per_day": 0.29585393581613223,
+      "feasible": true
+    },
+    "drift": {
+      "name": "drift",
+      "rule": {
+        "kind": "single",
+        "detector": "drift",
+        "k": 4.13423113202811
+      },
+      "blend_line": null,
+      "val_f1": 0.0,
+      "val_f1_guarded": 0.0,
+      "val_false_alarms_per_day": 0.0,
+      "feasible": true
+    },
+    "layered": {
+      "name": "layered",
+      "rule": {
+        "kind": "layered",
+        "layers": [
+          "pca",
+          "cnn",
+          "subsystem",
+          "physics",
+          "drift"
+        ],
+        "m": 3,
+        "window": 120,
+        "k": 0.7110074136346594
+      },
+      "blend_line": null,
+      "val_f1": 0.4725017019352906,
+      "val_f1_guarded": 0.4603873725767891,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "layered_gated": {
+      "name": "layered_gated",
+      "rule": {
+        "kind": "layered_gated",
+        "layers": [
+          "pca",
+          "cnn",
+          "subsystem",
+          "physics",
+          "drift"
+        ],
+        "m": 2,
+        "window": 30,
+        "k": 1.1665290395761163
+      },
+      "blend_line": null,
+      "val_f1": 0.497449894296677,
+      "val_f1_guarded": 0.49312023768740626,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    }
+  },
+  "best_fusion": "layered_gated",
+  "champion": "pca",
+  "champion_reason": "layered_gated does not beat PCA by the ADR 0007 rule on held-out"
+}

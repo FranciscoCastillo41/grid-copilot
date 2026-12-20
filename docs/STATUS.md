@@ -25,7 +25,9 @@ tokens and per-site calibration. Benchmarks in `serve/BENCHMARKS.md`. Open: full
 
 Layered detector (ADR 0013): subsystem PCA, physics checks, slow drift and a k-of-n vote, frozen on 21.03.
 Held-out: the vote catches 23/25 but eTaPR F1 0.476 vs PCA 0.743 (paired difference excludes zero); PCA stays
-champion (`docs/layered-scorecard.md`). Next: `just layered-exam` (HAI 22.04, clean) and `just layered-post-exam`.
+champion (`docs/layered-scorecard.md`). ADR 0015 gated the vote so alarms end with the evidence: held-out second
+look F1 0.638 at 0.36 FA/day, still below PCA (paired −0.105 [−0.229, −0.006]); PCA stays champion. Frozen v2
+(`a0508526…`) is what `just layered-exam` (HAI 22.04, clean, after the recalibration study) will test.
 
 | Phase | Gate | Date |
 |---|---|---|

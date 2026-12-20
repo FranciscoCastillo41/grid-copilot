@@ -45,3 +45,11 @@ does not beat PCA on the second look, PCA stays champion and the 22.04 exam repo
 **Verification:** hand-worked masks (the alarm ends with the last firing layer; it never starts before the vote
 holds), a property test that `layered_gated` alarms are a subset of `layered` alarms at the same parameters and
 that both are causal, and the pipeline test that held-out labels are read only after the new frozen file is written.
+
+**Amendments after the run** (none changes a choice; each is listed so the record stays honest):
+- *Development pass:* train + validation only, from the cached validation scores of the ADR 0013 dev pass
+  (`evals/results/dev/hai-21.03-layered-v2-dev.log`). It showed the gated vote above the held vote on validation
+  (0.497 vs 0.473) and still below PCA (0.547). Nothing was changed after it.
+- *Tie between the two votes:* `best_fusion` keeps the first on an exact tie, i.e. the ADR 0013 vote. There was none.
+- *Run:* `hai-21.03-layered-v2-20261220T013048Z`, git `df5e35a` (clean), parameters sha256 `a0508526…`. Declared
+  vote: `layered_gated` (≥ 2 of 5 layers within 30 s at 1.17 × anchor, one firing now).

@@ -147,7 +147,7 @@ def test_layered_run_freezes_the_vote_and_keeps_the_pca_champion_verbatim(
     rule = frozen.choices[LAYERED].rule
     assert isinstance(rule, Layered)
     assert rule.layers == LAYERS
-    assert frozen.protocol == "ADR 0013"
+    assert frozen.protocol == "ADR 0015"
     report = json.loads((out / "report.json").read_text())
     assert set(report["comparisons"]["heldout"]) == {"subsystem", "physics", "drift", LAYERED}
     assert report["params_sha256"] == frozen.params_sha256()
@@ -235,7 +235,7 @@ def test_committed_exam_plans_match_the_committed_frozen_file(plan_file: str) ->
     plan = load_plan(resolve(Path("evals/configs") / plan_file), ExamPlan)
     frozen = Frozen.model_validate_json(resolve(plan.frozen).read_text())
     assert frozen.params_sha256() == plan.expected_params_sha256
-    assert frozen.protocol == "ADR 0013"
+    assert frozen.protocol == "ADR 0015"
     assert set(plan.detectors) == set(plan.reference_detectors)
     check_same_hyperparameters(plan.detectors, plan.reference_detectors)
     assert plan.post_exam == plan_file.startswith("hai-23.05")
