@@ -1,0 +1,31 @@
+# ADR 0011: per-site recalibration on HAI 23.05. A follow-up study, NOT the exam: it never reads or writes the exam
+# lock or report. Detectors are retrained exactly as the exam did (23.05 train1-4, 21.03 hyperparameters and seed,
+# anchors on the 23.05 train tail); only alarm-rule parameters are re-chosen. Each test file calibrates, the other
+# evaluates.
+name: hai-23.05-recal
+dataset_version: "23.05"
+data_root: data/processed/hai/23.05
+detectors:
+  pca: model/configs/hai-23.05/pca.yaml
+  cnn: model/configs/hai-23.05/cnn.yaml
+  zscore: model/configs/hai-23.05/zscore.yaml
+  iforest: model/configs/hai-23.05/iforest.yaml
+reference_detectors:
+  pca: model/configs/pca.yaml
+  cnn: model/configs/cnn.yaml
+  zscore: model/configs/zscore.yaml
+  iforest: model/configs/iforest.yaml
+frozen: evals/frozen/hai-21.03.json
+expected_params_sha256: "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53"
+files: [test1, test2]
+budgets: [1, 2, 3, 5, 8, 12]
+grid:
+  k_min: 0.25
+  k_max: 8.0
+  k_steps: 96
+pair_k_steps: 32
+reference_record: evals/results/hai-21.03-validation.json
+results_dir: evals/results
+sites_dir: evals/sites
+scorecard: docs/phase3-scorecard.md
+bootstrap_resamples: 2000

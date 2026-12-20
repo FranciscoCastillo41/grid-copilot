@@ -34,14 +34,16 @@ how many labels calibration needs.
    incidents. Budgets above a file's event count are skipped. Label-free and label-light points at **n = 0**:
    - *exam rule*: the frozen 21.03 multipliers (reproduces the exam on each evaluation file);
    - *site anchor*: `k = 1`, i.e. each detector's own 1-false-alarm/day line on the 23.05 train tail;
-   - *false-alarm feedback*: the lowest `k` whose worst ±1-step neighbour keeps ≤ 1 false alarm/day on the train
+   - *false-alarm feedback*: the frozen rule with its main multiplier (`k`, or `k_tripwire` for cascade and AND)
+     lowered or raised to the lowest grid value whose ±1-step neighbours all keep ≤ 1 false alarm/day on the train
      tail plus the calibration file's normal time. It needs no attack labels, only to know which alarms were
      false, which a site learns from operators dismissing them.
 5. **Choice rule at n ≥ 1:** ADR 0009 item 5 unchanged (maximise eTaPR F1 subject to ≤ 1 false alarm/day on the
    train tail plus the prefix's normal time, knife-edge guard over ±1 grid step, ties to fewer false alarms then
    larger `k`), for every candidate: PCA, CNN, z-score, Isolation Forest, cascade, AND, blend. **Grid widened** to
-   `k` in [0.25, 8.0], 96 log-spaced values (the 21.03 grid's lower edge bound two 21.03 choices); windows and
-   blend weights as ADR 0009.
+   `k` in [0.25, 8.0], 96 log-spaced values (the 21.03 grid's lower edge bound two 21.03 choices); blend weights
+   as ADR 0009. To keep the run near the validation run's cost (2 folds × 7 budgets), cascade and AND keep their
+   frozen window and re-choose both multipliers on a 32 × 32 grid over the same range.
 6. **Headline and ceiling.** Pre-declared headline: **PCA, n = all, cross-fitted**. Others are reported beside
    it, not chosen from. An **in-sample ceiling** (calibrate and evaluate on the same file, all labels) is reported
    as a diagnostic upper bound, never as a result: if even the ceiling is low, the score is the problem, not the

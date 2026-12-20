@@ -1,4 +1,4 @@
-"""`evals validate | exam | seeds | compare-scores`."""
+"""`evals validate | exam | recalibrate | seeds | compare-scores`."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ import typer
 
 from grid_evals.drift import compare_scores
 from grid_evals.pipeline import run_exam, run_validation, seed_study
-from grid_evals.plan import ExamPlan, Frozen, ValidationPlan, load_plan, resolve
+from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, load_plan, resolve
+from grid_evals.recalibrate import run_recalibration
 
 app = typer.Typer(no_args_is_help=True)
 RUNS = Path("artifacts/evals")
@@ -33,6 +34,14 @@ def exam(plan: Path, out: Path = RUNS) -> None:
     """The final exam: retrain on the new version, apply frozen.json, read exam labels once."""
     _logging()
     path = run_exam(load_plan(plan, ExamPlan), resolve(out))
+    typer.echo(f"report: {path / 'report.md'}")
+
+
+@app.command()
+def recalibrate(plan: Path, out: Path = RUNS) -> None:
+    """ADR 0011 follow-up (not the exam): per-site recalibration, two whole-file folds, learning curve."""
+    _logging()
+    path = run_recalibration(load_plan(plan, RecalPlan), resolve(out))
     typer.echo(f"report: {path / 'report.md'}")
 
 
