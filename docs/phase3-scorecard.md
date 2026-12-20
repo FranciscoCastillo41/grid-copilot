@@ -11,11 +11,20 @@ an attack ends.
 | Pile | Attacks caught | False alarms/day | Median time to detect | eTaPR F1 |
 |---|---|---|---|---|
 | HAI 21.03 held-out (test1, 3, 5; 2.8 normal days) | **21/25 (84%)** [68–96%] | **0.36** [0–1.29] | **24 s** [20–29] (p90 37 s) | 0.743 [0.651–0.818] |
-| **HAI 23.05 final exam** (never seen) | *pending: `just final-exam` on the Mac* | | | |
+| **HAI 23.05 final exam** (never seen; test1 + test2) | **13/52 (25%)** | **2.22** [0.88–3.73] | **70 s** [29–121] (p90 188 s) | 0.221 [0.104–0.341] |
 
 "Catches 84% of attacks at 0.36 false alarms a day, median 24 s to detect" holds for held-out 21.03. Those files
 were scored once in aggregate in Phase 2 (fixed thresholds, nothing tuned on them), so the clean number is the
 23.05 exam, which retrains on 23.05 and applies the frozen rule unchanged.
+
+**The frozen rule does not transfer.** On 23.05, retrained the same way and scored once (run
+`hai-23.05-exam-20261219T230608Z`, git `5dfefda`, report
+[`evals/results/hai-23.05-exam.md`](../evals/results/hai-23.05-exam.md)), PCA catches a quarter of the attacks at
+about six times the false-alarm rate and three times the detection time it showed on 21.03. Every candidate drops
+the same way (best F1 0.221, PCA and blend tied; AUROC 0.64–0.77), so the gap is the dataset shift (86 tags against
+79, different attacks), not one detector. The likely weak link is the anchor-relative alarm line chosen on 21.03, as it was
+the one thing not re-fit on 23.05. This is the number to quote, and the reason Phase 4 needs per-site
+recalibration on labelled data from that site.
 
 ## All candidates on held-out 21.03
 
