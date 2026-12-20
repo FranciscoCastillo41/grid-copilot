@@ -83,6 +83,14 @@ final-exam:
     cd ingest && cargo run --release -q -p hai-cli -- ingest --input ../data/raw/hai/hai-23.05 --out ../data/processed/hai --dataset-version 23.05
     cd evals && uv run evals exam configs/hai-23.05-exam.yaml
 
+# ADR 0012 follow-up, NOT the exam: per-site recalibration on HAI 23.05 (two whole-file folds, learning curve over
+# labelled attacks, shift diagnosis). Needs 23.05 ingested (as `just final-exam` left it). Writes
+# evals/results/hai-23.05-recal.{json,md}, evals/sites/*.json and the scorecard's recal block; commit them together.
+eval-recal:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    test -d data/processed/hai/23.05/test1 || { echo "HAI 23.05 is not ingested: run the fetch + ingest steps of 'just final-exam'"; exit 1; }
+    cd evals && uv run evals recalibrate configs/hai-23.05-recal.yaml
+
 e2e:
     docker compose up -d --wait && (cd dashboard && pnpm exec playwright test); docker compose down
 

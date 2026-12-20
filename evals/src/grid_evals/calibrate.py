@@ -52,27 +52,27 @@ class Choice(BaseModel):
 
 
 @dataclass(frozen=True)
-class _Point:
+class Point:
     f1: float
     fa_day: float
 
 
-def _evaluate(
+def evaluate(
     rule: Rule, val: list[Track], tail: list[Track], anchors: Anchors, blend_line: float | None
-) -> _Point:
+) -> Point:
     evs = [track_events(t, alarm(rule, t, anchors, blend_line)) for t in val]
     fa = sum(e.false_alarms for e in evs) + sum(
         ranges(alarm(rule, t, anchors, blend_line)).shape[0] for t in tail
     )
     normal = sum(e.normal_seconds for e in evs) + sum(len(t) for t in tail)
-    return _Point(pool([e.etapr for e in evs]).f1, fa / normal * SECONDS_PER_DAY)
+    return Point(pool([e.etapr for e in evs]).f1, fa / normal * SECONDS_PER_DAY)
 
 
 def _pick(
     name: str,
     shape: tuple[int, ...],
     make: dict[tuple[int, ...], Rule],
-    points: dict[tuple[int, ...], _Point],
+    points: dict[tuple[int, ...], Point],
     k_axes: tuple[int, ...],
     budget: float,
     blend_line: float | None = None,
@@ -117,7 +117,7 @@ def calibrate_single(
     make: dict[tuple[int, ...], Rule] = {
         (i,): Single(detector=detector, k=float(k)) for i, k in enumerate(ks)
     }
-    points = {i: _evaluate(r, val, tail, anchors, None) for i, r in make.items()}
+    points = {i: evaluate(r, val, tail, anchors, None) for i, r in make.items()}
     return _pick(detector, (len(ks),), make, points, (0,), grid.false_alarm_budget_per_day)[0]
 
 
@@ -130,7 +130,7 @@ def calibrate_pair(kind: str, val: list[Track], tail: list[Track], anchors: Anch
         for i, j in itertools.product(range(len(ks)), range(len(ks))):
             cls = Cascade if kind == "cascade" else And
             make[(i, j)] = cls(k_tripwire=float(ks[i]), k_confirm=float(ks[j]), window=w)
-        points = {idx: _evaluate(r, val, tail, anchors, None) for idx, r in make.items()}
+        points = {idx: evaluate(r, val, tail, anchors, None) for idx, r in make.items()}
         choice, _ = _pick(kind, (len(ks), len(ks)), make, points, (0, 1), grid.false_alarm_budget_per_day)
         log.info("%s window=%d guarded_f1=%.4f", kind, w, choice.val_f1_guarded)
         if best is None or _better(choice, best):
@@ -145,7 +145,7 @@ def calibrate_blend(val: list[Track], tail: list[Track], anchors: Anchors, grid:
     for w in grid.blend_weights:
         line = blend_anchor(tail, w, anchors)
         make: dict[tuple[int, ...], Rule] = {(i,): Blend(w=w, k=float(k)) for i, k in enumerate(ks)}
-        points = {i: _evaluate(r, val, tail, anchors, line) for i, r in make.items()}
+        points = {i: evaluate(r, val, tail, anchors, line) for i, r in make.items()}
         choice, _ = _pick("blend", (len(ks),), make, points, (0,), grid.false_alarm_budget_per_day, line)
         if best is None or _better(choice, best):
             best = choice
@@ -166,7 +166,7 @@ def calibrate_layered(
             make: dict[tuple[int, ...], Rule] = {
                 (i,): Layered(layers=list(layers), m=m, window=w, k=float(k)) for i, k in enumerate(ks)
             }
-            points = {i: _evaluate(r, val, tail, anchors, None) for i, r in make.items()}
+            points = {i: evaluate(r, val, tail, anchors, None) for i, r in make.items()}
             choice, _ = _pick("layered", (len(ks),), make, points, (0,), grid.false_alarm_budget_per_day)
             log.info("layered m=%d window=%d guarded_f1=%.4f", m, w, choice.val_f1_guarded)
             if best is None or _better(choice, best):
