@@ -61,8 +61,27 @@ bench-compare file="data/raw/hai/hai-21.03/train3.csv.gz" runs="5":
     cd ingest && cargo build --release -q
     uv run ingest/bench/compare.py {{file}} --runs {{runs}}
 
+# Phase 3 suites. smoke (CI): the evals tests on synthetic data, incl. the full validate + exam flow.
+# The standard suite on real data is `just eval-validate`.
 eval suite="smoke":
-    [ -d evals ] && (cd evals && uv run evals run --suite {{suite}}) || echo "skip evals"
+    [ "{{suite}}" = smoke ] || { echo "unknown suite {{suite}}: use smoke, or just eval-validate"; exit 1; }
+    [ -d evals ] && (cd evals && uv run pytest -q) || echo "skip evals"
+
+# Phase 3 (ADR 0009): calibrate on 21.03 validation, freeze, score held-out once, pick the champion.
+eval-validate:
+    cd evals && uv run evals validate configs/hai-21.03.yaml
+
+# Phase 3 drift study: retrain the CNN with 5 seeds, score on validation only.
+eval-seeds:
+    cd evals && uv run evals seeds configs/hai-21.03.yaml evals/frozen/hai-21.03.json
+
+# Phase 3 final exam (ADR 0009 item 7), run ONCE on the Mac: fetch + ingest HAI 23.05, retrain, apply the
+# committed frozen parameters, read exam labels once. Refuses to run on a dirty tree or a second time.
+final-exam:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the exam records the git SHA"; exit 1; }
+    scripts/fetch-hai.sh 23.05
+    cd ingest && cargo run --release -q -p hai-cli -- ingest --input ../data/raw/hai/hai-23.05 --out ../data/processed/hai --dataset-version 23.05
+    cd evals && uv run evals exam configs/hai-23.05-exam.yaml
 
 e2e:
     docker compose up -d --wait && (cd dashboard && pnpm exec playwright test); docker compose down

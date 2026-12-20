@@ -15,9 +15,11 @@ Decision and results: [ADR 0006](../docs/adr/0006-phase2-detectors-and-threshold
 
 All four share one pipeline (`train.py`):
 
-1. Read `sensor_frame.v1` splits from `data/processed/hai/<version>/`, refusing any split whose manifest is
-   missing, has the wrong contract or dataset version, or whose output hashes don't match (`data.py`).
-2. Hold out the last 15% of train rows **by time** as validation. Drop tags that are constant on the fit data.
+1. Read `sensor_frame.v1` splits from `data/processed/hai/<version>/` through the shared `sensor_frame` package
+   (`contracts/python`), which refuses any split whose manifest is missing, has the wrong contract or dataset
+   version, or whose output hashes don't match (`data.py`).
+2. Hold out the last 15% of train rows **by time** as validation (`sensor_frame.time_holdout`), dropping the 60 s
+   of fit rows before it (`purge_seconds`). Drop tags that are constant on the fit data.
    Fit the normaliser on the fit rows only.
 3. Fit the detector. Smooth raw scores with a trailing 10 s mean (causal, so it can run live).
 4. Freeze the alarm threshold on validation: the lowest threshold above which every value gives at most

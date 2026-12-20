@@ -78,16 +78,16 @@ holds 0010.)
    `modernc.org/sqlite` (pure Go keeps the single static binary; `mattn/go-sqlite3` needs cgo),
    `github.com/prometheus/client_golang` (the de facto `/metrics` exposition; hand-rolling histograms is a
    bug farm). Config is JSON (standard library) rather than YAML to avoid a fourth.
-9. **Per-site calibration.** The Phase 3 final exam (PR 8, HAI 23.05) showed the frozen 21.03 PCA line does
-   not transfer across releases: 13 of 52 attacks caught, 2.22 false alarms/day, eTaPR F1 0.221, against
-   F1 0.743 on the 21.03 held-out splits. A real fleet will see the same thing across plants. So the
-   champion is per plant: a plant may name its own `champion` (dataset version, scorer artifact, frozen
-   params), each file pinned by its own sha256 and loaded and checked like the global one; plants without
-   one use the global champion. Every event stamps its plant's model reference (artifact sha256, params
-   sha256, frozen run id, k, anchor) and line, and `/readyz` lists the model per plant. Changing a plant's
-   calibration retires its open incident with `model_changed`. The calibration procedure itself (fit the
-   scorer on the site's normal history, choose k on its validation window, freeze) is a follow-up; this
-   decision only makes the service ready to serve its output.
+9. **Per-site calibration.** The Phase 3 final exam (PR 8, HAI 23.05, run `hai-23.05-exam-20261219T230608Z`)
+   showed the frozen 21.03 PCA line does not transfer across releases: 13 of 52 attacks caught, 2.22 false
+   alarms/day, eTaPR F1 0.221, against F1 0.743 on the 21.03 held-out splits. A real fleet will see the same
+   thing across plants. So the champion is per plant: a plant may name its own `champion` (dataset version,
+   scorer artifact, frozen params), each file pinned by its own sha256 and loaded and checked like the global
+   one; plants without one use the global champion. Every event stamps its plant's model reference (artifact
+   sha256, params sha256, frozen run id, k, anchor) and line, and `/readyz` lists the model per plant.
+   Changing a plant's calibration retires its open incident with `model_changed`. The calibration procedure
+   itself (fit the scorer on the site's normal history, choose k on its validation window, freeze) is a
+   follow-up; this decision only makes the service ready to serve its output.
 
 **Alternatives considered:**
 - *Rust `infer` + gRPC as in the standard:* right for an ONNX CNN, overhead for PCA. Deferred, not dropped.
@@ -103,8 +103,8 @@ holds 0010.)
 `serve/infer` and `score.v1`; the `Scorer` interface is where it plugs in. `pca_scorer.v1` is a second
 artifact format next to the planned ONNX `model_artifact.v1`; for linear models that is simpler than ONNX
 and keeps exact numerical parity. SQLite limits the store to one writer process, which is the design.
-Parity on the full HAI 21.03 test files needs PR 6's `fit_pipeline` (the train tail with the purge gap), so
-the exporter CLI is wired to it once PR 6 merges; until then parity is proven on the committed fixture.
+Parity on the full HAI 21.03 test files needs the exporter wired to `fit_pipeline` (merged with PR 6: the train
+tail with the purge gap); that is a follow-up, and until then parity is proven on the committed fixture.
 
 **Verification:** Fixture parity test (Go scores within 1e-9 of Python, identical alarm runs and incidents in
 parity mode); table-driven and fuzz tests of the engine's invariants; a chaos test that SIGKILLs the binary

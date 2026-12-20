@@ -1,0 +1,112 @@
+[
+  {
+    "seed": 7,
+    "point": "phase2 k=1",
+    "anchor": 44.29435007132997,
+    "epochs": 20,
+    "events_caught": 9,
+    "auroc": 0.8806659545613766,
+    "etapr_f1": 0.217582720276322,
+    "false_alarms_per_day": 5.617831413040651,
+    "median_ttd_s": 47.0
+  },
+  {
+    "seed": 7,
+    "point": "frozen",
+    "anchor": 44.29435007132997,
+    "epochs": 20,
+    "events_caught": 8,
+    "auroc": 0.8806659545613766,
+    "etapr_f1": 0.151495780112695,
+    "false_alarms_per_day": 1.6853494239121953,
+    "median_ttd_s": 59.0
+  },
+  {
+    "seed": 8,
+    "point": "phase2 k=1",
+    "anchor": 51.62109500738734,
+    "epochs": 20,
+    "events_caught": 12,
+    "auroc": 0.8774018210906351,
+    "etapr_f1": 0.23398994507854445,
+    "false_alarms_per_day": 1.6853494239121953,
+    "median_ttd_s": 37.0
+  },
+  {
+    "seed": 8,
+    "point": "frozen",
+    "anchor": 51.62109500738734,
+    "epochs": 20,
+    "events_caught": 8,
+    "auroc": 0.8774018210906351,
+    "etapr_f1": 0.23111346056930895,
+    "false_alarms_per_day": 0.0,
+    "median_ttd_s": 60.5
+  },
+  {
+    "seed": 9,
+    "point": "phase2 k=1",
+    "anchor": 48.67307812467334,
+    "epochs": 20,
+    "events_caught": 9,
+    "auroc": 0.8846803356305387,
+    "etapr_f1": 0.30338952970710614,
+    "false_alarms_per_day": 3.932481989128456,
+    "median_ttd_s": 47.0
+  },
+  {
+    "seed": 9,
+    "point": "frozen",
+    "anchor": 48.67307812467334,
+    "epochs": 20,
+    "events_caught": 8,
+    "auroc": 0.8846803356305387,
+    "etapr_f1": 0.2666967483398155,
+    "false_alarms_per_day": 3.3706988478243907,
+    "median_ttd_s": 60.5
+  },
+  {
+    "seed": 10,
+    "point": "phase2 k=1",
+    "anchor": 50.82918128732126,
+    "epochs": 20,
+    "events_caught": 9,
+    "auroc": 0.8834129481205346,
+    "etapr_f1": 0.1930869431904122,
+    "false_alarms_per_day": 2.2471325652162606,
+    "median_ttd_s": 47.0
+  },
+  {
+    "seed": 10,
+    "point": "frozen",
+    "anchor": 50.82918128732126,
+    "epochs": 20,
+    "events_caught": 8,
+    "auroc": 0.8834129481205346,
+    "etapr_f1": 0.15328515583493174,
+    "false_alarms_per_day": 0.0,
+    "median_ttd_s": 60.5
+  },
+  {
+    "seed": 11,
+    "point": "phase2 k=1",
+    "anchor": 47.924278593985946,
+    "epochs": 18,
+    "events_caught": 10,
+    "auroc": 0.8815196222306281,
+    "etapr_f1": 0.2211014057387547,
+    "false_alarms_per_day": 3.3706988478243907,
+    "median_ttd_s": 50.0
+  },
+  {
+    "seed": 11,
+    "point": "frozen",
+    "anchor": 47.924278593985946,
+    "epochs": 18,
+    "events_caught": 7,
+    "auroc": 0.8815196222306281,
+    "etapr_f1": 0.15468526564279703,
+    "false_alarms_per_day": 1.1235662826081303,
+    "median_ttd_s": 47.0
+  }
+]

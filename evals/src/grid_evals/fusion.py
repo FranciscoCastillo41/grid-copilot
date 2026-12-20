@@ -1,0 +1,165 @@
+"""Alarm rules: single detectors and the ADR 0007 hybrids, all causal (no future second is used).
+
+Every alarm line is relative to a label-free *anchor*: the detector's stable 1-false-alarm/day threshold on
+the attack-free train tail (ADR 0006 rule). A rule's parameters (multipliers `k`, window `W`, weight `w`)
+are what calibration picks on labelled validation, and what transfers to a new dataset version.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+import numpy as np
+from grid_model.scoring import threshold_for_false_alarm_rate
+from pydantic import BaseModel, ConfigDict, Field
+
+from grid_evals.events import BoolArray, FloatArray, Track
+
+TRIPWIRE = "pca"
+CONFIRM = "cnn"
+LOG_FLOOR = 1e-9
+
+
+class _Rule(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Single(_Rule):
+    kind: Literal["single"] = "single"
+    detector: str
+    k: float
+
+
+class Cascade(_Rule):
+    """PCA alarms; the alarm is shown once the CNN has exceeded its own line within `window` s before the PCA
+    alarm started, or at any second since. It then lasts as long as the PCA alarm."""
+
+    kind: Literal["cascade"] = "cascade"
+    k_tripwire: float
+    k_confirm: float
+    window: int
+
+
+class And(_Rule):
+    """Each detector's alarm is held for `window` s after it last fired; alarm while both are held."""
+
+    kind: Literal["and"] = "and"
+    k_tripwire: float
+    k_confirm: float
+    window: int
+
+
+class Blend(_Rule):
+    """`w*z(log PCA) + (1-w)*z(log CNN)`, z on the train tail; alarm above `anchor + ln k` (k x anchor on the
+    exponential scale, so the same k grid applies)."""
+
+    kind: Literal["blend"] = "blend"
+    w: float
+    k: float
+
+
+Rule = Annotated[Single | Cascade | And | Blend, Field(discriminator="kind")]
+
+
+class Anchors(BaseModel):
+    """Label-free calibration from the train tail of the dataset version being scored."""
+
+    model_config = ConfigDict(frozen=True)
+    threshold: dict[str, float]  # detector -> stable 1 FA/day threshold on the train tail
+    log_mean: dict[str, float]
+    log_std: dict[str, float]
+
+
+def _finite_log(s: FloatArray) -> FloatArray:
+    return np.log(np.maximum(s, LOG_FLOOR))
+
+
+def compute_anchors(tail: list[Track], thresholds: dict[str, float]) -> Anchors:
+    mean: dict[str, float] = {}
+    std: dict[str, float] = {}
+    for name in thresholds:
+        logs = np.concatenate([_finite_log(t.scores[name]) for t in tail])
+        logs = logs[np.isfinite(logs)]
+        mean[name] = float(logs.mean())
+        std[name] = float(max(logs.std(), 1e-12))
+    return Anchors(threshold=dict(thresholds), log_mean=mean, log_std=std)
+
+
+def blend_score(track: Track, w: float, anchors: Anchors) -> FloatArray:
+    def z(name: str) -> FloatArray:
+        return (_finite_log(track.scores[name]) - anchors.log_mean[name]) / anchors.log_std[name]
+
+    if w == 1.0:  # a zero weight must not let the other detector's warm-up NaN through
+        return z(TRIPWIRE)
+    if w == 0.0:
+        return z(CONFIRM)
+    return w * z(TRIPWIRE) + (1 - w) * z(CONFIRM)
+
+
+def blend_anchor(tail: list[Track], w: float, anchors: Anchors, target_per_day: float = 1.0) -> float:
+    return threshold_for_false_alarm_rate([blend_score(t, w, anchors) for t in tail], target_per_day)
+
+
+def above(scores: FloatArray, line: float) -> BoolArray:
+    """NaN (no score yet) never alarms."""
+    return np.nan_to_num(scores, nan=-np.inf) > line
+
+
+def held(mask: BoolArray, window: int) -> BoolArray:
+    """True at t if `mask` was True at any second in [t - window, t]."""
+    if window == 0:
+        return mask
+    c = np.concatenate([[0], np.cumsum(mask)])
+    t = np.arange(mask.shape[0])
+    return (c[t + 1] - c[np.maximum(t - window, 0)]) > 0
+
+
+def cascade(trip: BoolArray, confirm: BoolArray, window: int) -> BoolArray:
+    n = trip.shape[0]
+    padded = np.concatenate([[False], trip, [False]]).astype(np.int8)
+    d = np.diff(padded)
+    starts = np.flatnonzero(d == 1)
+    stops = np.flatnonzero(d == -1)  # exclusive
+    # next_true[i] = first j >= i with confirm[j], else n.
+    idx = np.where(confirm, np.arange(n), n)
+    next_true = np.concatenate([np.minimum.accumulate(idx[::-1])[::-1], [n]])
+    u = next_true[np.maximum(starts - window, 0)]
+    ok = u < stops
+    begin = np.maximum(starts[ok], u[ok])
+    diff = np.zeros(n + 1, dtype=np.int64)
+    np.add.at(diff, begin, 1)
+    np.add.at(diff, stops[ok], -1)
+    return np.cumsum(diff[:-1]) > 0
+
+
+def alarm(rule: Rule, track: Track, anchors: Anchors, blend_line: float | None = None) -> BoolArray:
+    """Alarm mask of `rule` on one track. Blend needs its anchor (`blend_anchor`) for the rule's `w`."""
+    th = anchors.threshold
+    match rule:
+        case Single(detector=d, k=k):
+            return above(track.scores[d], k * th[d])
+        case Cascade(k_tripwire=kp, k_confirm=kc, window=w):
+            return cascade(
+                above(track.scores[TRIPWIRE], kp * th[TRIPWIRE]),
+                above(track.scores[CONFIRM], kc * th[CONFIRM]),
+                w,
+            )
+        case And(k_tripwire=kp, k_confirm=kc, window=w):
+            return held(above(track.scores[TRIPWIRE], kp * th[TRIPWIRE]), w) & held(
+                above(track.scores[CONFIRM], kc * th[CONFIRM]), w
+            )
+        case Blend(w=w, k=k):
+            if blend_line is None:
+                raise ValueError("blend rule needs its train-tail anchor")
+            return above(blend_score(track, w, anchors), blend_line + float(np.log(k)))
+
+
+def rule_score(rule: Rule, track: Track, anchors: Anchors) -> FloatArray | None:
+    """A continuous score for AUROC/AUPRC, where the rule has one."""
+    match rule:
+        case Single(detector=d):
+            return track.scores[d]
+        case Blend(w=w):
+            return blend_score(track, w, anchors)
+        case _:
+            return None

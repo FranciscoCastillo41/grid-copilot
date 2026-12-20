@@ -31,9 +31,9 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
     params hash closes it with `model_changed`, so no incident spans two models.
 - **Per-site calibration.** A plant can name its own `champion` (dataset version, scorer artifact, frozen
   params, each pinned by sha256); others use the global one. Events carry their plant's model reference and
-  line, and `/readyz` lists the model per plant. Motivation: the frozen HAI 21.03 line did not transfer to
-  HAI 23.05 in the Phase 3 final exam (PR 8: 13 of 52 attacks caught, 2.22 false alarms/day, eTaPR F1 0.221).
-  The procedure that produces a site calibration is a follow-up.
+  line, and `/readyz` lists the model per plant. Motivation: the frozen HAI 21.03 line did not transfer to HAI
+  23.05 in the Phase 3 final exam (run `hai-23.05-exam-20261219T230608Z`, PR 8: 13 of 52 attacks caught, 2.22
+  false alarms/day, eTaPR F1 0.221). The procedure that produces a site calibration is a follow-up.
 - **Audit trail.** Every event goes to the append-only `incident_events` table (triggers refuse UPDATE and
   DELETE). Each event carries the model artifact sha256, the Phase 3 params sha256
   (`45030e1a…` for HAI 21.03), the frozen run id, `k`, the anchor, the line, a score history and the top
@@ -69,7 +69,7 @@ curl -s -X POST localhost:8080/incidents/<id>/ack -d '{"operator":"me","verdict"
 docker compose up                                               # same stack, distroless non-root image
 ```
 
-Parity on full HAI data (on the Mac, after PR 6 merges and the exporter is wired to `fit_pipeline`):
+Parity on full HAI data (on the Mac, once the exporter is wired to `fit_pipeline`):
 
 ```bash
 bin/alerts parity -config my-hai.json -plant hai-test2 -reference test2_reference.csv
@@ -154,8 +154,8 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 
 - PCA only. A CNN or hybrid champion needs `serve/infer` (Rust, ONNX) and `score.v1`; the service refuses such
   a frozen rule rather than serving something else.
-- Full-HAI parity needs PR 6's `fit_pipeline` to export the real artifact. Until then, parity is proven on the
-  committed 600 s fixture.
+- Full-HAI parity needs the exporter wired to `fit_pipeline` (merged with PR 6) to export the real artifact.
+  Until then, parity is proven on the committed 600 s fixture.
 - Severity is derived from the score alone. Per-process grouping (P1–P4) and asset-based routing need tag
   metadata.
 - No OpenTelemetry traces yet (logs carry the incident id), and no Grafana dashboard JSON yet.

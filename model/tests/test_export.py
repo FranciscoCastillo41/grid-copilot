@@ -30,6 +30,8 @@ TOL = 1e-9
 # A second, fixed alarm line inside the test1 score range. The fixture-fitted PCA scores all of test1 far
 # above the frozen line, so this line is what gives the Go parity test several alarm runs to reproduce.
 TEST_LINE = 200.0
+# The 600 s fixture is too short for the production purge gap; 0 keeps the golden fit identical to before it.
+PURGE_S = 0
 
 
 def _frozen_k() -> float:
@@ -41,7 +43,7 @@ def _frozen_k() -> float:
 
 def _fit() -> tuple[dict[str, object], float, list[tuple[int, float, bool, bool]]]:
     train = load_split(FIXTURE, "train1", "21.03")
-    fit_raw, val_raw = time_split(train.segments, 0.15)
+    fit_raw, val_raw = time_split(train.segments, 0.15, PURGE_S)
     tags = varying_tags(fit_raw, train.tags)
     fit = [select(s, train.tags, tags) for s in fit_raw]
     val = [select(s, train.tags, tags) for s in val_raw]

@@ -32,3 +32,21 @@ Put personal preferences in `CLAUDE.local.md` and `.claude/settings.local.json` 
 2. Ask for a plan for the task; approve it.
 3. Let Claude implement in small steps with `just check-<component>`.
 4. `/verify`, then `/ship`. At the end of a phase, `/phase-gate <n>`.
+
+## License and data credit
+
+The code and documentation in this repository are licensed under the [Apache License 2.0](LICENSE).
+
+This project uses the **HAI (HIL-based Augmented ICS) security dataset** by the Affiliated Institute of ETRI,
+<https://github.com/icsdataset/hai>, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The dataset itself is not in this repository: `just fetch-hai` downloads it into the gitignored `data/raw/`.
+
+Two small samples of HAI 21.03 are committed as test fixtures. They are not covered by the Apache license; they
+stay under CC BY-SA 4.0, and so does anything derived from them:
+
+| Path | What it is | Changes from the original |
+|---|---|---|
+| `ingest/tests/fixtures/hai-21.03/` | 600-second slices of `train1` and `test1` | trimmed rows only |
+| `contracts/fixtures/sensor_frame/` | `sensor_frame.v1` Parquet built from those slices | converted by `ingest/` |
+
+Each folder has a `NOTICE.md` with the exact rows taken and the upstream commit.
