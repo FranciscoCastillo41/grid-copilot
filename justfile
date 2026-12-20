@@ -100,6 +100,14 @@ alerts config="serve/alerts/configs/fixture.json":
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
     bin/alerts serve -config {{config}}
 
+# Phase 4: make a random local API token for `docker compose up`. Its sha256 goes into the untracked .env (other
+# lines kept); the token itself is printed once and stored nowhere. Run again to rotate it.
+alerts-token:
+    @token=$(openssl rand -hex 32); hash=$(printf %s "$token" | shasum -a 256 | cut -d' ' -f1); \
+      touch .env; grep -v '^ALERTS_TOKEN_SHA256=' .env > .env.tmp || true; \
+      echo "ALERTS_TOKEN_SHA256=$hash" >> .env.tmp; mv .env.tmp .env; chmod 600 .env; \
+      echo "Bearer token for http://127.0.0.1:8080 (shown once): $token"
+
 # Phase 4: sensor-to-visible latency under load (results go in serve/BENCHMARKS.md).
 load-alerts plants="100" speed="1" seconds="30":
     cd serve/alerts && ALERTS_LOAD_PLANTS={{plants}} ALERTS_LOAD_SPEED={{speed}} ALERTS_LOAD_SECONDS={{seconds}} go test -run TestLoad -v -count=1 ./internal/app

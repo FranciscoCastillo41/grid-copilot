@@ -61,6 +61,36 @@ func TestAuthAndPlantChampion(t *testing.T) {
 	}
 }
 
+// TestTokenHashFromEnv: compose keeps the token hash out of the public repo and passes it in the environment.
+func TestTokenHashFromEnv(t *testing.T) {
+	body := strings.Replace(valid, `"store_path"`, `"http_addr":"0.0.0.0:8080","auth":{"tokens":[{"name":"local",`+
+		`"sha256_env":"ALERTS_TEST_TOKEN_SHA256","scope":"ack"}]},"store_path"`, 1)
+	t.Setenv("ALERTS_TEST_TOKEN_SHA256", hash64)
+	c, err := Load(write(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Auth.Tokens[0].SHA256 != hash64 {
+		t.Fatalf("token hash from env: %+v", c.Auth.Tokens[0])
+	}
+	t.Setenv("ALERTS_TEST_TOKEN_SHA256", "")
+	if _, err := Load(write(t, body)); err == nil || !strings.Contains(err.Error(), "ALERTS_TEST_TOKEN_SHA256 is not set") {
+		t.Fatalf("unset env must be refused, got %v", err)
+	}
+	both := strings.Replace(body, `"sha256_env"`, `"sha256":"`+hash64+`","sha256_env"`, 1)
+	if _, err := Load(write(t, both)); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("sha256 and sha256_env together must be refused, got %v", err)
+	}
+	t.Setenv("ALERTS_TOKEN_SHA256", "")
+	if _, err := Load("../../configs/compose.json"); err == nil {
+		t.Fatal("compose config must refuse to start without its token hash")
+	}
+	t.Setenv("ALERTS_TOKEN_SHA256", hash64)
+	if _, err := Load("../../configs/compose.json"); err != nil {
+		t.Fatalf("committed compose config: %v", err)
+	}
+}
+
 func TestLoadRefuses(t *testing.T) {
 	cases := map[string]string{
 		"unknown field":    strings.Replace(valid, `"store_path"`, `"surprise":1,"store_path"`, 1),
