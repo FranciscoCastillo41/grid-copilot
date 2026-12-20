@@ -1,0 +1,135 @@
+{
+  "protocol": "ADR 0012",
+  "source_run_id": "hai-23.05-recal-20261220T012743Z",
+  "git_sha": "c9e2c056b5b2f95d58893f1764291218383cc52e",
+  "dataset_version": "23.05",
+  "validation_splits": [
+    "test1"
+  ],
+  "choices": {
+    "pca": {
+      "name": "pca",
+      "rule": {
+        "kind": "single",
+        "detector": "pca",
+        "k": 1.037155044446192
+      },
+      "blend_line": null,
+      "val_f1": 0.09112709832134291,
+      "val_f1_guarded": 0.08883553421368547,
+      "val_false_alarms_per_day": 0.4658209285148184,
+      "feasible": true
+    },
+    "cnn": {
+      "name": "cnn",
+      "rule": {
+        "kind": "single",
+        "detector": "cnn",
+        "k": 8.0
+      },
+      "blend_line": null,
+      "val_f1": 0.0,
+      "val_f1_guarded": 0.0,
+      "val_false_alarms_per_day": 0.0,
+      "feasible": true
+    },
+    "zscore": {
+      "name": "zscore",
+      "rule": {
+        "kind": "single",
+        "detector": "zscore",
+        "k": 1.0
+      },
+      "blend_line": null,
+      "val_f1": 0.23681814025723985,
+      "val_f1_guarded": 0.23681814025723985,
+      "val_false_alarms_per_day": 0.9316418570296368,
+      "feasible": true
+    },
+    "iforest": {
+      "name": "iforest",
+      "rule": {
+        "kind": "single",
+        "detector": "iforest",
+        "k": 8.0
+      },
+      "blend_line": null,
+      "val_f1": 0.0,
+      "val_f1_guarded": 0.0,
+      "val_false_alarms_per_day": 0.0,
+      "feasible": true
+    },
+    "cascade": {
+      "name": "cascade",
+      "rule": {
+        "kind": "cascade",
+        "k_tripwire": 0.25,
+        "k_confirm": 0.6837841577631961,
+        "window": 60
+      },
+      "blend_line": null,
+      "val_f1": 0.19877883498674503,
+      "val_f1_guarded": 0.16440255901526504,
+      "val_false_alarms_per_day": 0.9316418570296368,
+      "feasible": true
+    },
+    "and": {
+      "name": "and",
+      "rule": {
+        "kind": "and",
+        "k_tripwire": 0.25,
+        "k_confirm": 0.764666844317735,
+        "window": 60
+      },
+      "blend_line": null,
+      "val_f1": 0.19684907243404492,
+      "val_f1_guarded": 0.18223282576661287,
+      "val_false_alarms_per_day": 0.4658209285148184,
+      "feasible": true
+    },
+    "blend": {
+      "name": "blend",
+      "rule": {
+        "kind": "blend",
+        "w": 0.4,
+        "k": 0.669452050612236
+      },
+      "blend_line": 7.357820861763596,
+      "val_f1": 0.141522378661248,
+      "val_f1_guarded": 0.1410315217677084,
+      "val_false_alarms_per_day": 0.9316418570296368,
+      "feasible": true
+    }
+  },
+  "best_fusion": "and",
+  "champion": "pca",
+  "champion_reason": "ADR 0012 item 9: champion unchanged from the frozen choice",
+  "site_id": "hai-23.05-test1",
+  "base_params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+  "anchors": {
+    "threshold": {
+      "pca": 23.8552192406205,
+      "cnn": 100.2357822906517,
+      "zscore": 15.513194172160002,
+      "iforest": 0.6100725767893891
+    },
+    "log_mean": {
+      "pca": 0.8554193154378685,
+      "cnn": 1.1614362936755311,
+      "zscore": 0.925809729393095,
+      "iforest": -0.7238100221832721
+    },
+    "log_std": {
+      "pca": 0.3182204210256261,
+      "cnn": 0.3210462774459763,
+      "zscore": 0.21798936914298708,
+      "iforest": 0.06615775923864155
+    }
+  },
+  "calibration": {
+    "split": "test1",
+    "events_used": 14,
+    "events_in_file": 14,
+    "run_id": "hai-23.05-recal-20261220T012743Z"
+  }
+}

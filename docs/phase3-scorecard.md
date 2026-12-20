@@ -83,3 +83,18 @@ Source: [`evals/results/hai-21.03-seeds.json`](../evals/results/hai-21.03-seeds.
   the train tail does not remove it, because seeds differ in *which* normal seconds spike, not only in scale.
 - Consequence: any CNN number is reported as a spread over seeds, never one run. The PCA champion has no seed
   (deterministic SVD), which is one more reason it stays champion.
+
+<!-- recal:start -->
+## HAI 23.05 recalibrated (not the exam)
+
+Follow-up study, [ADR 0012](adr/0012-per-site-recalibration-study.md), run `hai-23.05-recal-20261220T012743Z`, git `c9e2c05`, report [`evals/results/hai-23.05-recal.md`](../evals/results/hai-23.05-recal.md). The exam row above is unchanged. Each 23.05 test file calibrates the alarm line and the other file scores it; `n` is how many labelled attacks calibration saw. `n=0 exam rule` reproduces the exam rule on the same piles.
+
+| Point (PCA, cross-fitted, both 23.05 test files) | Attacks caught | False alarms/day | Median time to detect | eTaPR F1 |
+|---|---|---|---|---|
+| 23.05 recalibrated (not the exam), n=all | 8/52 | 1.27 [0.00, 2.77] | 32 [25, 75] s | 0.202 [0.085, 0.308] |
+| 23.05 recalibrated (not the exam), n=3 | 8/52 | 1.27 [0.00, 2.77] | 32 [25, 75] s | 0.201 [0.085, 0.306] |
+| 23.05 recalibrated (not the exam), n=1 | 0/52 | 0.00 [0.00, 0.00] | - s | 0.000 [0.000, 0.000] |
+| 23.05 recalibrated (not the exam), n=0 FA feedback | 8/52 | 1.27 [0.00, 2.77] | 32 [25, 75] s | 0.202 [0.085, 0.308] |
+| 23.05 recalibrated (not the exam), n=0 site anchor | 9/52 | 1.27 [0.00, 2.77] | 31 [25, 80] s | 0.205 [0.085, 0.312] |
+| 23.05 recalibrated (not the exam), n=0 exam rule | 13/52 | 2.22 [0.86, 3.83] | 70 [30, 121] s | 0.221 [0.094, 0.340] |
+<!-- recal:end -->
