@@ -224,3 +224,20 @@ def test_label_column_is_found_in_any_case(tmp_path: Path) -> None:
     [labelled] = pipeline_module.read_labels(tmp_path, "21.03", [t])
     assert labelled.labels is not None
     assert int(labelled.labels.sum()) == 10
+
+
+@pytest.mark.parametrize("plan_file", ["hai-22.04-layered-exam.yaml", "hai-23.05-layered-post-exam.yaml"])
+def test_committed_exam_plans_match_the_committed_frozen_file(plan_file: str) -> None:
+    """The exam refuses a hash mismatch at run time; catch it here first, before anyone fetches data."""
+    from grid_evals.pipeline import check_same_hyperparameters
+    from grid_evals.plan import load_plan
+
+    plan = load_plan(resolve(Path("evals/configs") / plan_file), ExamPlan)
+    frozen = Frozen.model_validate_json(resolve(plan.frozen).read_text())
+    assert frozen.params_sha256() == plan.expected_params_sha256
+    assert frozen.protocol == "ADR 0013"
+    assert set(plan.detectors) == set(plan.reference_detectors)
+    check_same_hyperparameters(plan.detectors, plan.reference_detectors)
+    assert plan.post_exam == plan_file.startswith("hai-23.05")
+    for path in plan.detectors.values():
+        assert plan.dataset_version in str(path)

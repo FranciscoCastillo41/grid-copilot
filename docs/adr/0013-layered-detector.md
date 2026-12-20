@@ -98,4 +98,15 @@ test files have no per-process labels, so per-process recall is not reported the
 vote against hand-worked masks; the pipeline test asserts held-out and exam labels are read only after the frozen
 file is written and that the PCA reference equals the committed champion.
 
-**Amendments after development** (none, yet; every later change is listed here with its reason).
+**Amendments after development** (none changes a design choice; each is listed so the record stays honest):
+- *Wording before any result:* "any other prefix is its own group" became "every other tag in one extra group, a
+  group needs ≥ 2 varying tags" (commit `76ae5b5`, before the first run).
+- *Development pass:* one run on 21.03 train + validation only (no held-out or exam data) checked that every layer
+  fits and scores. It showed the vote below PCA on validation (F1 0.47 vs 0.55). No layer, pair, lag, window or grid
+  was changed after it; the validation run below is the pre-registered design.
+- *Validation run:* `hai-21.03-layered-20261220T005004Z`, git `76ae5b5` (clean), parameters sha256 `eaafae90…`.
+  The PCA reference reproduces the committed held-out numbers exactly (F1 0.743, 21/25, 0.36 FA/day).
+- *Plans:* `evals/configs/hai-22.04-layered-exam.yaml` and `hai-23.05-layered-post-exam.yaml` pin that hash. The
+  22.04 files are verified against upstream's Git LFS SHA-256 (`scripts/hai-22.04.sha256`, read from the LFS
+  pointers; no 22.04 content was downloaded in development).
+- *Label column:* 22.04 names its label `Attack`; label lookup is now case-insensitive (`attack`, `label`).
