@@ -195,8 +195,21 @@ def model_section(kind: str) -> dict[str, Any]:
             "patience": 2,
             "threads": 1,
         },
+        "subsystem": {"kind": "subsystem", "explained_variance": 0.99, "group_quantile": 0.999},
+        "physics": {"kind": "physics", "lags": PHYSICS_LAGS, "pairs": PHYSICS_PAIRS},
+        "drift": {
+            "kind": "drift",
+            "window": 60,
+            "explained_variance": 0.99,
+            "lags": PHYSICS_LAGS,
+            "pairs": PHYSICS_PAIRS,
+        },
     }
     return sections[kind]
+
+
+PHYSICS_LAGS = [0, 5, 10, 15, 20]
+PHYSICS_PAIRS = [{"target": "P1_B", "inputs": ["P1_A"]}, {"target": "P1_D", "inputs": ["P1_A", "P1_C"]}]
 
 
 def write_config(ds: SyntheticDataset, kind: str, directory: Path, seed: int = 7) -> RunConfig:

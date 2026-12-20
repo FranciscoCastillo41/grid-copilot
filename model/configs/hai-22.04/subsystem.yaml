@@ -1,0 +1,17 @@
+# ADR 0013 layer. Hyperparameters are fixed in the ADR, identical across dataset versions.
+name: subsystem
+seed: 7
+dataset_version: "22.04"
+data:
+  root: data/processed/hai/22.04
+  train_splits: [train1, train2, train3, train4, train5, train6]
+  test_splits: [test1, test2, test3, test4]
+  val_fraction: 0.15
+  purge_seconds: 60
+scoring:
+  smooth_seconds: 10
+  target_false_alarms_per_day: 1.0
+model:
+  kind: subsystem
+  explained_variance: 0.99
+  group_quantile: 0.999

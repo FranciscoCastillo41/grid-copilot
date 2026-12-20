@@ -35,10 +35,10 @@ Published practice answers this with layers:
    - `pca` (exists): broken linear relationships across the plant.
    - `cnn` (exists): time-aware; a causal 1D-CNN forecaster over a 60 s window.
    - `subsystem` (new): one PCA per process (tag prefix `P1_` boiler, `P2_` turbine, `P3_` water treatment, `P4_`
-     HIL; any other prefix, e.g. 23.05's `x1001_…` DCS points, is its own group). A process is reconstructed from
-     its own tags only, so another process cannot explain an attack away. Group score = max per-tag residual in
-     train-tail standard deviations (as `pca`), divided by the group's 99.9th percentile on the train tail so groups
-     share a scale; layer score = the max over groups.
+     HIL; every other tag, e.g. 23.05's `x1001_…` DCS points, in one extra group; a group needs ≥ 2 varying
+     tags). A process is reconstructed from its own tags only, so another process cannot explain an attack away.
+     Group score = max per-tag residual in train-tail standard deviations (as `pca`), divided by the group's 99.9th
+     percentile on the train tail so groups share a scale; layer score = the max over groups.
    - `physics` (new): declared command → response and redundant-sensor pairs, each a linear model of the target on
      its inputs at lags {0, 1, 2, 3, 5, 10, 20, 30} s, fit by least squares on fit data. Score = max over pairs of
      the absolute residual in train-tail standard deviations. Pairs (identical names in 21.03, 22.04 and 23.05):
