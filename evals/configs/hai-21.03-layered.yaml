@@ -1,0 +1,23 @@
+# ADR 0013: the layered detector. Same piles as ADR 0009 (validation = test2 + test4, held-out = test1 + test3 +
+# test5, read once after freezing). The PCA reference is the committed champion, copied verbatim.
+name: hai-21.03-layered
+dataset_version: "21.03"
+data_root: data/processed/hai/21.03
+detectors:
+  pca: model/configs/pca.yaml
+  cnn: model/configs/cnn.yaml
+  subsystem: model/configs/subsystem.yaml
+  physics: model/configs/physics.yaml
+  drift: model/configs/drift.yaml
+layers: [pca, cnn, subsystem, physics, drift]
+diagnostics: [subsystem, physics, drift]
+reference_frozen: evals/frozen/hai-21.03.json
+validation_splits: [test2, test4]
+heldout_splits: [test1, test3, test5]
+bootstrap_resamples: 2000
+grid:
+  k_min: 0.25
+  k_max: 8.0
+  k_steps: 64
+  windows: [0, 30, 60, 120]
+  votes: [1, 2, 3]

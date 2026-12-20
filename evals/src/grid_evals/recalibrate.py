@@ -25,6 +25,7 @@ from grid_evals.fusion import (
     And,
     Blend,
     Cascade,
+    Layered,
     Rule,
     Single,
     alarm,
@@ -37,10 +38,10 @@ from grid_evals.pipeline import (
     SINGLES,
     Fitted,
     check_same_hyperparameters,
-    detector_record,
     fit_all,
     git_state,
     read_labels,
+    record_detectors,
     score_splits,
 )
 from grid_evals.plan import REPO_ROOT, Frozen, RecalPlan, SiteCalibration, SiteParams, resolve
@@ -119,6 +120,8 @@ def site_anchor_rules(frozen: dict[str, cal.Choice]) -> dict[str, Rule]:
                 rule = And(k_tripwire=1.0, k_confirm=1.0, window=w)
             case Blend(w=w):
                 rule = Blend(w=w, k=1.0)
+            case Layered():
+                rule = c.rule.model_copy(update={"k": 1.0})
         out[name] = rule
     return out
 
@@ -173,6 +176,9 @@ def calibrate_labelled(
                 out[name] = chosen.model_copy(update={"name": name})
             case Blend():
                 out[name] = cal.calibrate_blend(cal_tracks, fitted.tail, fitted.anchors, plan.grid)
+            case Layered():
+                # ADR 0012 studies the ADR 0009 frozen file, which has no layered rule.
+                raise ValueError(f"{name}: layered rules are outside the ADR 0012 study")
     return out
 
 
@@ -359,7 +365,7 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
         "diagnosis": diagnosis,
         "sites": sites,
         "candidates": [c for c in (*SINGLES, *FUSIONS) if c in choices],
-        "detectors": detector_record(fitted, git_sha, dirty),
+        "detectors": record_detectors(fitted, git_sha, dirty),
     }
     text = json.dumps(report, indent=2, default=str) + "\n"
     markdown = render_recal(report)

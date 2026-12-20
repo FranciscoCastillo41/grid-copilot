@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from grid_evals.etapr import pool, ranges
 from grid_evals.events import SECONDS_PER_DAY, FloatArray, Track, track_events
-from grid_evals.fusion import Anchors, And, Blend, Cascade, Rule, Single, alarm, blend_anchor
+from grid_evals.fusion import Anchors, And, Blend, Cascade, Layered, Rule, Single, alarm, blend_anchor
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +29,9 @@ class Grid(BaseModel):
     k_steps: int = Field(default=64, ge=3)
     windows: list[int] = Field(default_factory=lambda: [0, 30, 60, 120])
     blend_weights: list[float] = Field(default_factory=lambda: [round(0.1 * i, 1) for i in range(11)])
+    votes: list[int] = Field(
+        default_factory=lambda: [1, 2, 3], description="ADR 0013: layers that must agree"
+    )
     false_alarm_budget_per_day: float = 1.0
 
     def ks(self) -> FloatArray:
@@ -147,6 +150,29 @@ def calibrate_blend(val: list[Track], tail: list[Track], anchors: Anchors, grid:
         if best is None or _better(choice, best):
             best = choice
     assert best is not None
+    return best
+
+
+def calibrate_layered(
+    layers: list[str], val: list[Track], tail: list[Track], anchors: Anchors, grid: Grid
+) -> Choice:
+    """ADR 0013 vote: per (m, W), the guarded rule over the shared k; the best (m, W) wins on the same key."""
+    ks = grid.ks()
+    best: Choice | None = None
+    for m in grid.votes:
+        if m > len(layers):
+            continue
+        for w in grid.windows:
+            make: dict[tuple[int, ...], Rule] = {
+                (i,): Layered(layers=list(layers), m=m, window=w, k=float(k)) for i, k in enumerate(ks)
+            }
+            points = {i: evaluate(r, val, tail, anchors, None) for i, r in make.items()}
+            choice, _ = _pick("layered", (len(ks),), make, points, (0,), grid.false_alarm_budget_per_day)
+            log.info("layered m=%d window=%d guarded_f1=%.4f", m, w, choice.val_f1_guarded)
+            if best is None or _better(choice, best):
+                best = choice
+    if best is None:
+        raise ValueError(f"no vote size in {grid.votes} fits {len(layers)} layers")
     return best
 
 

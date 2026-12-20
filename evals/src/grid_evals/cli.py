@@ -1,4 +1,4 @@
-"""`evals validate | exam | recalibrate | seeds | compare-scores`."""
+"""`evals validate | layered | exam | recalibrate | seeds | compare-scores`."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 import typer
 
 from grid_evals.drift import compare_scores
+from grid_evals.layered import LayeredPlan, run_layered_validation
 from grid_evals.pipeline import run_exam, run_validation, seed_study
 from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, load_plan, resolve
 from grid_evals.recalibrate import run_recalibration
@@ -26,6 +27,14 @@ def validate(plan: Path, out: Path = RUNS) -> None:
     """Calibrate on labelled validation, freeze, score held-out once, pick the champion (ADR 0009)."""
     _logging()
     path = run_validation(load_plan(plan, ValidationPlan), resolve(out))
+    typer.echo(f"report: {path / 'report.md'}\nfrozen: {path / 'frozen.json'}")
+
+
+@app.command()
+def layered(plan: Path, out: Path = RUNS) -> None:
+    """ADR 0013: choose the layered vote on 21.03 validation, freeze, score held-out once against PCA."""
+    _logging()
+    path = run_layered_validation(load_plan(plan, LayeredPlan), resolve(out))
     typer.echo(f"report: {path / 'report.md'}\nfrozen: {path / 'frozen.json'}")
 
 

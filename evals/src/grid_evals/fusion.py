@@ -58,7 +58,18 @@ class Blend(_Rule):
     k: float
 
 
-Rule = Annotated[Single | Cascade | And | Blend, Field(discriminator="kind")]
+class Layered(_Rule):
+    """ADR 0013 k-of-n vote: layer i fires above `k x anchor_i`, each firing is held `window` s, and the alarm
+    is on while at least `m` layers are held. One shared `k`: the anchors already equalise the layers."""
+
+    kind: Literal["layered"] = "layered"
+    layers: list[str] = Field(min_length=1)
+    m: int = Field(ge=1)
+    window: int = Field(ge=0)
+    k: float
+
+
+Rule = Annotated[Single | Cascade | And | Blend | Layered, Field(discriminator="kind")]
 
 
 class Anchors(BaseModel):
@@ -132,6 +143,17 @@ def cascade(trip: BoolArray, confirm: BoolArray, window: int) -> BoolArray:
     return np.cumsum(diff[:-1]) > 0
 
 
+def layered_score(track: Track, layers: list[str], m: int, anchors: Anchors) -> FloatArray:
+    """The m-th largest of `score_i / anchor_i`: above k exactly when the vote with window 0 fires. NaN where
+    fewer than m layers have a score yet. With a hold (window > 0) the rule's alarms are not a threshold on
+    this score, so reports label its AUROC as that of the unheld vote statistic."""
+    ratios = np.column_stack(
+        [np.nan_to_num(track.scores[d], nan=-np.inf) / anchors.threshold[d] for d in layers]
+    )
+    mth = -np.sort(-ratios, axis=1)[:, m - 1]
+    return np.where(np.isfinite(mth), mth, np.nan)
+
+
 def alarm(rule: Rule, track: Track, anchors: Anchors, blend_line: float | None = None) -> BoolArray:
     """Alarm mask of `rule` on one track. Blend needs its anchor (`blend_anchor`) for the rule's `w`."""
     th = anchors.threshold
@@ -152,6 +174,11 @@ def alarm(rule: Rule, track: Track, anchors: Anchors, blend_line: float | None =
             if blend_line is None:
                 raise ValueError("blend rule needs its train-tail anchor")
             return above(blend_score(track, w, anchors), blend_line + float(np.log(k)))
+        case Layered(layers=layers, m=m, window=w, k=k):
+            votes = np.zeros(len(track), dtype=np.int64)
+            for d in layers:
+                votes += held(above(track.scores[d], k * th[d]), w)
+            return votes >= m
 
 
 def rule_score(rule: Rule, track: Track, anchors: Anchors) -> FloatArray | None:
@@ -161,5 +188,7 @@ def rule_score(rule: Rule, track: Track, anchors: Anchors) -> FloatArray | None:
             return track.scores[d]
         case Blend(w=w):
             return blend_score(track, w, anchors)
+        case Layered(layers=layers, m=m):
+            return layered_score(track, layers, m, anchors)
         case _:
             return None

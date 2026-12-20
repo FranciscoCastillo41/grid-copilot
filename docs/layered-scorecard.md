@@ -1,0 +1,53 @@
+# Layered detector scorecard (ADR 0013)
+
+Protocol: [ADR 0013](adr/0013-layered-detector.md), committed (`7fd2f44`) before any layered result. Same piles
+and choice rule as [ADR 0009](adr/0009-phase3-evaluation-protocol.md): every rule chosen on HAI 21.03 validation
+(test2 + test4, 25 attacks), frozen (parameters sha256 `eaafae90…`), then scored once on held-out (test1 + test3 +
+test5, 25 attacks). The PCA reference is the committed champion, copied verbatim. Intervals are 95% bootstrap CIs
+over attack events (2000 resamples); "minus PCA" columns are **paired** (same resamples for both rules).
+
+Run `hai-21.03-layered-20261220T005004Z`, git `76ae5b5`, report
+[`evals/results/hai-21.03-layered.md`](../evals/results/hai-21.03-layered.md).
+
+Held-out 21.03 is **not a clean test**: Phase 2 scored it in aggregate, and the ADR 0009 per-process held-out
+results and the 23.05 exam were known when the layers were designed. Nothing was tuned on it, and it decides only
+the champion. The clean test is HAI 22.04 (below).
+
+## Held-out 21.03
+
+| Candidate (frozen rule) | eTaPR F1 | Caught | FA/day | Median TTD | F1 minus PCA (paired) |
+|---|---|---|---|---|---|
+| **PCA** > 0.79 × anchor (champion) | 0.743 [0.651, 0.818] | 21/25 | 0.36 [0, 1.29] | 24 s | – |
+| Subsystem PCA > 0.84 × anchor | 0.748 [0.657, 0.822] | 21/25 | 0.72 [0, 2.09] | 24 s | +0.006 [−0.010, +0.033] |
+| Physics checks > 2.52 × anchor | 0.209 [0.054, 0.355] | 7/25 | 0.72 [0, 2.04] | 29 s | −0.534 [−0.698, −0.365] |
+| Slow drift > 4.13 × anchor | 0.000 | 7/25 | 0.00 [0, 1.47] | 65 s | −0.743 [−0.818, −0.651] |
+| **Layered**: ≥ 3 of 5 layers > 0.71 × anchor, held 120 s | 0.476 [0.292, 0.643] | **23/25** | 1.08 [0, 2.96] | **22 s** | **−0.267 [−0.460, −0.081]** |
+
+**Champion: PCA.** By the ADR 0007 rule the vote does not replace it.
+
+## What this says
+
+- **The vote catches more and sooner, but scores worse.** It catches 23 of 25 attacks (PCA 21), every multi-process
+  attack, and has a 22 s median detection time. Its unheld vote statistic (3rd-largest layer score / anchor) has
+  AUROC 0.964 against PCA's 0.951; the held alarm itself has no AUROC. But its eTaPR precision falls from
+  0.86 to 0.47 (point recall rises 0.48 to 0.76, point precision falls 0.84 to 0.54). The likely cause is the
+  120 s hold, which stretches alarms past the end of an attack, and eTaPR counts those tails against it. The paired F1 difference excludes zero, so this is a real loss, not noise.
+- **Subsystem PCA ties PCA** (+0.006, CI spans zero) with one more false alarm (2 vs 1; no clear difference). On validation it caught one more
+  P2 attack than PCA (4 of 6 vs 3) and one of the two P3-only attacks, which no ADR 0009 detector caught. That is the
+  dilution blind spot it was built for, but 25 events cannot separate it from PCA.
+- **The physics checks are precise but narrow**: few false alarms, 7 of 25 attacks. They watch 11 valve and flow
+  relationships in the boiler (P1) only (P1_PCV02D is constant in 21.03, so 1 of 12 pairs is skipped). An attack
+  that moves a setpoint makes the loop respond consistently, which a command-vs-response check cannot see; that
+  is our reading, not something we measured per attack.
+- **The drift layer does what it was built for and nothing else**: a 15-minute trailing mean reacts minutes after
+  short attacks start (median 65 s, alarms that run long after the attack), so eTaPR scores it zero. HAI 21.03 has
+  no slow-drift attacks; it is kept for the 22.04 exam, which the authors describe as stealthier.
+- This mirrors the published ensemble result (Wolsing et al. 2023): simple votes over mixed detectors are noisy,
+  and the gains in the literature came from weights tuned on the test data, which this protocol forbids.
+
+## Still to run, on the Mac (one command each)
+
+| Command | What | Status |
+|---|---|---|
+| `just layered-exam` | **Clean final exam on HAI 22.04** (never read): fetch from Kaggle, verify against upstream SHA-256, ingest, retrain, apply the frozen file, read labels once | not run |
+| `just layered-post-exam` | Frozen layered detector on HAI 23.05, labelled **post-exam, not a clean test** | not run |

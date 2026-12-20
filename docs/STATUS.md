@@ -18,6 +18,10 @@ labelled attacks, shift diagnosis; `just eval-recal` on the Mac writes `evals/re
 (tags, attack design, labels, cited research): `docs/why-21.03-and-23.05-differ.md`.
 Open: eval_report.v1 contract, ablations, CI regression gate, eTaPR goldens from the real reference.
 
+Layered detector (ADR 0013): subsystem PCA, physics checks, slow drift and a k-of-n vote, frozen on 21.03.
+Held-out: the vote catches 23/25 but eTaPR F1 0.476 vs PCA 0.743 (paired difference excludes zero); PCA stays
+champion (`docs/layered-scorecard.md`). Next: `just layered-exam` (HAI 22.04, clean) and `just layered-post-exam`.
+
 | Phase | Gate | Date |
 |---|---|---|
 | 1 Data pipeline | in progress | |

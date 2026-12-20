@@ -45,6 +45,10 @@ class ExamPlan(_Strict):
     reference_detectors: dict[str, Path] = Field(description="The configs of the frozen run, for comparison")
     results_dir: Path = Field(description="Committed results: the exam report and its lock are written here")
     bootstrap_resamples: int = Field(default=2000, ge=1000)
+    post_exam: bool = Field(
+        default=False, description="ADR 0013 item 7: labels already seen before the design; not a clean test"
+    )
+    notice: str | None = Field(default=None, description="Printed at the top of the report")
 
 
 def resolve(path: Path) -> Path:
@@ -73,7 +77,7 @@ class RecalPlan(_Strict):
     bootstrap_resamples: int = Field(default=2000, ge=1000)
 
 
-def load_plan[P: (ValidationPlan, ExamPlan, RecalPlan)](path: Path, kind: type[P]) -> P:
+def load_plan[P: ValidationPlan | ExamPlan | RecalPlan](path: Path, kind: type[P]) -> P:
     return kind.model_validate(yaml.safe_load(path.read_text()))
 
 

@@ -28,7 +28,7 @@ from grid_evals import calibrate as cal
 from grid_evals.drift import noise_sensitivity
 from grid_evals.events import PROCESSES, IntArray, Track
 from grid_evals.fusion import TRIPWIRE, Anchors, Blend, Rule, alarm, blend_anchor, compute_anchors, rule_score
-from grid_evals.metrics import Summary, ci_overlap, summarise
+from grid_evals.metrics import Summary, ci_overlap, paired, summarise
 from grid_evals.plan import ExamPlan, Frozen, ValidationPlan, file_sha256, resolve
 from grid_evals.report import render_markdown
 
@@ -100,7 +100,7 @@ def read_labels(data_root: Path, dataset_version: str, tracks: list[Track]) -> l
         if t.split not in cache:
             frame = open_split(resolve(data_root) / t.split, dataset_version)
             labels = frame.labels()
-            overall = next((c for c in ("attack", "label") if c in labels.columns), None)
+            overall = next((c for c in labels.columns if c.lower() in ("attack", "label")), None)
             if overall is None:
                 raise ValueError(f"{t.split}: no attack/label column")
             columns = [overall, *(f"attack_{p}" for p in PROCESSES if f"attack_{p}" in labels.columns)]
@@ -144,6 +144,23 @@ def summarise_all(
     return out
 
 
+def compare_to_reference(
+    choices: dict[str, cal.Choice], tracks: list[Track], fitted: Fitted, resamples: int
+) -> dict[str, dict[str, object]]:
+    """Paired bootstrap of every candidate against the PCA reference (`pca`), if the choices have one."""
+    if TRIPWIRE not in choices:
+        return {}
+    lines = _blend_lines(choices, fitted)
+    ref = [alarm(choices[TRIPWIRE].rule, t, fitted.anchors) for t in tracks]
+    out: dict[str, dict[str, object]] = {}
+    for name, c in choices.items():
+        if name == TRIPWIRE:
+            continue
+        p = paired(tracks, [alarm(c.rule, t, fitted.anchors, lines[name]) for t in tracks], ref, resamples)
+        out[name] = {**p.model_dump(), "verdict": p.verdict()}
+    return out
+
+
 def champion(summaries: dict[str, Summary], fusion: str) -> tuple[str, str]:
     """ADR 0007: the fusion replaces PCA only if its eTaPR F1 CI is clear of PCA's (and higher), or the CIs
     overlap and it has fewer false alarms/day."""
@@ -158,18 +175,18 @@ def champion(summaries: dict[str, Summary], fusion: str) -> tuple[str, str]:
     return TRIPWIRE, f"{fusion} does not beat PCA by the ADR 0007 rule on held-out"
 
 
-def _stamp(name: str, started: datetime) -> str:
+def stamp(name: str, started: datetime) -> str:
     return f"{name}-{started.strftime('%Y%m%dT%H%M%SZ')}"
 
 
-def detector_record(fitted: Fitted, git_sha: str, dirty: bool | None) -> dict[str, object]:
+def record_detectors(fitted: Fitted, git_sha: str, dirty: bool | None) -> dict[str, object]:
     """Detector provenance, with the run's own git state (read once at the start of the run)."""
     return {n: {**p.record(), "git_sha": git_sha, "git_dirty": dirty} for n, p in fitted.pipelines.items()}
 
 
 def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | None = None) -> Path:
     started = started or datetime.now(UTC)
-    run_id = _stamp(plan.name, started)
+    run_id = stamp(plan.name, started)
     out = out_root / run_id
     out.mkdir(parents=True, exist_ok=False)
     git_sha, dirty = git_state()
@@ -237,7 +254,7 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
         "champion": champ,
         "champion_reason": reason,
         "sensitivity": [s.model_dump() for s in sensitivity],
-        "detectors": detector_record(fitted, git_sha, dirty),
+        "detectors": record_detectors(fitted, git_sha, dirty),
     }
     (out / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
     (out / "report.md").write_text(render_markdown(report, choices))
@@ -263,7 +280,7 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
             )
     check_same_hyperparameters(plan.detectors, plan.reference_detectors)
     git_sha, dirty = git_state()
-    run_id = _stamp(plan.name, started)
+    run_id = stamp(plan.name, started)
     out = out_root / run_id
     out.mkdir(parents=True, exist_ok=False)
 
@@ -293,8 +310,9 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
     summary = summarise_all(frozen.choices, exam, fitted, plan.bootstrap_resamples)
     report = {
         "run_id": run_id,
-        "kind": "exam",
-        "protocol": "ADR 0009",
+        "kind": "post-exam (not a clean test)" if plan.post_exam else "exam",
+        "notice": plan.notice,
+        "protocol": frozen.protocol,
         "started_at": started.isoformat(),
         "git_sha": git_sha,
         "git_dirty": dirty,
@@ -305,9 +323,10 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
         "params_sha256": frozen.params_sha256(),
         "anchors": fitted.anchors.model_dump(),
         "piles": {"exam": {k: v.model_dump() for k, v in summary.items()}},
+        "comparisons": {"exam": compare_to_reference(frozen.choices, exam, fitted, plan.bootstrap_resamples)},
         "champion": frozen.champion,
         "champion_reason": frozen.champion_reason,
-        "detectors": detector_record(fitted, git_sha, dirty),
+        "detectors": record_detectors(fitted, git_sha, dirty),
     }
     text = json.dumps(report, indent=2, default=str) + "\n"
     markdown = render_markdown(report, frozen.choices)
@@ -341,7 +360,7 @@ def seed_study(plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root:
     """
     from grid_evals.fusion import Single  # local: keeps the module's public imports short
 
-    out = out_root / _stamp(f"{plan.name}-seeds", datetime.now(UTC))
+    out = out_root / stamp(f"{plan.name}-seeds", datetime.now(UTC))
     out.mkdir(parents=True, exist_ok=False)
     base = load_config(resolve(plan.detectors[CONFIRM_NAME]))
     rows: list[dict[str, object]] = []

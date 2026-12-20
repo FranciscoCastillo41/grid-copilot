@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from grid_evals.calibrate import Choice
-from grid_evals.fusion import And, Blend, Cascade, Rule, Single
+from grid_evals.fusion import And, Blend, Cascade, Layered, Rule, Single
 
 
 def describe(rule: Rule) -> str:
@@ -18,6 +18,8 @@ def describe(rule: Rule) -> str:
             return f"PCA > {kp:.2f}xanchor AND CNN > {kc:.2f}xanchor, each held {w} s"
         case Blend(w=w, k=k):
             return f"{w:.1f}*z(PCA) + {1 - w:.1f}*z(CNN) > anchor + ln {k:.2f}"
+        case Layered(layers=layers, m=m, window=w, k=k):
+            return f">= {m} of [{', '.join(layers)}] > {k:.2f}xanchor, each held {w} s"
 
 
 def _ci(x: dict[str, Any], fmt: str = "{:.2f}") -> str:
@@ -59,10 +61,27 @@ def type_table(pile: dict[str, dict[str, Any]]) -> list[str]:
     return lines
 
 
+def paired_table(rows: dict[str, dict[str, Any]]) -> list[str]:
+    lines = [
+        "Same bootstrap resamples for both rules; a difference counts only if its 95% CI excludes zero.",
+        "",
+        "| Candidate | eTaPR F1 minus PCA [95% CI] | FA/day minus PCA [95% CI] | Events caught minus PCA "
+        "| Verdict |",
+        "|---|---|---|---|---|",
+    ]
+    for name, r in rows.items():
+        lines.append(
+            f"| {name} | {_ci(r['etapr_f1'], '{:+.3f}')} | {_ci(r['false_alarms_per_day'], '{:+.2f}')} "
+            f"| {r['events_caught']:+d} | {r['verdict']} |"
+        )
+    return lines
+
+
 def render_markdown(report: dict[str, Any], choices: dict[str, Choice]) -> str:
     lines = [
         f"# Eval report `{report['run_id']}`",
         "",
+        *([f"> **{report['notice']}**", ""] if report.get("notice") else []),
         f"Kind: {report['kind']} * protocol {report['protocol']} * HAI {report['dataset_version']} * "
         f"git `{report['git_sha'][:7]}`{' (dirty)' if report['git_dirty'] else ''} * "
         f"parameters sha256 `{report['params_sha256'][:12]}`",
@@ -79,6 +98,15 @@ def render_markdown(report: dict[str, Any], choices: dict[str, Choice]) -> str:
         )
     for pile, results in report["piles"].items():
         lines += ["", f"## {pile.capitalize()} pile", "", *pile_table(results), "", *type_table(results)]
+    if any(isinstance(c.rule, Layered) and c.rule.window > 0 for c in choices.values()):
+        lines += [
+            "",
+            "AUROC of a held vote is that of its unheld statistic (m-th largest layer score / anchor), "
+            "not of the held alarm itself.",
+        ]
+    for pile, rows in (report.get("comparisons") or {}).items():
+        if rows:
+            lines += ["", f"## Paired against the PCA reference ({pile} pile)", "", *paired_table(rows)]
     lines += ["", f"**Champion:** {report['champion']}. {report['champion_reason']}", ""]
     if report.get("sensitivity"):
         lines += [
