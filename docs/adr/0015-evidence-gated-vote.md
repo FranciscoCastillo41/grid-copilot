@@ -50,6 +50,9 @@ that both are causal, and the pipeline test that held-out labels are read only a
 - *Development pass:* train + validation only, from the cached validation scores of the ADR 0013 dev pass
   (`evals/results/dev/hai-21.03-layered-v2-dev.log`). It showed the gated vote above the held vote on validation
   (0.497 vs 0.473) and still below PCA (0.547). Nothing was changed after it.
+- *Where the idea came from:* the gate was prompted by the ADR 0013 held-out diagnostics (precision 0.86 → 0.47).
+  The same tail shows on validation (ADR 0013 vote eTaPR precision 0.57 vs PCA 0.83), which is where the gate was
+  chosen, but held-out 21.03 can only rank it, not confirm it. Only HAI 22.04 can.
 - *Tie between the two votes:* `best_fusion` keeps the first on an exact tie, i.e. the ADR 0013 vote. There was none.
 - *Run:* `hai-21.03-layered-v2-20261220T013048Z`, git `df5e35a` (clean), parameters sha256 `a0508526…`. Declared
   vote: `layered_gated` (≥ 2 of 5 layers within 30 s at 1.17 × anchor, one firing now).

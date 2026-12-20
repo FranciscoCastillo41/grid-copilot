@@ -174,14 +174,15 @@ def calibrate_layered(
     gated: bool = False,
     name: str = "layered",
 ) -> Choice:
-    """ADR 0013 vote: per (m, W), the guarded rule over the shared k; the best (m, W) wins on the same key."""
+    """ADR 0013 vote (ADR 0015 if `gated`): per (m, W), the guarded rule over the shared k; the best (m, W)
+    wins on the same key."""
     ks = grid.ks()
+    cls = LayeredGated if gated else Layered
     best: Choice | None = None
     for m in grid.votes:
         if m > len(layers):
             continue
         for w in grid.windows:
-            cls = LayeredGated if gated else Layered
             make: dict[tuple[int, ...], Rule] = {
                 (i,): cls(layers=list(layers), m=m, window=w, k=float(k)) for i, k in enumerate(ks)
             }

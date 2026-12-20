@@ -154,8 +154,12 @@ def test_layered_run_freezes_the_vote_and_keeps_the_pca_champion_verbatim(
     assert "Paired against the PCA reference" in (out / "report.md").read_text()
 
 
+@pytest.mark.parametrize("gated", [False, True])
 def test_layered_reads_heldout_labels_only_after_freezing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layered_run: tuple[Path, Path, dict[str, Path], Path]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    layered_run: tuple[Path, Path, dict[str, Path], Path],
+    gated: bool,
 ) -> None:
     _, root, cfg, reference = layered_run
     runs = tmp_path / "runs"
@@ -168,7 +172,10 @@ def test_layered_reads_heldout_labels_only_after_freezing(
         return real(data_root, version, tracks)
 
     monkeypatch.setattr("grid_evals.layered.read_labels", recording)
-    run_layered_validation(_plan(root, cfg, reference), runs, started=T)
+    plan = _plan(root, cfg, reference)
+    if gated:
+        plan = plan.model_copy(update={"gated": True, "protocol": "ADR 0015", "heldout_label": "second look"})
+    run_layered_validation(plan, runs, started=T)
     assert events == ["test2,test4:open", "test1,test3:frozen"]
 
 
