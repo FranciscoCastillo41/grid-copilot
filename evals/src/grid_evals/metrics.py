@@ -251,9 +251,10 @@ def paired(
     eb = [track_events(t, b) for t, b in zip(tracks, alarms_b, strict=True)]
     f1 = pool([x.etapr for x in ea]).f1 - pool([x.etapr for x in eb]).f1
     normal = sum(x.normal_seconds for x in ea)
-    fa = (sum(x.false_alarms for x in ea) - sum(x.false_alarms for x in eb)) / normal * SECONDS_PER_DAY
+    fa_diff = sum(x.false_alarms for x in ea) - sum(x.false_alarms for x in eb)
+    fa = fa_diff / normal * SECONDS_PER_DAY if normal else 0.0
     return Paired(
         etapr_f1=_interval(f1, ra["f1"] - rb["f1"]),
-        false_alarms_per_day=_interval(fa if normal else 0.0, ra["fa_per_day"] - rb["fa_per_day"]),
+        false_alarms_per_day=_interval(fa, ra["fa_per_day"] - rb["fa_per_day"]),
         events_caught=int(sum(x.caught.sum() for x in ea) - sum(x.caught.sum() for x in eb)),
     )

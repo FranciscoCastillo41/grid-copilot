@@ -312,7 +312,7 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
         "run_id": run_id,
         "kind": "post-exam (not a clean test)" if plan.post_exam else "exam",
         "notice": plan.notice,
-        "protocol": "ADR 0009",
+        "protocol": frozen.protocol,
         "started_at": started.isoformat(),
         "git_sha": git_sha,
         "git_dirty": dirty,

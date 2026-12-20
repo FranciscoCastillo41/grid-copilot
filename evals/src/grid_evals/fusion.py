@@ -145,7 +145,8 @@ def cascade(trip: BoolArray, confirm: BoolArray, window: int) -> BoolArray:
 
 def layered_score(track: Track, layers: list[str], m: int, anchors: Anchors) -> FloatArray:
     """The m-th largest of `score_i / anchor_i`: above k exactly when the vote with window 0 fires. NaN where
-    fewer than m layers have a score yet."""
+    fewer than m layers have a score yet. With a hold (window > 0) the rule's alarms are not a threshold on
+    this score, so reports label its AUROC as that of the unheld vote statistic."""
     ratios = np.column_stack(
         [np.nan_to_num(track.scores[d], nan=-np.inf) / anchors.threshold[d] for d in layers]
     )

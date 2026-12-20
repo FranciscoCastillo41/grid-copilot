@@ -9,6 +9,10 @@ over attack events (2000 resamples); "minus PCA" columns are **paired** (same re
 Run `hai-21.03-layered-20261220T005004Z`, git `76ae5b5`, report
 [`evals/results/hai-21.03-layered.md`](../evals/results/hai-21.03-layered.md).
 
+Held-out 21.03 is **not a clean test**: Phase 2 scored it in aggregate, and the ADR 0009 per-process held-out
+results and the 23.05 exam were known when the layers were designed. Nothing was tuned on it, and it decides only
+the champion. The clean test is HAI 22.04 (below).
+
 ## Held-out 21.03
 
 | Candidate (frozen rule) | eTaPR F1 | Caught | FA/day | Median TTD | F1 minus PCA (paired) |
@@ -24,10 +28,11 @@ Run `hai-21.03-layered-20261220T005004Z`, git `76ae5b5`, report
 ## What this says
 
 - **The vote catches more and sooner, but scores worse.** It catches 23 of 25 attacks (PCA 21), every multi-process
-  attack, has the best AUROC (0.964 vs 0.951) and a 22 s median detection time. But its eTaPR precision falls from
+  attack, and has a 22 s median detection time. Its unheld vote statistic (3rd-largest layer score / anchor) has
+  AUROC 0.964 against PCA's 0.951; the held alarm itself has no AUROC. But its eTaPR precision falls from
   0.86 to 0.47 (point recall rises 0.48 to 0.76, point precision falls 0.84 to 0.54). The likely cause is the
   120 s hold, which stretches alarms past the end of an attack, and eTaPR counts those tails against it. The paired F1 difference excludes zero, so this is a real loss, not noise.
-- **Subsystem PCA ties PCA** (+0.006, CI spans zero) with twice the false alarms. On validation it caught one more
+- **Subsystem PCA ties PCA** (+0.006, CI spans zero) with one more false alarm (2 vs 1; no clear difference). On validation it caught one more
   P2 attack than PCA (4 of 6 vs 3) and one of the two P3-only attacks, which no ADR 0009 detector caught. That is the
   dilution blind spot it was built for, but 25 events cannot separate it from PCA.
 - **The physics checks are precise but narrow**: few false alarms, 7 of 25 attacks. They watch 11 valve and flow

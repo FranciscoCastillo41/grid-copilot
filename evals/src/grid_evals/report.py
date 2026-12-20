@@ -98,6 +98,12 @@ def render_markdown(report: dict[str, Any], choices: dict[str, Choice]) -> str:
         )
     for pile, results in report["piles"].items():
         lines += ["", f"## {pile.capitalize()} pile", "", *pile_table(results), "", *type_table(results)]
+    if any(isinstance(c.rule, Layered) and c.rule.window > 0 for c in choices.values()):
+        lines += [
+            "",
+            "AUROC of a held vote is that of its unheld statistic (m-th largest layer score / anchor), "
+            "not of the held alarm itself.",
+        ]
     for pile, rows in (report.get("comparisons") or {}).items():
         if rows:
             lines += ["", f"## Paired against the PCA reference ({pile} pile)", "", *paired_table(rows)]

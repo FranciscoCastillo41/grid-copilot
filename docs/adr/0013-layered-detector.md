@@ -47,7 +47,8 @@ Published practice answers this with layers:
      missing or constant on fit data is skipped and recorded (21.03 `P1_PCV02D` is constant).
    - `drift` (new): residual channels = the per-tag residuals of a plant-wide PCA plus the `physics` residuals. Each
      channel's trailing 900 s mean, in units of the standard deviation of that same trailing mean on fit data.
-     Score = max over channels; NaN until 900 s of a file have been seen (no score beats a guessed one).
+     Score = max over channels; NaN until 930 s of a file have been seen (900 s window after the 30 s physics
+     lag; no score beats a guessed one).
    All hyperparameters above are fixed here, not tuned.
 2. **Fusion: k-of-n vote.** Layer *i* fires when its score exceeds `k × anchor_i`; its firing is held `W` s; the
    alarm is on while at least `m` layers are held. One shared `k` (the anchors already equalise the layers' false
@@ -88,7 +89,8 @@ Published practice answers this with layers:
 - *Graph neural nets / transformers (GDN, Anomaly Transformer)*: heavier, and Kim et al. (AAAI '22) show many such
   gains vanish without point adjustment ([arXiv 2109.05257](https://arxiv.org/abs/2109.05257)).
 
-**Consequences:** Five detectors cost five fits (the CNN dominates: ~14 min on cloud CPU). The vote cannot be
+**Consequences:** Five detectors cost five fits (the CNN dominates; the whole 21.03 validation run took 5.5 min
+on a 4-core cloud CPU). The vote cannot be
 served by Phase 4 until the new layers are ported; until then a layered champion is evaluation-only. Layers are
 correlated (`subsystem` and `drift` reuse PCA ideas), so `m ≥ 2` votes are not independent evidence. 22.04's
 test files have no per-process labels, so per-process recall is not reported there.
@@ -102,7 +104,7 @@ file is written and that the PCA reference equals the committed champion.
 - *Wording before any result:* "any other prefix is its own group" became "every other tag in one extra group, a
   group needs ≥ 2 varying tags" (commit `76ae5b5`, before the first run).
 - *Development pass:* one run on 21.03 train + validation only (no held-out or exam data) checked that every layer
-  fits and scores. It showed the vote below PCA on validation (F1 0.47 vs 0.55). No layer, pair, lag, window or grid
+  fits and scores (script and log: `evals/results/dev/`, 2026-12-20 00:43–00:50 UTC). It showed the vote below PCA on validation (F1 0.47 vs 0.55). No layer, pair, lag, window or grid
   was changed after it; the validation run below is the pre-registered design.
 - *Validation run:* `hai-21.03-layered-20261220T005004Z`, git `76ae5b5` (clean), parameters sha256 `eaafae90…`.
   The PCA reference reproduces the committed held-out numbers exactly (F1 0.743, 21/25, 0.36 FA/day).
@@ -110,3 +112,7 @@ file is written and that the PCA reference equals the committed champion.
   22.04 files are verified against upstream's Git LFS SHA-256 (`scripts/hai-22.04.sha256`, read from the LFS
   pointers; no 22.04 content was downloaded in development).
 - *Label column:* 22.04 names its label `Attack`; label lookup is now case-insensitive (`attack`, `label`).
+- *Tie-breaks and guard, as the code runs:* within one (m, W) the ADR 0009 key applies (guarded F1, then fewer
+  false alarms, then larger `k`); across (m, W) an exact tie keeps the first in loop order (smaller `m`, then
+  smaller `W`). One `k` step on this grid is ±5.7%, so the knife-edge guard is ±5.7% rather than ADR 0009's ±5%.
+- *AUROC of the vote* is that of its unheld statistic (m-th largest layer score / anchor), labelled so in reports.

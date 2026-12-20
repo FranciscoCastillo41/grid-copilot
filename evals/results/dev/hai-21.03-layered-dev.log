@@ -1,0 +1,82 @@
+# ADR 0013 development pass: train + validation (test2, test4) only. Script (verbatim, kept as text): dev_val.py.txt beside this log.
+2026-12-20 00:43:17,628 grid_evals.pipeline fitting pca
+2026-12-20 00:43:17,819 grid_model.data loaded split=train1 rows=216001 segments=1
+2026-12-20 00:43:17,962 grid_model.data loaded split=train2 rows=226801 segments=1
+2026-12-20 00:43:18,272 grid_model.data loaded split=train3 rows=478801 segments=1
+2026-12-20 00:43:18,559 grid_model.data dropping 22 tags constant on fit data: ['P1_PCV02D', 'P1_PP01AD', 'P1_PP01AR', 'P1_PP01BD', 'P1_PP01BR', 'P1_PP02D', 'P1_PP02R', 'P1_STSP', 'P2_ASD', 'P2_AutoGO', 'P2_Emerg', 'P2_MSD', 'P2_ManualGO', 'P2_OnOff', 'P2_RTR', 'P2_TripEx', 'P2_VTR01', 'P2_VTR02', 'P2_VTR03', 'P2_VTR04', 'P3_LH', 'P3_LL']
+2026-12-20 00:43:21,393 grid_model.train threshold=23.7569 val_false_alarm_events=1
+2026-12-20 00:43:21,396 grid_evals.pipeline fitting cnn
+2026-12-20 00:43:21,539 grid_model.data loaded split=train1 rows=216001 segments=1
+2026-12-20 00:43:21,665 grid_model.data loaded split=train2 rows=226801 segments=1
+2026-12-20 00:43:21,958 grid_model.data loaded split=train3 rows=478801 segments=1
+2026-12-20 00:43:22,236 grid_model.data dropping 22 tags constant on fit data: ['P1_PCV02D', 'P1_PP01AD', 'P1_PP01AR', 'P1_PP01BD', 'P1_PP01BR', 'P1_PP02D', 'P1_PP02R', 'P1_STSP', 'P2_ASD', 'P2_AutoGO', 'P2_Emerg', 'P2_MSD', 'P2_ManualGO', 'P2_OnOff', 'P2_RTR', 'P2_TripEx', 'P2_VTR01', 'P2_VTR02', 'P2_VTR03', 'P2_VTR04', 'P3_LH', 'P3_LL']
+2026-12-20 00:43:40,026 grid_model.models.cnn epoch=0 train_loss=0.12271 val_loss=0.12792
+2026-12-20 00:43:53,030 grid_model.models.cnn epoch=1 train_loss=0.09774 val_loss=0.10039
+2026-12-20 00:44:09,185 grid_model.models.cnn epoch=2 train_loss=0.09414 val_loss=0.09729
+2026-12-20 00:44:21,780 grid_model.models.cnn epoch=3 train_loss=0.09120 val_loss=0.09437
+2026-12-20 00:44:34,098 grid_model.models.cnn epoch=4 train_loss=0.08689 val_loss=0.09159
+2026-12-20 00:44:45,811 grid_model.models.cnn epoch=5 train_loss=0.08455 val_loss=0.08800
+2026-12-20 00:45:04,611 grid_model.models.cnn epoch=6 train_loss=0.08482 val_loss=0.08837
+2026-12-20 00:45:35,117 grid_model.models.cnn epoch=7 train_loss=0.08215 val_loss=0.08678
+2026-12-20 00:46:04,097 grid_model.models.cnn epoch=8 train_loss=0.08066 val_loss=0.08505
+2026-12-20 00:46:31,882 grid_model.models.cnn epoch=9 train_loss=0.08002 val_loss=0.08522
+2026-12-20 00:46:51,003 grid_model.models.cnn epoch=10 train_loss=0.08017 val_loss=0.08504
+2026-12-20 00:47:02,915 grid_model.models.cnn epoch=11 train_loss=0.07866 val_loss=0.08330
+2026-12-20 00:47:14,921 grid_model.models.cnn epoch=12 train_loss=0.07755 val_loss=0.08258
+2026-12-20 00:47:26,984 grid_model.models.cnn epoch=13 train_loss=0.07605 val_loss=0.08142
+2026-12-20 00:47:39,196 grid_model.models.cnn epoch=14 train_loss=0.07476 val_loss=0.08040
+2026-12-20 00:47:51,701 grid_model.models.cnn epoch=15 train_loss=0.07471 val_loss=0.07946
+2026-12-20 00:48:04,374 grid_model.models.cnn epoch=16 train_loss=0.07345 val_loss=0.07874
+2026-12-20 00:48:17,283 grid_model.models.cnn epoch=17 train_loss=0.07376 val_loss=0.07985
+2026-12-20 00:48:30,019 grid_model.models.cnn epoch=18 train_loss=0.07463 val_loss=0.08154
+2026-12-20 00:48:42,313 grid_model.models.cnn epoch=19 train_loss=0.07158 val_loss=0.07819
+2026-12-20 00:49:03,718 grid_model.train threshold=44.2944 val_false_alarm_events=1
+2026-12-20 00:49:03,721 grid_evals.pipeline fitting subsystem
+2026-12-20 00:49:03,859 grid_model.data loaded split=train1 rows=216001 segments=1
+2026-12-20 00:49:03,988 grid_model.data loaded split=train2 rows=226801 segments=1
+2026-12-20 00:49:04,282 grid_model.data loaded split=train3 rows=478801 segments=1
+2026-12-20 00:49:04,540 grid_model.data dropping 22 tags constant on fit data: ['P1_PCV02D', 'P1_PP01AD', 'P1_PP01AR', 'P1_PP01BD', 'P1_PP01BR', 'P1_PP02D', 'P1_PP02R', 'P1_STSP', 'P2_ASD', 'P2_AutoGO', 'P2_Emerg', 'P2_MSD', 'P2_ManualGO', 'P2_OnOff', 'P2_RTR', 'P2_TripEx', 'P2_VTR01', 'P2_VTR02', 'P2_VTR03', 'P2_VTR04', 'P3_LH', 'P3_LL']
+2026-12-20 00:49:06,925 grid_model.train threshold=1.76436 val_false_alarm_events=1
+2026-12-20 00:49:06,929 grid_evals.pipeline fitting physics
+2026-12-20 00:49:07,096 grid_model.data loaded split=train1 rows=216001 segments=1
+2026-12-20 00:49:07,214 grid_model.data loaded split=train2 rows=226801 segments=1
+2026-12-20 00:49:07,498 grid_model.data loaded split=train3 rows=478801 segments=1
+2026-12-20 00:49:07,753 grid_model.data dropping 22 tags constant on fit data: ['P1_PCV02D', 'P1_PP01AD', 'P1_PP01AR', 'P1_PP01BD', 'P1_PP01BR', 'P1_PP02D', 'P1_PP02R', 'P1_STSP', 'P2_ASD', 'P2_AutoGO', 'P2_Emerg', 'P2_MSD', 'P2_ManualGO', 'P2_OnOff', 'P2_RTR', 'P2_TripEx', 'P2_VTR01', 'P2_VTR02', 'P2_VTR03', 'P2_VTR04', 'P3_LH', 'P3_LL']
+2026-12-20 00:49:10,668 grid_model.train threshold=15.5491 val_false_alarm_events=1
+2026-12-20 00:49:10,673 grid_evals.pipeline fitting drift
+2026-12-20 00:49:10,842 grid_model.data loaded split=train1 rows=216001 segments=1
+2026-12-20 00:49:10,974 grid_model.data loaded split=train2 rows=226801 segments=1
+2026-12-20 00:49:11,270 grid_model.data loaded split=train3 rows=478801 segments=1
+2026-12-20 00:49:11,530 grid_model.data dropping 22 tags constant on fit data: ['P1_PCV02D', 'P1_PP01AD', 'P1_PP01AR', 'P1_PP01BD', 'P1_PP01BR', 'P1_PP02D', 'P1_PP02R', 'P1_STSP', 'P2_ASD', 'P2_AutoGO', 'P2_Emerg', 'P2_MSD', 'P2_ManualGO', 'P2_OnOff', 'P2_RTR', 'P2_TripEx', 'P2_VTR01', 'P2_VTR02', 'P2_VTR03', 'P2_VTR04', 'P3_LH', 'P3_LL']
+2026-12-20 00:49:20,738 grid_model.train threshold=5.19063 val_false_alarm_events=1
+2026-12-20 00:49:20,812 grid_model.data loaded split=test2 rows=118801 segments=1
+2026-12-20 00:49:31,558 grid_model.data loaded split=test4 rows=39601 segments=1
+2026-12-20 00:49:36,072 grid_evals.calibrate layered m=1 window=0 guarded_f1=0.1672
+2026-12-20 00:49:37,162 grid_evals.calibrate layered m=1 window=30 guarded_f1=0.1494
+2026-12-20 00:49:38,249 grid_evals.calibrate layered m=1 window=60 guarded_f1=0.1887
+2026-12-20 00:49:39,333 grid_evals.calibrate layered m=1 window=120 guarded_f1=0.1224
+2026-12-20 00:49:39,674 grid_evals.calibrate layered m=2 window=0 guarded_f1=0.2321
+2026-12-20 00:49:40,763 grid_evals.calibrate layered m=2 window=30 guarded_f1=0.4420
+2026-12-20 00:49:41,857 grid_evals.calibrate layered m=2 window=60 guarded_f1=0.3870
+2026-12-20 00:49:42,942 grid_evals.calibrate layered m=2 window=120 guarded_f1=0.3856
+2026-12-20 00:49:43,282 grid_evals.calibrate layered m=3 window=0 guarded_f1=0.4200
+2026-12-20 00:49:44,389 grid_evals.calibrate layered m=3 window=30 guarded_f1=0.3617
+2026-12-20 00:49:45,497 grid_evals.calibrate layered m=3 window=60 guarded_f1=0.3805
+2026-12-20 00:49:46,601 grid_evals.calibrate layered m=3 window=120 guarded_f1=0.4604
+pca        Single(kind='single', detector='pca', k=0.7937005259840997)
+   F1 0.547 [0.405,0.685] caught 16/25 FA/d 0.56 auroc 0.8766352111074793 types {'P1': (10, 13), 'P2': (3, 6), 'P3': (0, 2), 'multi': (3, 4)}
+cnn        Single(kind='single', detector='cnn', k=6.076222093781307)
+   F1 0.043 [0.000,0.125] caught 1/25 FA/d 0.00 auroc 0.8806659545613766 types {'P1': (0, 13), 'P2': (1, 6), 'P3': (0, 2), 'multi': (0, 4)}
+subsystem  Single(kind='single', detector='subsystem', k=0.8385866370621349)
+   F1 0.582 [0.438,0.704] caught 18/25 FA/d 1.12 auroc 0.8231341031157919 types {'P1': (10, 13), 'P2': (4, 6), 'P3': (1, 2), 'multi': (3, 4)}
+physics    Single(kind='single', detector='physics', k=2.519842099789745)
+   F1 0.219 [0.050,0.364] caught 6/25 FA/d 0.00 auroc 0.7755648786498132 types {'P1': (4, 13), 'P2': (0, 6), 'P3': (0, 2), 'multi': (2, 4)}
+drift      Single(kind='single', detector='drift', k=4.13423113202811)
+   F1 0.000 [0.000,0.000] caught 4/25 FA/d 0.00 auroc 0.624129467714243 types {'P1': (1, 13), 'P2': (3, 6), 'P3': (0, 2), 'multi': (0, 4)}
+layered    Layered(kind='layered', layers=['pca', 'cnn', 'subsystem', 'physics', 'drift'], m=3, window=120, k=0.7110074136346594)
+   F1 0.473 [0.283,0.640] caught 17/25 FA/d 0.56 auroc 0.8891050535713748 types {'P1': (10, 13), 'P2': (4, 6), 'P3': (0, 2), 'multi': (3, 4)}
+cnn {'value': -0.5031645466910881, 'lo': -0.6744289250893627, 'hi': -0.3058855359518489} lower eTaPR F1
+subsystem {'value': 0.035273729514761265, 'lo': -0.01542866847344518, 'hi': 0.1129482357873857} no clear difference
+physics {'value': -0.32730505964606355, 'lo': -0.4770271247211935, 'hi': -0.17931535727469305} lower eTaPR F1
+drift {'value': -0.5465403128391315, 'lo': -0.6847337569785307, 'hi': -0.4049485177917514} lower eTaPR F1
+layered {'value': -0.0740386109038409, 'lo': -0.2265111985156059, 'hi': 0.07130540608952353} no clear difference
