@@ -147,7 +147,7 @@ def test_layered_run_freezes_the_vote_and_keeps_the_pca_champion_verbatim(
     rule = frozen.choices[LAYERED].rule
     assert isinstance(rule, Layered)
     assert rule.layers == LAYERS
-    assert frozen.protocol == "ADR 0015"
+    assert frozen.protocol == "ADR 0013"
     report = json.loads((out / "report.json").read_text())
     assert set(report["comparisons"]["heldout"]) == {"subsystem", "physics", "drift", LAYERED}
     assert report["params_sha256"] == frozen.params_sha256()
