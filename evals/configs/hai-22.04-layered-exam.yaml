@@ -1,0 +1,25 @@
+# ADR 0013 item 6: the layered detector's final exam on HAI 22.04 (never read before). Runs once, on the Mac
+# (`just layered-exam`). Every layer is retrained on 22.04 train1-6 with the 21.03 configs (same seed and
+# hyperparameters), anchors are recomputed on the 22.04 train tail, and the parameters frozen on 21.03
+# validation (evals/frozen/hai-21.03-layered.json) are applied as-is.
+name: hai-22.04-layered-exam
+dataset_version: "22.04"
+data_root: data/processed/hai/22.04
+detectors:
+  pca: model/configs/hai-22.04/pca.yaml
+  cnn: model/configs/hai-22.04/cnn.yaml
+  subsystem: model/configs/hai-22.04/subsystem.yaml
+  physics: model/configs/hai-22.04/physics.yaml
+  drift: model/configs/hai-22.04/drift.yaml
+exam_splits: [test1, test2, test3, test4]
+frozen: evals/frozen/hai-21.03-layered.json
+bootstrap_resamples: 2000
+# Refuse to run unless the frozen choices hash to what the 21.03 layered validation report recorded.
+expected_params_sha256: "eaafae909dfe3f443867faba5c922521a2e5d116a0cc28a0cc10021d12b2ad6c"
+reference_detectors:
+  pca: model/configs/pca.yaml
+  cnn: model/configs/cnn.yaml
+  subsystem: model/configs/subsystem.yaml
+  physics: model/configs/physics.yaml
+  drift: model/configs/drift.yaml
+results_dir: evals/results

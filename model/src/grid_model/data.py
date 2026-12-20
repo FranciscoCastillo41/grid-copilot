@@ -19,7 +19,7 @@ import polars as pl
 from sensor_frame import ContractError, Manifest, open_split, time_holdout
 from sensor_frame.contract import STEP_MS, TIMESTAMP
 
-# HAI 21.03 calls the overall label `attack`; HAI 23.05 label files call it `label`.
+# HAI 21.03 calls the overall label `attack`, 22.04 `Attack`, and 23.05 label files `label` (any case here).
 LABEL_COLUMNS = ("attack", "label")
 
 log = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ class Split:
 
 def label_column(manifest: Manifest) -> str | None:
     """The overall attack label of a split, or None if it has none."""
-    return next((c for c in LABEL_COLUMNS if c in manifest.labels), None)
+    return next((c for c in manifest.labels if c.lower() in LABEL_COLUMNS), None)
 
 
 def read_labels(root: Path, split: str, dataset_version: str) -> IntArray:

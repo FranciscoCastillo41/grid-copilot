@@ -75,7 +75,42 @@ class CNNConfig(_Strict):
     threads: int = Field(ge=1)
 
 
-ModelConfig = Annotated[ZScoreConfig | PCAConfig | IForestConfig | CNNConfig, Field(discriminator="kind")]
+Lag = Annotated[int, Field(ge=0, le=3600)]
+
+
+class PhysicsPair(_Strict):
+    """One declared relationship: `target` predicted from lagged `inputs` (ADR 0013)."""
+
+    target: str
+    inputs: list[str] = Field(min_length=1)
+
+
+class PhysicsConfig(_Strict):
+    kind: Literal["physics"] = "physics"
+    lags: list[Lag] = Field(min_length=1, description="Input lags in seconds (causal: never negative)")
+    pairs: list[PhysicsPair] = Field(min_length=1)
+
+
+class SubsystemConfig(_Strict):
+    kind: Literal["subsystem"] = "subsystem"
+    explained_variance: float = Field(gt=0.0, lt=1.0)
+    group_quantile: float = Field(
+        gt=0.0, lt=1.0, description="Each group's score is divided by this quantile of it on the train tail"
+    )
+
+
+class DriftConfig(_Strict):
+    kind: Literal["drift"] = "drift"
+    window: int = Field(ge=2, description="Trailing mean of each residual channel over this many seconds")
+    explained_variance: float = Field(gt=0.0, lt=1.0)
+    lags: list[Lag] = Field(min_length=1)
+    pairs: list[PhysicsPair] = Field(min_length=1)
+
+
+ModelConfig = Annotated[
+    ZScoreConfig | PCAConfig | IForestConfig | CNNConfig | SubsystemConfig | PhysicsConfig | DriftConfig,
+    Field(discriminator="kind"),
+]
 
 
 class RunConfig(_Strict):

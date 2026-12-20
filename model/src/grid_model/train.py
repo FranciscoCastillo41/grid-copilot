@@ -23,8 +23,11 @@ from grid_model.data import Normaliser, Segment, Split, load_split, select, time
 from grid_model.metrics import DetectionMetrics, SegmentResult, evaluate
 from grid_model.models.base import Detector, FloatArray
 from grid_model.models.cnn import CNNDetector
+from grid_model.models.drift import DriftDetector
 from grid_model.models.iforest import IForestDetector
 from grid_model.models.pca import PCADetector
+from grid_model.models.physics import PhysicsDetector
+from grid_model.models.subsystem import SubsystemDetector
 from grid_model.models.zscore import ZScoreDetector
 from grid_model.scoring import causal_moving_average, count_events, threshold_for_false_alarm_rate
 
@@ -41,7 +44,8 @@ class RunResult:
     metrics: DetectionMetrics
 
 
-def build_detector(config: RunConfig, n_tags: int) -> Detector:
+def build_detector(config: RunConfig, tags: list[str]) -> Detector:
+    """`tags` are the varying tags, in the column order the detector will see."""
     m = config.model
     match m.kind:
         case "zscore":
@@ -51,7 +55,13 @@ def build_detector(config: RunConfig, n_tags: int) -> Detector:
         case "iforest":
             return IForestDetector(m, config.seed)
         case "cnn":
-            return CNNDetector(m, config.seed, n_tags)
+            return CNNDetector(m, config.seed, len(tags))
+        case "subsystem":
+            return SubsystemDetector(m, config.seed, tags)
+        case "physics":
+            return PhysicsDetector(m, tags)
+        case "drift":
+            return DriftDetector(m, config.seed, tags)
 
 
 def _git(*args: str) -> str | None:
@@ -157,7 +167,7 @@ def fit_pipeline(config: RunConfig) -> FittedPipeline:
     val = [select(s, all_tags, tags) for s in val_raw]
     norm = Normaliser.fit(fit, tags)
 
-    detector = build_detector(config, len(tags))
+    detector = build_detector(config, tags)
     detector.fit([norm.transform(s.values) for s in fit], [norm.transform(s.values) for s in val])
 
     w = config.scoring.smooth_seconds

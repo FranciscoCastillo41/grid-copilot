@@ -1,0 +1,32 @@
+# ADR 0013 layer. Hyperparameters are fixed in the ADR, identical across dataset versions.
+name: physics
+seed: 7
+dataset_version: "21.03"
+data:
+  root: data/processed/hai/21.03
+  train_splits: [train1, train2, train3]
+  test_splits: [test1, test2, test3, test4, test5]
+  val_fraction: 0.15
+  purge_seconds: 60
+scoring:
+  smooth_seconds: 10
+  target_false_alarms_per_day: 1.0
+model:
+  kind: physics
+  lags: [0, 1, 2, 3, 5, 10, 20, 30]
+  pairs:
+    # Valve position follows its demand (positioner response).
+    - {target: P1_FCV01Z, inputs: [P1_FCV01D]}
+    - {target: P1_FCV02Z, inputs: [P1_FCV02D]}
+    - {target: P1_FCV03Z, inputs: [P1_FCV03D]}
+    - {target: P1_LCV01Z, inputs: [P1_LCV01D]}
+    - {target: P1_PCV01Z, inputs: [P1_PCV01D]}
+    - {target: P1_PCV02Z, inputs: [P1_PCV02D]}
+    # Redundant measurement: converted flow vs raw flow transmitter.
+    - {target: P1_FT01Z, inputs: [P1_FT01]}
+    - {target: P1_FT02Z, inputs: [P1_FT02]}
+    - {target: P1_FT03Z, inputs: [P1_FT03]}
+    # Process response: flow follows its control valve's position.
+    - {target: P1_FT01, inputs: [P1_FCV01Z]}
+    - {target: P1_FT02, inputs: [P1_FCV02Z]}
+    - {target: P1_FT03, inputs: [P1_FCV03Z]}
