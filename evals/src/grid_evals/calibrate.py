@@ -17,7 +17,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from grid_evals.etapr import pool, ranges
 from grid_evals.events import SECONDS_PER_DAY, FloatArray, Track, track_events
-from grid_evals.fusion import Anchors, And, Blend, Cascade, Layered, Rule, Single, alarm, blend_anchor
+from grid_evals.fusion import (
+    Anchors,
+    And,
+    Blend,
+    Cascade,
+    Layered,
+    LayeredGated,
+    Rule,
+    Single,
+    alarm,
+    blend_anchor,
+)
 
 log = logging.getLogger(__name__)
 
@@ -154,7 +165,14 @@ def calibrate_blend(val: list[Track], tail: list[Track], anchors: Anchors, grid:
 
 
 def calibrate_layered(
-    layers: list[str], val: list[Track], tail: list[Track], anchors: Anchors, grid: Grid
+    layers: list[str],
+    val: list[Track],
+    tail: list[Track],
+    anchors: Anchors,
+    grid: Grid,
+    *,
+    gated: bool = False,
+    name: str = "layered",
 ) -> Choice:
     """ADR 0013 vote: per (m, W), the guarded rule over the shared k; the best (m, W) wins on the same key."""
     ks = grid.ks()
@@ -163,12 +181,13 @@ def calibrate_layered(
         if m > len(layers):
             continue
         for w in grid.windows:
+            cls = LayeredGated if gated else Layered
             make: dict[tuple[int, ...], Rule] = {
-                (i,): Layered(layers=list(layers), m=m, window=w, k=float(k)) for i, k in enumerate(ks)
+                (i,): cls(layers=list(layers), m=m, window=w, k=float(k)) for i, k in enumerate(ks)
             }
             points = {i: evaluate(r, val, tail, anchors, None) for i, r in make.items()}
-            choice, _ = _pick("layered", (len(ks),), make, points, (0,), grid.false_alarm_budget_per_day)
-            log.info("layered m=%d window=%d guarded_f1=%.4f", m, w, choice.val_f1_guarded)
+            choice, _ = _pick(name, (len(ks),), make, points, (0,), grid.false_alarm_budget_per_day)
+            log.info("%s m=%d window=%d guarded_f1=%.4f", name, m, w, choice.val_f1_guarded)
             if best is None or _better(choice, best):
                 best = choice
     if best is None:

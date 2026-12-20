@@ -1,0 +1,26 @@
+# ADR 0015 (addendum to ADR 0013): the evidence-gated vote. Same layers, piles and grid as ADR 0013. Held-out
+# 21.03 is read for the second time (ADR 0013 read it once), after freezing, and is labelled so.
+name: hai-21.03-layered-v2
+dataset_version: "21.03"
+data_root: data/processed/hai/21.03
+detectors:
+  pca: model/configs/pca.yaml
+  cnn: model/configs/cnn.yaml
+  subsystem: model/configs/subsystem.yaml
+  physics: model/configs/physics.yaml
+  drift: model/configs/drift.yaml
+layers: [pca, cnn, subsystem, physics, drift]
+diagnostics: [subsystem, physics, drift]
+reference_frozen: evals/frozen/hai-21.03.json
+validation_splits: [test2, test4]
+heldout_splits: [test1, test3, test5]
+bootstrap_resamples: 2000
+grid:
+  k_min: 0.25
+  k_max: 8.0
+  k_steps: 64
+  windows: [0, 30, 60, 120]
+  votes: [1, 2, 3]
+gated: true
+protocol: "ADR 0015"
+heldout_label: "heldout (second look)"

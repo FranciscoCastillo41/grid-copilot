@@ -69,7 +69,18 @@ class Layered(_Rule):
     k: float
 
 
-Rule = Annotated[Single | Cascade | And | Blend | Layered, Field(discriminator="kind")]
+class LayeredGated(_Rule):
+    """ADR 0015: the ADR 0013 vote, and at least one layer above its line now. The hold lets layers that fire
+    a few seconds apart agree; the gate ends the alarm the second the last layer drops below its line."""
+
+    kind: Literal["layered_gated"] = "layered_gated"
+    layers: list[str] = Field(min_length=1)
+    m: int = Field(ge=1)
+    window: int = Field(ge=0)
+    k: float
+
+
+Rule = Annotated[Single | Cascade | And | Blend | Layered | LayeredGated, Field(discriminator="kind")]
 
 
 class Anchors(BaseModel):
@@ -154,6 +165,19 @@ def layered_score(track: Track, layers: list[str], m: int, anchors: Anchors) -> 
     return np.where(np.isfinite(mth), mth, np.nan)
 
 
+def vote(
+    track: Track, layers: list[str], m: int, window: int, k: float, anchors: Anchors, *, gated: bool
+) -> BoolArray:
+    """At least `m` layers fired within the last `window` s; if `gated`, also at least one is firing now."""
+    votes = np.zeros(len(track), dtype=np.int64)
+    now = np.zeros(len(track), dtype=np.bool_)
+    for d in layers:
+        firing = above(track.scores[d], k * anchors.threshold[d])
+        votes += held(firing, window)
+        now |= firing
+    return (votes >= m) & now if gated else votes >= m
+
+
 def alarm(rule: Rule, track: Track, anchors: Anchors, blend_line: float | None = None) -> BoolArray:
     """Alarm mask of `rule` on one track. Blend needs its anchor (`blend_anchor`) for the rule's `w`."""
     th = anchors.threshold
@@ -175,10 +199,9 @@ def alarm(rule: Rule, track: Track, anchors: Anchors, blend_line: float | None =
                 raise ValueError("blend rule needs its train-tail anchor")
             return above(blend_score(track, w, anchors), blend_line + float(np.log(k)))
         case Layered(layers=layers, m=m, window=w, k=k):
-            votes = np.zeros(len(track), dtype=np.int64)
-            for d in layers:
-                votes += held(above(track.scores[d], k * th[d]), w)
-            return votes >= m
+            return vote(track, layers, m, w, k, anchors, gated=False)
+        case LayeredGated(layers=layers, m=m, window=w, k=k):
+            return vote(track, layers, m, w, k, anchors, gated=True)
 
 
 def rule_score(rule: Rule, track: Track, anchors: Anchors) -> FloatArray | None:
@@ -188,7 +211,7 @@ def rule_score(rule: Rule, track: Track, anchors: Anchors) -> FloatArray | None:
             return track.scores[d]
         case Blend(w=w):
             return blend_score(track, w, anchors)
-        case Layered(layers=layers, m=m):
+        case Layered(layers=layers, m=m) | LayeredGated(layers=layers, m=m):
             return layered_score(track, layers, m, anchors)
         case _:
             return None
