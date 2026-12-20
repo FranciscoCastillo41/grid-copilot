@@ -1,6 +1,6 @@
 # Status
 
-Current phase: 3 (evals). Phases 1 and 2 merged; Phase 3 PR open; final exam (HAI 23.05) pending on the Mac.
+Current phase: 3 (evals). Phases 1, 2 and 3 merged. Final exam (HAI 23.05) run once on 2026-12-19: PCA 13/52 attacks, 2.22 FA/day, eTaPR F1 0.221 (`docs/phase3-scorecard.md`).
 Dataset: HAI 21.03 (ADR 0002); 23.05 label files supported for the exam. ADRs 0006, 0007, 0009 accepted.
 
 Open items, Phase 1 (see the roadmap in `ingest/README.md`): forward-fill policy, out-of-range checks,
