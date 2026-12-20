@@ -18,6 +18,11 @@ labelled attacks, shift diagnosis; `just eval-recal` on the Mac writes `evals/re
 (tags, attack design, labels, cited research): `docs/why-21.03-and-23.05-differ.md`.
 Open: eval_report.v1 contract, ablations, CI regression gate, eTaPR goldens from the real reference.
 
+Phase 4 (`serve/alerts`, ADR 0011): PCA scored in Go from `pca_scorer.v1` + frozen params (pinned by sha256), incident
+engine, append-only SQLite log, outbox webhooks, REST + SSE with an OpenAPI 3.1 contract (`alerts_api.v1`), scoped
+tokens and per-site calibration. Benchmarks in `serve/BENCHMARKS.md`. Open: full-HAI parity (wire the exporter to
+`fit_pipeline`), `docker compose up` on the Mac, Grafana JSON, the site calibration procedure.
+
 Layered detector (ADR 0013): subsystem PCA, physics checks, slow drift and a k-of-n vote, frozen on 21.03.
 Held-out: the vote catches 23/25 but eTaPR F1 0.476 vs PCA 0.743 (paired difference excludes zero); PCA stays
 champion (`docs/layered-scorecard.md`). Next: `just layered-exam` (HAI 22.04, clean) and `just layered-post-exam`.
@@ -27,7 +32,7 @@ champion (`docs/layered-scorecard.md`). Next: `just layered-exam` (HAI 22.04, cl
 | 1 Data pipeline | in progress | |
 | 2 Mini model | in progress: 1/6 DoD items pass (reproducibility) | 2026-12-19 |
 | 3 Evals | in progress: harness + 21.03 results; exam pending | 2026-12-19 |
-| 4 Serving | not started | |
+| 4 Serving | in progress: Go alert service built (ADR 0011); parity, chaos, load, race and fuzz tests pass; compose and full-HAI parity pending | 2026-12-20 |
 | Dashboard | not started | |
 | 5 Agents | not started | |
 | 6 Business case | not started | |

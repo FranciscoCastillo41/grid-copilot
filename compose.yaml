@@ -1,0 +1,18 @@
+# `docker compose up` runs the stack on the committed fixtures: the alert service replaying HAI test1 and one
+# synthetic plant. The repo is mounted read-only; only the store volume is writable.
+services:
+  alerts:
+    build: serve/alerts
+    read_only: true
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - ./contracts:/work/contracts:ro
+      - ./serve/alerts/configs:/work/serve/alerts/configs:ro
+      - alerts-data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/alerts", "healthcheck", "-url", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+volumes:
+  alerts-data:

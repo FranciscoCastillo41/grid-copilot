@@ -1,0 +1,56 @@
+{
+  "dataset_version": "21.03",
+  "artifact": {
+    "path": "/work/contracts/fixtures/pca_scorer/21.03/pca_scorer.json",
+    "sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82"
+  },
+  "frozen": {
+    "path": "/work/contracts/fixtures/pca_scorer/21.03/frozen_params.json",
+    "sha256": "d60bb398967627751a5fb22c360ba8ec31700d9be7119579feeb7834e3f0d0e0"
+  },
+  "store_path": "/data/alerts.db",
+  "http_addr": "0.0.0.0:8080",
+  "engine": {
+    "open_after_s": 5,
+    "clear_ratio": 0.8,
+    "clear_after_s": 120,
+    "high_ratio": 2,
+    "evidence_s": 60,
+    "top_tags": 5
+  },
+  "plants": [
+    {
+      "id": "hai-test1",
+      "source": {
+        "kind": "parquet",
+        "split_dir": "/work/contracts/fixtures/sensor_frame/21.03/test1",
+        "speed": 100
+      }
+    },
+    {
+      "id": "synthetic-01",
+      "source": {
+        "kind": "synth",
+        "speed": 100,
+        "frames": 3600,
+        "seed": 1,
+        "start_ts_ms": 1600000000000,
+        "attack_from": 600,
+        "attack_every": 900,
+        "attack_len": 90,
+        "offset": 12,
+        "noise": 0.3
+      },
+      "maintenance": [
+        {
+          "start": "2020-09-13T12:51:40Z",
+          "end": "2020-09-13T13:06:40Z",
+          "reason": "planned valve work"
+        }
+      ]
+    }
+  ],
+  "routes": [],
+  "exit_when_done": false,
+  "log_level": "info"
+}

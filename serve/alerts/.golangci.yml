@@ -1,0 +1,22 @@
+version: "2"
+linters:
+  enable:
+    - contextcheck
+    - errorlint
+    - gosec
+    - revive
+    - wrapcheck
+    - bodyclose
+    - noctx
+  settings:
+    wrapcheck:
+      # ctx.Err() is returned as is so callers can match context.Canceled.
+      ignore-sigs: [".Errorf(", "errors.New(", "errors.Unwrap(", "errors.Join(", ".Err()"]
+      ignore-package-globs:
+        - github.com/franciscocastillo41/grid-copilot/serve/alerts/*
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [wrapcheck, gosec, noctx, bodyclose, errcheck]
+formatters:
+  enable: [gofmt, goimports]

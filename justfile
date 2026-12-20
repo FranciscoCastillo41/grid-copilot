@@ -35,7 +35,8 @@ check-evals: (_py "evals")
 check-copilot: (_py "copilot")
 
 check-alerts:
-    [ -d serve/alerts ] || { echo "skip serve/alerts"; exit 0; }; cd serve/alerts && test -z "$(gofmt -l .)" && go vet ./... && golangci-lint run && go test -race ./... && govulncheck ./...
+    # govulncheck reads the built binary: its source mode cannot type-check the go1.27 standard library yet.
+    [ -d serve/alerts ] || { echo "skip serve/alerts"; exit 0; }; cd serve/alerts && test -z "$(gofmt -l .)" && go vet ./... && golangci-lint run && go test -race ./... && go build -o "${TMPDIR:-/tmp}/alerts-vulncheck" ./cmd/alerts && govulncheck -mode=binary "${TMPDIR:-/tmp}/alerts-vulncheck"
 
 check-dashboard:
     [ -d dashboard ] || { echo "skip dashboard"; exit 0; }; cd dashboard && pnpm exec biome ci . && pnpm exec tsc --noEmit && pnpm test --run
@@ -93,6 +94,15 @@ eval-recal:
 
 e2e:
     docker compose up -d --wait && (cd dashboard && pnpm exec playwright test); docker compose down
+
+# Phase 4: run the alert service (default: committed fixtures, HAI test1 + one synthetic plant) on :8080.
+alerts config="serve/alerts/configs/fixture.json":
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    bin/alerts serve -config {{config}}
+
+# Phase 4: sensor-to-visible latency under load (results go in serve/BENCHMARKS.md).
+load-alerts plants="100" speed="1" seconds="30":
+    cd serve/alerts && ALERTS_LOAD_PLANTS={{plants}} ALERTS_LOAD_SPEED={{speed}} ALERTS_LOAD_SECONDS={{seconds}} go test -run TestLoad -v -count=1 ./internal/app
 
 # ADR 0013: choose the layered vote on 21.03 validation, freeze, read held-out once, compare with the PCA champion.
 eval-layered:

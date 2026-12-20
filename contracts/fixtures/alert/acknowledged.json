@@ -1,0 +1,23 @@
+{
+  "schema": "alert.v1",
+  "incident_id": "96fbfd4c261c5b2a5192d9b1",
+  "kind": "acknowledged",
+  "plant": "plant-01",
+  "ts_ms": 1594103530000,
+  "start_ts_ms": 1594103501000,
+  "severity": "high",
+  "score": 0,
+  "peak_score": 6.5,
+  "line": 2.95,
+  "operator": "operator-1",
+  "note": "valve P1_FCV03 checked",
+  "verdict": "real",
+  "model": {
+    "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
+    "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+    "frozen_run_id": "hai-21.03-20261219T222456Z",
+    "dataset_version": "21.03",
+    "k": 0.7937005259840997,
+    "anchor": 3.720572698892121
+  }
+}
