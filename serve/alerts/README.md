@@ -67,7 +67,8 @@ bin/alerts serve -config serve/alerts/configs/fixture.json     # HAI test1 fixtu
 curl -s localhost:8080/incidents | jq
 curl -N localhost:8080/stream                                   # live events (SSE)
 curl -s -X POST localhost:8080/incidents/<id>/ack -d '{"operator":"me","verdict":"real"}'
-docker compose up                                               # same stack, distroless non-root image
+just alerts-token && docker compose up                          # same stack, distroless non-root image, 127.0.0.1 only
+curl -s -H "Authorization: Bearer <token>" localhost:8080/incidents   # compose's API needs the printed token
 ```
 
 Parity on full HAI data (on the Mac, once the exporter is wired to `fit_pipeline`):
@@ -160,6 +161,6 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 - Severity is derived from the score alone. Per-process grouping (P1–P4) and asset-based routing need tag
   metadata.
 - No OpenTelemetry traces yet (logs carry the incident id), and no Grafana dashboard JSON yet.
-- The Dockerfile and `compose.yaml` have not been built or run yet: the session that wrote them had no Docker
-  daemon. Run `docker compose up` on the Mac before ticking that DoD item.
+- `docker compose up` was first run on the Mac on 2026-12-19: healthy, `/healthz` and `/readyz` 200, the API 401
+  without the token and 200 with it. CI does not build the image, so a Dockerfile change needs that run again.
 - SQLite allows one writer process. A fleet-wide store would be Postgres behind the same `store` API.

@@ -52,11 +52,13 @@ type Engine struct {
 	Parity      bool    `json:"parity"` // reproduce Phase 3's raw alarm runs (ignores the knobs above)
 }
 
-// Token is an API credential: a name, the sha256 (hex) of the bearer token, and its scope.
+// Token is an API credential: a name, the sha256 (hex) of the bearer token, and its scope. SHA256Env names an
+// environment variable that holds the hash instead, so a committed config carries no credential.
 type Token struct {
-	Name   string `json:"name"`
-	SHA256 string `json:"sha256"`
-	Scope  string `json:"scope"` // read | ack
+	Name      string `json:"name"`
+	SHA256    string `json:"sha256"`
+	SHA256Env string `json:"sha256_env"`
+	Scope     string `json:"scope"` // read | ack
 }
 
 // Auth lists the API tokens. Empty means no authentication, which is only allowed on a loopback address.
@@ -260,7 +262,18 @@ func (c *Config) validateAuth() []error {
 		}
 	}
 	names := map[string]bool{}
-	for _, t := range c.Auth.Tokens {
+	for i := range c.Auth.Tokens {
+		t := &c.Auth.Tokens[i]
+		if t.SHA256Env != "" {
+			if t.SHA256 != "" {
+				errs = append(errs, fmt.Errorf("token %s: sha256 or sha256_env, not both", t.Name))
+				continue
+			}
+			if t.SHA256 = os.Getenv(t.SHA256Env); t.SHA256 == "" {
+				errs = append(errs, fmt.Errorf("token %s: %s is not set", t.Name, t.SHA256Env))
+				continue
+			}
+		}
 		if t.Name == "" || names[t.Name] {
 			errs = append(errs, fmt.Errorf("token name %q is empty or repeated", t.Name))
 		}

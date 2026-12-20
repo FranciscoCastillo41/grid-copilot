@@ -10,6 +10,15 @@
   },
   "store_path": "/data/alerts.db",
   "http_addr": "0.0.0.0:8080",
+  "auth": {
+    "tokens": [
+      {
+        "name": "local",
+        "sha256_env": "ALERTS_TOKEN_SHA256",
+        "scope": "ack"
+      }
+    ]
+  },
   "engine": {
     "open_after_s": 5,
     "clear_ratio": 0.8,

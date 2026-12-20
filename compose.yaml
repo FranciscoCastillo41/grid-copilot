@@ -5,6 +5,10 @@ services:
     build: serve/alerts
     read_only: true
     ports: ["127.0.0.1:8080:8080"]
+    # The service listens on 0.0.0.0 inside the container, so its API needs a token. Only the token's sha256
+    # comes in, from the untracked .env that `just alerts-token` writes.
+    environment:
+      ALERTS_TOKEN_SHA256: ${ALERTS_TOKEN_SHA256:?run 'just alerts-token' first}
     volumes:
       - ./contracts:/work/contracts:ro
       - ./serve/alerts/configs:/work/serve/alerts/configs:ro
