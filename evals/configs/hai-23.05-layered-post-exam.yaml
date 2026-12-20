@@ -1,0 +1,25 @@
+# ADR 0013 item 7: the frozen layered detector on HAI 23.05. POST-EXAM, NOT A CLEAN TEST: 23.05 labels were read
+# by the ADR 0009 exam before this design existed. Nothing is chosen from it. Runs once (`just layered-post-exam`).
+name: hai-23.05-layered-post-exam
+dataset_version: "23.05"
+data_root: data/processed/hai/23.05
+detectors:
+  pca: model/configs/hai-23.05/pca.yaml
+  cnn: model/configs/hai-23.05/cnn.yaml
+  subsystem: model/configs/hai-23.05/subsystem.yaml
+  physics: model/configs/hai-23.05/physics.yaml
+  drift: model/configs/hai-23.05/drift.yaml
+exam_splits: [test1, test2]
+frozen: evals/frozen/hai-21.03-layered.json
+bootstrap_resamples: 2000
+# Refuse to run unless the frozen choices hash to what the 21.03 layered validation report recorded.
+expected_params_sha256: "eaafae909dfe3f443867faba5c922521a2e5d116a0cc28a0cc10021d12b2ad6c"
+reference_detectors:
+  pca: model/configs/pca.yaml
+  cnn: model/configs/cnn.yaml
+  subsystem: model/configs/subsystem.yaml
+  physics: model/configs/physics.yaml
+  drift: model/configs/drift.yaml
+results_dir: evals/results
+post_exam: true
+notice: "Post-exam: HAI 23.05 labels were read before this detector was designed (ADR 0009 exam). Not a clean test; the clean test is HAI 22.04."

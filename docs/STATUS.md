@@ -19,6 +19,10 @@ engine, append-only SQLite log, outbox webhooks, REST + SSE with an OpenAPI 3.1 
 tokens and per-site calibration. Benchmarks in `serve/BENCHMARKS.md`. Open: full-HAI parity (wire the exporter to
 `fit_pipeline`), `docker compose up` on the Mac, Grafana JSON, the site calibration procedure.
 
+Layered detector (ADR 0013): subsystem PCA, physics checks, slow drift and a k-of-n vote, frozen on 21.03.
+Held-out: the vote catches 23/25 but eTaPR F1 0.476 vs PCA 0.743 (paired difference excludes zero); PCA stays
+champion (`docs/layered-scorecard.md`). Next: `just layered-exam` (HAI 22.04, clean) and `just layered-post-exam`.
+
 | Phase | Gate | Date |
 |---|---|---|
 | 1 Data pipeline | in progress | |

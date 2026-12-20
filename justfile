@@ -95,3 +95,23 @@ alerts config="serve/alerts/configs/fixture.json":
 # Phase 4: sensor-to-visible latency under load (results go in serve/BENCHMARKS.md).
 load-alerts plants="100" speed="1" seconds="30":
     cd serve/alerts && ALERTS_LOAD_PLANTS={{plants}} ALERTS_LOAD_SPEED={{speed}} ALERTS_LOAD_SECONDS={{seconds}} go test -run TestLoad -v -count=1 ./internal/app
+
+# ADR 0013: choose the layered vote on 21.03 validation, freeze, read held-out once, compare with the PCA champion.
+eval-layered:
+    cd evals && uv run evals layered configs/hai-21.03-layered.yaml
+
+# ADR 0013 item 6: the layered final exam on HAI 22.04, run ONCE on the Mac. Fetches 22.04 from the Kaggle mirror
+# (checked against upstream's LFS SHA-256), ingests it, retrains every layer, applies the committed frozen
+# parameters and reads the 22.04 labels once. Refuses a dirty tree or a second run.
+layered-exam:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the exam records the git SHA"; exit 1; }
+    scripts/fetch-hai-kaggle.sh
+    cd ingest && cargo run --release -q -p hai-cli -- ingest --input ../data/raw/hai-kaggle/hai-22.04 --out ../data/processed/hai --dataset-version 22.04
+    cd evals && uv run evals exam configs/hai-22.04-layered-exam.yaml
+
+# ADR 0013 item 7: the frozen layered detector on HAI 23.05. POST-EXAM, not a clean test (23.05 labels were read
+# before this design). Needs 23.05 already ingested, as `just final-exam` left it. Runs once.
+layered-post-exam:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    test -d data/processed/hai/23.05/test1 || { echo "ingest HAI 23.05 first (see just final-exam)"; exit 1; }
+    cd evals && uv run evals exam configs/hai-23.05-layered-post-exam.yaml

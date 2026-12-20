@@ -1,0 +1,42 @@
+"""Development only: train + validation (test2, test4). Never reads held-out or exam data."""
+
+import logging, pickle, sys, json
+from pathlib import Path
+from grid_evals import calibrate as cal
+from grid_evals.layered import LayeredPlan, reference_choice, LAYERED
+from grid_evals.pipeline import fit_all, read_labels, score_splits, summarise_all, compare_to_reference
+from grid_evals.plan import load_plan
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+plan = load_plan(Path(sys.argv[1]), LayeredPlan)
+cache = Path("/tmp/devscripts/val.pkl")
+if cache.exists():
+    fitted_anchors, tail, val = pickle.load(open(cache, "rb"))
+else:
+    fitted = fit_all(plan.detectors, plan.data_root, plan.dataset_version)
+    val = read_labels(
+        plan.data_root,
+        plan.dataset_version,
+        score_splits(fitted, plan.data_root, plan.dataset_version, plan.validation_splits),
+    )
+    fitted_anchors, tail = fitted.anchors, fitted.tail
+    pickle.dump((fitted_anchors, tail, val), open(cache, "wb"))
+
+
+class F:  # minimal stand-in for Fitted
+    anchors = fitted_anchors
+    tail = tail
+
+
+choices = {"pca": reference_choice(plan.reference_frozen)}
+for d in ["cnn", *plan.diagnostics]:
+    choices[d] = cal.calibrate_single(d, val, tail, fitted_anchors, plan.grid)
+choices[LAYERED] = cal.calibrate_layered(plan.layers, val, tail, fitted_anchors, plan.grid)
+s = summarise_all(choices, val, F, 1000)
+for n, c in choices.items():
+    x = s[n]
+    print(
+        f"{n:10s} {c.rule!r}\n   F1 {x.etapr_f1.value:.3f} [{x.etapr_f1.lo:.3f},{x.etapr_f1.hi:.3f}] caught {x.events_caught}/{x.events} FA/d {x.false_alarms_per_day.value:.2f} auroc {x.auroc} types {x.recall_by_type}"
+    )
+for n, r in compare_to_reference(choices, val, F, 1000).items():
+    print(n, r["etapr_f1"], r["verdict"])

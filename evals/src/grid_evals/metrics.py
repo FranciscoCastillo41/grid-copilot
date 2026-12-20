@@ -211,3 +211,50 @@ def ci_overlap(a: Interval, b: Interval) -> bool:
     if a.lo is None or a.hi is None or b.lo is None or b.hi is None:
         return True
     return a.lo <= b.hi and b.lo <= a.hi
+
+
+class Paired(BaseModel):
+    """`a - b` on the same bootstrap resamples (same event blocks for both rules), with 95% CIs."""
+
+    model_config = ConfigDict(frozen=True)
+    etapr_f1: Interval
+    false_alarms_per_day: Interval
+    events_caught: int  # a's caught minus b's caught, on the pile as is
+
+    def verdict(self) -> str:
+        """Plain words, only claiming what an interval that excludes zero supports."""
+        f1, fa = self.etapr_f1, self.false_alarms_per_day
+        parts: list[str] = []
+        if f1.lo is not None and f1.lo > 0:
+            parts.append("higher eTaPR F1")
+        elif f1.hi is not None and f1.hi < 0:
+            parts.append("lower eTaPR F1")
+        if fa.hi is not None and fa.hi < 0:
+            parts.append("fewer false alarms/day")
+        elif fa.lo is not None and fa.lo > 0:
+            parts.append("more false alarms/day")
+        return ", ".join(parts) if parts else "no clear difference"
+
+
+def paired(
+    tracks: list[Track],
+    alarms_a: list[BoolArray],
+    alarms_b: list[BoolArray],
+    resamples: int = BOOTSTRAP_RESAMPLES,
+    seed: int = BOOTSTRAP_SEED,
+) -> Paired:
+    """Paired bootstrap (ADR 0009 item 4): blocks depend on the labels only, so one seed draws the same blocks
+    for both rules and the difference is taken resample by resample."""
+    sa, sb = _block_stats(tracks, alarms_a), _block_stats(tracks, alarms_b)
+    ra, rb = _resampled(sa, resamples, seed), _resampled(sb, resamples, seed)
+    ea = [track_events(t, a) for t, a in zip(tracks, alarms_a, strict=True)]
+    eb = [track_events(t, b) for t, b in zip(tracks, alarms_b, strict=True)]
+    f1 = pool([x.etapr for x in ea]).f1 - pool([x.etapr for x in eb]).f1
+    normal = sum(x.normal_seconds for x in ea)
+    fa_diff = sum(x.false_alarms for x in ea) - sum(x.false_alarms for x in eb)
+    fa = fa_diff / normal * SECONDS_PER_DAY if normal else 0.0
+    return Paired(
+        etapr_f1=_interval(f1, ra["f1"] - rb["f1"]),
+        false_alarms_per_day=_interval(fa, ra["fa_per_day"] - rb["fa_per_day"]),
+        events_caught=int(sum(x.caught.sum() for x in ea) - sum(x.caught.sum() for x in eb)),
+    )
