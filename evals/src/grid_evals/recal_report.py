@@ -24,7 +24,8 @@ def _ci(x: dict[str, Any], fmt: str = "{:.2f}") -> str:
 
 
 def _rule(choice: dict[str, Any]) -> str:
-    return describe(Choice.model_validate(choice).rule)
+    c = Choice.model_validate(choice)
+    return describe(c.rule) + ("" if c.feasible else " (over the FA budget on calibration data)")
 
 
 def _fold_cell(entry: dict[str, Any], fold: str) -> str:

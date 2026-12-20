@@ -37,6 +37,7 @@ from grid_evals.pipeline import (
     SINGLES,
     Fitted,
     check_same_hyperparameters,
+    detector_record,
     fit_all,
     git_state,
     read_labels,
@@ -65,6 +66,9 @@ class Prefix:
 
 def file_events(tracks: list[Track]) -> list[tuple[int, int, int]]:
     """(track index, first, last) of every attack in a file, in time order."""
+    starts = [int(t.timestamps[0]) for t in tracks]
+    if starts != sorted(set(starts)):
+        raise ValueError("a file's tracks must be in time order")
     out = [(i, int(a), int(b)) for i, t in enumerate(tracks) for a, b in ranges(attack_mask(t)).tolist()]
     return sorted(out, key=lambda e: int(tracks[e[0]].timestamps[e[1]]))
 
@@ -87,22 +91,24 @@ def prefix(tracks: list[Track], n: int | None) -> Prefix:
     return Prefix([*head, tracks[ti].slice(0, cut)], n, len(events))
 
 
-def _choice(name: str, rule: Rule, blend_line: float | None = None) -> cal.Choice:
-    """A rule set without labels (n = 0 points): no validation scores to record."""
+def measured(name: str, rule: Rule, cal_tracks: list[Track], fitted: Fitted, budget: float) -> cal.Choice:
+    """A rule set without attack labels (n = 0), with its calibration-file score for the record."""
+    line = blend_anchor(fitted.tail, rule.w, fitted.anchors) if isinstance(rule, Blend) else None
+    p = cal.evaluate(rule, cal_tracks, fitted.tail, fitted.anchors, line)
     return cal.Choice(
         name=name,
         rule=rule,
-        blend_line=blend_line,
-        val_f1=0.0,
-        val_f1_guarded=0.0,
-        val_false_alarms_per_day=0.0,
-        feasible=True,
+        blend_line=line,
+        val_f1=p.f1,
+        val_f1_guarded=p.f1,
+        val_false_alarms_per_day=p.fa_day,
+        feasible=p.fa_day <= budget,
     )
 
 
-def site_anchor(frozen: dict[str, cal.Choice]) -> dict[str, cal.Choice]:
+def site_anchor_rules(frozen: dict[str, cal.Choice]) -> dict[str, Rule]:
     """Every multiplier set to 1: each detector's own 1 FA/day line on this site's train tail."""
-    out: dict[str, cal.Choice] = {}
+    out: dict[str, Rule] = {}
     for name, c in frozen.items():
         match c.rule:
             case Single(detector=d):
@@ -113,7 +119,7 @@ def site_anchor(frozen: dict[str, cal.Choice]) -> dict[str, cal.Choice]:
                 rule = And(k_tripwire=1.0, k_confirm=1.0, window=w)
             case Blend(w=w):
                 rule = Blend(w=w, k=1.0)
-        out[name] = _choice(name, rule)
+        out[name] = rule
     return out
 
 
@@ -162,7 +168,9 @@ def calibrate_labelled(
                 out[name] = cal.calibrate_single(d, cal_tracks, fitted.tail, fitted.anchors, plan.grid)
             case Cascade(window=w) | And(window=w):
                 pair_grid = plan.grid.model_copy(update={"k_steps": plan.pair_k_steps, "windows": [w]})
-                out[name] = cal.calibrate_pair(name, cal_tracks, fitted.tail, fitted.anchors, pair_grid)
+                kind = "cascade" if isinstance(c.rule, Cascade) else "and"
+                chosen = cal.calibrate_pair(kind, cal_tracks, fitted.tail, fitted.anchors, pair_grid)
+                out[name] = chosen.model_copy(update={"name": name})
             case Blend():
                 out[name] = cal.calibrate_blend(cal_tracks, fitted.tail, fitted.anchors, plan.grid)
     return out
@@ -175,9 +183,11 @@ def choose_fold(
 
     Sees the calibration file only."""
     n_events = len(file_events(cal_tracks))
+    budget = plan.grid.false_alarm_budget_per_day
+    anchor = site_anchor_rules(frozen)
     points: dict[str, tuple[int, dict[str, cal.Choice]]] = {
         EXAM_RULE: (0, frozen),
-        SITE_ANCHOR: (0, site_anchor(frozen)),
+        SITE_ANCHOR: (0, {k: measured(k, r, cal_tracks, fitted, budget) for k, r in anchor.items()}),
         FA_FEEDBACK: (0, fa_feedback(frozen, cal_tracks, fitted, plan.grid)),
     }
     for n in plan.budgets:
@@ -231,6 +241,11 @@ def _rules(choices: dict[str, cal.Choice]) -> dict[str, Any]:
 
 def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None = None) -> Path:
     started = started or datetime.now(UTC)
+    results = resolve(plan.results_dir)
+    if plan.name.endswith("-exam") or any(results.glob(f"{plan.name}-*.lock")):
+        raise ValueError(
+            f"{plan.name}: that name belongs to an exam; the study must not overwrite exam files"
+        )
     frozen = Frozen.model_validate_json(resolve(plan.frozen).read_text())
     if frozen.params_sha256() != plan.expected_params_sha256:
         raise ValueError(f"{plan.frozen}: parameters sha256 {frozen.params_sha256()} != plan")
@@ -277,16 +292,15 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
             entry["pooled"] = {k: v.model_dump() for k, v in pooled.items()}
         points[label] = entry
 
+    # In-sample ceiling: each file scored by the rules chosen on all of its own labels (the n = all choices).
     ceiling = {
-        f: {
+        cal_file: {
             k: v.model_dump()
             for k, v in evaluate_set(
-                [(calibrate_labelled(labelled[f], fitted, choices, plan), labelled[f])],
-                fitted,
-                plan.bootstrap_resamples,
+                [(chosen[fold][ALL][1], labelled[cal_file])], fitted, plan.bootstrap_resamples
             ).items()
         }
-        for f in plan.files
+        for fold, (cal_file, _) in folds.items()
     }
     headline = {f: chosen[fold][ALL][1][HEADLINE].rule for fold, (_, f) in folds.items()}
     diagnosis = diagnose(
@@ -316,7 +330,12 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
             site_id=f"hai-{plan.dataset_version}-{cal_file}",
             base_params_sha256=plan.expected_params_sha256,
             anchors=fitted.anchors,
-            calibration=SiteCalibration(split=cal_file, events_used=used, events_in_file=used, run_id=run_id),
+            calibration=SiteCalibration(
+                split=cal_file,
+                events_used=used,
+                events_in_file=len(file_events(labelled[cal_file])),
+                run_id=run_id,
+            ),
         )
         path = sites_dir / f"{site.site_id}.json"
         path.write_text(site.model_dump_json(indent=2) + "\n")
@@ -340,10 +359,10 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
         "diagnosis": diagnosis,
         "sites": sites,
         "candidates": [c for c in (*SINGLES, *FUSIONS) if c in choices],
+        "detectors": detector_record(fitted, git_sha, dirty),
     }
     text = json.dumps(report, indent=2, default=str) + "\n"
     markdown = render_recal(report)
-    results = resolve(plan.results_dir)
     results.mkdir(parents=True, exist_ok=True)
     for directory, stem in ((out, "report"), (results, plan.name)):
         (directory / f"{stem}.json").write_text(text)

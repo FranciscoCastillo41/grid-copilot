@@ -17,7 +17,9 @@ how many labels calibration needs.
 **Decision:**
 
 1. **The exam result is untouched.** This study writes only `evals/results/hai-23.05-recal.{json,md}`,
-   `evals/sites/*.json` and its own run directory. It never reads or writes the exam lock or the exam report, and
+   `evals/sites/*.json`, its own run directory, and a fenced block (`<!-- recal:start -->` … `<!-- recal:end -->`)
+   appended to `docs/phase3-scorecard.md` below the exam row. It refuses a plan name that belongs to an exam. It
+   never reads or writes the exam lock or the exam report, and
    it is labelled "23.05 recalibrated (not the exam)" everywhere it appears. The ADR 0009 exam numbers remain the
    headline of Phase 3.
 2. **Same detectors, retrained exactly as the exam did.** 23.05 train1–4, the 21.03 hyperparameters and seed, the
@@ -63,7 +65,9 @@ how many labels calibration needs.
    `base_params_sha256` (the 21.03 frozen hash it replaces) and the calibration provenance (file, events used,
    run id). Site ids are `hai-23.05-test1` and `hai-23.05-test2` (the file it was calibrated on). The champion
    stays PCA.
-10. **One command on the Mac:** `just eval-recal` (fetches and ingests 23.05 only if missing).
+10. **One command on the Mac:** `just eval-recal`. It needs 23.05 already ingested, as `just final-exam` left it
+    (the HAI GitHub LFS fetch is over quota, so the data comes from the Kaggle mirror by hand), and refuses a dirty
+    tree so the recorded git SHA is the code that ran.
 
 **Alternatives considered:**
 - *Recalibrate on both exam files and report that:* in-sample; it is kept only as the ceiling in item 6.

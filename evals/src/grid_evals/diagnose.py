@@ -114,8 +114,11 @@ def diagnose(
             normal_sum += z[~attack].sum(axis=0)
             normal_n += int((~attack).sum())
             mask = alarm(headline[f], t, fitted.anchors)
+            prev_end = -1
             for first, last in ranges(attack).tolist():
-                pre = z[max(0, first - PRE_EVENT_S) : first]
+                # Baseline: up to 300 s before the attack, never reaching into the previous one.
+                pre = z[max(0, first - PRE_EVENT_S, prev_end + 1) : first]
+                prev_end = last
                 base = pre.mean(axis=0) if pre.shape[0] else tail_mean
                 dev = np.abs(z[first : last + 1].mean(axis=0) - base)
                 top = tags[int(np.argmax(dev))]

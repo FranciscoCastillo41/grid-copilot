@@ -162,7 +162,7 @@ def _stamp(name: str, started: datetime) -> str:
     return f"{name}-{started.strftime('%Y%m%dT%H%M%SZ')}"
 
 
-def _record(fitted: Fitted, git_sha: str, dirty: bool | None) -> dict[str, object]:
+def detector_record(fitted: Fitted, git_sha: str, dirty: bool | None) -> dict[str, object]:
     """Detector provenance, with the run's own git state (read once at the start of the run)."""
     return {n: {**p.record(), "git_sha": git_sha, "git_dirty": dirty} for n, p in fitted.pipelines.items()}
 
@@ -237,7 +237,7 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
         "champion": champ,
         "champion_reason": reason,
         "sensitivity": [s.model_dump() for s in sensitivity],
-        "detectors": _record(fitted, git_sha, dirty),
+        "detectors": detector_record(fitted, git_sha, dirty),
     }
     (out / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
     (out / "report.md").write_text(render_markdown(report, choices))
@@ -307,7 +307,7 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
         "piles": {"exam": {k: v.model_dump() for k, v in summary.items()}},
         "champion": frozen.champion,
         "champion_reason": frozen.champion_reason,
-        "detectors": _record(fitted, git_sha, dirty),
+        "detectors": detector_record(fitted, git_sha, dirty),
     }
     text = json.dumps(report, indent=2, default=str) + "\n"
     markdown = render_markdown(report, frozen.choices)

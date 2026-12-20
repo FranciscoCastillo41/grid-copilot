@@ -11,8 +11,10 @@ import numpy as np
 import pytest
 import synthetic
 
+from grid_evals.calibrate import Choice, Grid
 from grid_evals.events import Track
-from grid_evals.pipeline import run_validation
+from grid_evals.fusion import Anchors, Cascade, Single
+from grid_evals.pipeline import Fitted, run_validation
 from grid_evals.plan import Frozen, RecalPlan, SiteParams, ValidationPlan
 from grid_evals.recal_report import SCORECARD_END, SCORECARD_START
 from grid_evals.recalibrate import (
@@ -20,6 +22,7 @@ from grid_evals.recalibrate import (
     EXAM_RULE,
     FA_FEEDBACK,
     SITE_ANCHOR,
+    fa_feedback,
     file_events,
     prefix,
     run_recalibration,
@@ -215,3 +218,84 @@ def test_fold_choices_do_not_depend_on_the_evaluation_file(
     again = json.loads((other / "report.json").read_text())
     for label, entry in report["points"].items():
         assert again["points"][label]["folds"]["A"]["choices"] == entry["folds"]["A"]["choices"], label
+
+
+def _fitted_for(tail_scores: list[float]) -> Fitted:
+    scores = np.array(tail_scores)
+    tail = [Track("tail", 1000 * np.arange(len(tail_scores), dtype=np.int64), {"pca": scores, "cnn": scores})]
+    anchors = Anchors(threshold={"pca": 1.0, "cnn": 1.0}, log_mean={"pca": 0.0}, log_std={"pca": 1.0})
+    return Fitted({}, tail, anchors)
+
+
+def _spiky(n: int, spikes: dict[int, float], attack: tuple[int, int] | None = None) -> Track:
+    scores = np.zeros(n)
+    for i, v in spikes.items():
+        scores[i] = v
+    labels = np.zeros(n, dtype=np.int64)
+    if attack is not None:
+        labels[attack[0] : attack[1]] = 1
+    return Track("cal", 1000 * np.arange(n, dtype=np.int64), {"pca": scores}, labels)
+
+
+GRID = Grid(k_min=1.0, k_max=8.0, k_steps=4)  # k = 1, 2, 4, 8
+
+
+def test_fa_feedback_takes_the_lowest_k_whose_neighbours_meet_the_budget() -> None:
+    # One day of normal time, spikes at 1.5 and 3: k = 1 -> 2 FAs, k = 2 -> 1, k = 4 and 8 -> 0.
+    day = 86_400
+    cal_track = _spiky(day, {10: 1.5, 5000: 3.0, 9000: 50.0}, attack=(8990, 9010))
+    fitted = _fitted_for([0.0] * 100)
+    frozen = {
+        "pca": Choice(
+            name="pca",
+            rule=Single(detector="pca", k=0.5),
+            val_f1=0,
+            val_f1_guarded=0,
+            val_false_alarms_per_day=0,
+            feasible=True,
+        )
+    }
+    chosen = fa_feedback(frozen, [cal_track], fitted, GRID)["pca"]
+    # k = 2 meets the budget but its neighbour k = 1 does not; k = 4 is the first whose neighbours all do.
+    assert isinstance(chosen.rule, Single)
+    assert chosen.rule.k == pytest.approx(4.0)
+    assert chosen.feasible
+
+
+def test_fa_feedback_falls_back_to_the_largest_k_and_says_so() -> None:
+    cal_track = _spiky(86_400, {i: 100.0 for i in range(0, 86_400, 3600)})
+    frozen = {
+        "pca": Choice(
+            name="pca",
+            rule=Single(detector="pca", k=0.5),
+            val_f1=0,
+            val_f1_guarded=0,
+            val_false_alarms_per_day=0,
+            feasible=True,
+        )
+    }
+    chosen = fa_feedback(frozen, [cal_track], _fitted_for([0.0] * 100), GRID)["pca"]
+    assert isinstance(chosen.rule, Single)
+    assert chosen.rule.k == pytest.approx(8.0)
+    assert not chosen.feasible
+
+
+def test_fa_feedback_moves_only_the_tripwire_of_a_cascade() -> None:
+    n = 86_400
+    track = Track(
+        "cal",
+        1000 * np.arange(n, dtype=np.int64),
+        {"pca": np.zeros(n), "cnn": np.zeros(n)},
+        np.zeros(n, dtype=np.int64),
+    )
+    fitted = _fitted_for([0.0] * 100)
+    rule = Cascade(k_tripwire=0.5, k_confirm=0.7, window=60)
+    frozen = {
+        "cascade": Choice(
+            name="cascade", rule=rule, val_f1=0, val_f1_guarded=0, val_false_alarms_per_day=0, feasible=True
+        )
+    }
+    chosen = fa_feedback(frozen, [track], fitted, GRID)["cascade"].rule
+    assert isinstance(chosen, Cascade)
+    assert (chosen.k_confirm, chosen.window) == (0.7, 60)
+    assert chosen.k_tripwire == pytest.approx(1.0)
