@@ -24,7 +24,8 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
     `clear_after_s` seconds at or below `clear_ratio × line`, so flags close together become one incident.
   - `high_ratio`: severity escalates once the peak reaches `high_ratio × line`.
   - `merge_gap_s` (grouping across clears): a new alarm within this many seconds of a clear emits `reopened`
-    on the same incident id instead of paging a new one.
+    on the same incident id instead of paging a new one. A reopened incident needs a new acknowledgement and
+    is routed again (routes default to `opened`, `reopened` and `escalated`).
   - `hold_on_nan`: a second with no score holds the current state, so a dropped tag cannot clear an alarm.
   - Per-plant maintenance windows: nothing opens inside them, and suppressed seconds are counted.
   - A gap in the 1 Hz stream closes an open incident (`stream_gap`). A restart under a different model or

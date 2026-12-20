@@ -139,3 +139,16 @@ def test_problem_codes_are_closed() -> None:
     bad = {"type": "about:blank", "title": "x", "status": 400, "code": "something_new"}
     with pytest.raises(ValidationError):
         v.validate(bad)
+
+
+def test_problem_examples_match_their_response() -> None:
+    for path, ops in _spec()["paths"].items():
+        for method, op in ops.items():
+            if method == "parameters":
+                continue
+            for code, resp in op.get("responses", {}).items():
+                media = resp.get("content", {}).get("application/problem+json")
+                if media:
+                    ex = media["example"]
+                    assert ex["status"] == int(code), f"{method} {path} {code}"
+                    assert ex["type"].endswith(ex["code"]), f"{method} {path} {code}"

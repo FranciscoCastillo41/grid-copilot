@@ -215,3 +215,42 @@ func TestListPagesFiltersAndReopen(t *testing.T) {
 		t.Fatalf("summary %+v", sum)
 	}
 }
+
+// TestReopenNeedsANewAck: an incident acknowledged as a false alarm that comes back within merge_gap_s is open
+// again (listed under status=open, routed by default) and can be acknowledged again.
+func TestReopenNeedsANewAck(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Opened, 2000)}}}, allRoutes); err != nil {
+		t.Fatal(err)
+	}
+	if _, created, err := s.Acknowledge(ctx, "i1", "op", "", "false_alarm"); err != nil || !created {
+		t.Fatalf("first ack: %v %v", created, err)
+	}
+	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Cleared, 9000),
+		ev("i1", incident.Reopened, 20000)}}}, allRoutes); err != nil {
+		t.Fatal(err)
+	}
+	inc, err := s.Get(ctx, "i1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inc.Status != StatusOpen || inc.Acked || inc.Verdict != "" || inc.LastTS != 20000 {
+		t.Fatalf("reopened incident: %+v", inc)
+	}
+	page, _, err := s.List(ctx, Filter{Status: StatusOpen})
+	if err != nil || len(page) != 1 {
+		t.Fatalf("status=open: %v %v", page, err)
+	}
+	st, created, err := s.Acknowledge(ctx, "i1", "op2", "", "real")
+	if err != nil || !created || st.Event.Verdict != "real" {
+		t.Fatalf("second ack: %+v %v %v", st, created, err)
+	}
+	if _, created, _ := s.Acknowledge(ctx, "i1", "op3", "", "unsure"); created {
+		t.Fatal("a repeat ack of the same episode wrote twice")
+	}
+	page, _, err = s.List(ctx, Filter{Status: StatusAcknowledged})
+	if err != nil || len(page) != 1 || page[0].Verdict != "real" {
+		t.Fatalf("status=acknowledged: %+v %v", page, err)
+	}
+}

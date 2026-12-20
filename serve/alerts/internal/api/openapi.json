@@ -228,12 +228,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:invalid_cursor",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "cursor must be a next_cursor from a previous page",
+                  "code": "invalid_cursor",
+                  "instance": "/incidents"
                 }
               }
             }
@@ -246,12 +246,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
+                  "instance": "/incidents"
                 }
               }
             }
@@ -264,12 +264,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:store_error",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "the incident store is unavailable",
+                  "code": "store_error",
+                  "instance": "/incidents"
                 }
               }
             }
@@ -359,11 +359,11 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
+                  "type": "urn:grid-copilot:alerts:problem:invalid_view",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "view must be full or summary",
+                  "code": "invalid_view",
                   "instance": "/incidents/0123456789abcdef01234567"
                 }
               }
@@ -377,11 +377,11 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
                   "instance": "/incidents/0123456789abcdef01234567"
                 }
               }
@@ -413,11 +413,11 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
+                  "type": "urn:grid-copilot:alerts:problem:store_error",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "the incident store is unavailable",
+                  "code": "store_error",
                   "instance": "/incidents/0123456789abcdef01234567"
                 }
               }
@@ -517,12 +517,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:invalid_verdict",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "verdict must be real, false_alarm or unsure",
+                  "code": "invalid_verdict",
+                  "instance": "/incidents/0123456789abcdef01234567/ack"
                 }
               }
             }
@@ -535,12 +535,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
+                  "instance": "/incidents/0123456789abcdef01234567/ack"
                 }
               }
             }
@@ -553,12 +553,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:forbidden",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "this token has scope read; acknowledging needs ack",
+                  "code": "forbidden",
+                  "instance": "/incidents/0123456789abcdef01234567/ack"
                 }
               }
             }
@@ -576,7 +576,7 @@
                   "status": 404,
                   "detail": "no incident has this id",
                   "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "instance": "/incidents/0123456789abcdef01234567/ack"
                 }
               }
             }
@@ -589,12 +589,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:store_error",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "the incident store is unavailable",
+                  "code": "store_error",
+                  "instance": "/incidents/0123456789abcdef01234567/ack"
                 }
               }
             }
@@ -609,7 +609,7 @@
           "stream"
         ],
         "summary": "Live alert.v1 events (Server-Sent Events)",
-        "description": "text/event-stream. Each event: `id:` = log seq, `event:` = kind, `data:` = one alert.v1 JSON object. Sends the log after Last-Event-ID (or ?after=) first, then live events, always in seq order. Reconnect with the last id to resume without gaps or repeats. A `: keep-alive` comment every 15 s. Needs scope read.",
+        "description": "text/event-stream. Each event: `id:` = log seq, `event:` = kind, `data:` = one alert.v1 JSON object. Sends the log after Last-Event-ID (or ?after=) first, then live events, always in seq order. Reconnect with the last id to resume without gaps or repeats. A `: keep-alive` comment every 15 s. Needs scope read. Without Last-Event-ID or after, the stream starts at the beginning of the log (read in pages, so memory stays bounded); a client that only wants what is new passes after=<the newest seq it has seen>.",
         "parameters": [
           {
             "name": "Last-Event-ID",
@@ -652,12 +652,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:invalid_after",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "Last-Event-ID / after must be a non-negative integer seq",
+                  "code": "invalid_after",
+                  "instance": "/stream"
                 }
               }
             }
@@ -670,12 +670,12 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
-                  "title": "Not Found",
-                  "status": 404,
-                  "detail": "no incident has this id",
-                  "code": "incident_not_found",
-                  "instance": "/incidents/0123456789abcdef01234567"
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
+                  "instance": "/stream"
                 }
               }
             }

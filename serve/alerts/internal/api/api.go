@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
@@ -301,10 +302,10 @@ func (s *Server) ack(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Operator = strings.TrimSpace(req.Operator)
 	switch {
-	case req.Operator == "" || len(req.Operator) > 100:
+	case req.Operator == "" || utf8.RuneCountInString(req.Operator) > 100:
 		problem(w, r, http.StatusBadRequest, "invalid_operator", "operator is required, at most 100 characters")
 		return
-	case len(req.Note) > 2000:
+	case utf8.RuneCountInString(req.Note) > 2000:
 		problem(w, r, http.StatusBadRequest, "invalid_note", "note is at most 2000 characters")
 		return
 	case !verdicts[req.Verdict]:

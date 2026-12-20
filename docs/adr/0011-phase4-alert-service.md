@@ -35,7 +35,10 @@ holds 0010.)
    incident opens; seconds inside a window reset the debounce; counted). A stream gap clears an open
    incident with reason `stream_gap`. If a restart finds a checkpoint written under a different model or
    params hash, the open incident is closed with reason `model_changed` and the new model starts clean, so
-   no incident spans two models. With `open_after_s=1, clear_ratio=1, clear_after_s=1,
+   no incident spans two models; the retire commits with a checkpoint for the new model, so a crash or a
+   rolled-back config cannot resume the old engine with that incident open. A `reopened` incident is a new
+   episode: an earlier acknowledgement no longer counts (it shows as `open` and is routed again), so an
+   attack that resumes after an operator marked it a false alarm is never hidden. With `open_after_s=1, clear_ratio=1, clear_after_s=1,
    merge_gap_s=0` it reproduces Phase 3's alarm runs exactly: that is the parity mode. A gap in the stream
    (step ≠ 1 s) resets the smoother, as Phase 3's tracks do.
 4. **Store: SQLite (`modernc.org/sqlite`, pure Go, no cgo)**, one append-only `incident_events` table
@@ -59,7 +62,7 @@ holds 0010.)
      so a client branches on the code, never on prose. A repeated ack is not an error: 200 with the
      original acknowledgement.
    - `GET /incidents` filters by plant, status, severity and opened time, and pages with an opaque cursor
-     (row-value keyset on `(opened, id)`, stable under inserts). `view=summary` returns a compact row
+     (row-value keyset on the opened event's `(ts_ms, seq)`, unique and stable under inserts). `view=summary` returns a compact row
      (no evidence) sized for a model's context window.
    - Bearer tokens, stored only as sha256 in config, carry a scope: `read` (an agent can read and stream,
      never acknowledge) or `ack` (an operator console). With no tokens configured the service refuses to
@@ -88,6 +91,10 @@ holds 0010.)
    Changing a plant's calibration retires its open incident with `model_changed`. The calibration procedure
    itself (fit the scorer on the site's normal history, choose k on its validation window, freeze) is a
    follow-up; this decision only makes the service ready to serve its output.
+
+`alert.v1` and `alerts_api.v1` are new in this ADR and have not been released before it merges, so the
+additions made while it was in review (`reopened`, `model_changed`, the API contract) ship as 1.0.0. Any
+change after merge follows `contracts/README.md` (bump, ADR, every consumer).
 
 **Alternatives considered:**
 - *Rust `infer` + gRPC as in the standard:* right for an ONNX CNN, overhead for PCA. Deferred, not dropped.

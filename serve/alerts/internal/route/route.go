@@ -25,7 +25,7 @@ type Route struct {
 	Name        string          `json:"name"`
 	URL         string          `json:"url"`
 	Severities  []string        `json:"severities"` // e.g. ["high"] for the pager
-	Kinds       []incident.Kind `json:"kinds"`      // default: opened, escalated
+	Kinds       []incident.Kind `json:"kinds"`      // default: opened, reopened, escalated
 	Timeout     time.Duration   `json:"-"`
 	MaxAttempts int             `json:"max_attempts"`
 }
@@ -34,7 +34,7 @@ type Route struct {
 func (r Route) Matches(e incident.Event) bool {
 	kinds := r.Kinds
 	if len(kinds) == 0 {
-		kinds = []incident.Kind{incident.Opened, incident.Escalated}
+		kinds = []incident.Kind{incident.Opened, incident.Reopened, incident.Escalated}
 	}
 	return slices.Contains(r.Severities, e.Severity) && slices.Contains(kinds, e.Kind)
 }
@@ -57,6 +57,7 @@ type Outbox interface {
 	DueDeliveries(ctx context.Context, route string, limit int) ([]store.Delivery, error)
 	MarkDelivered(ctx context.Context, id int64) error
 	MarkRetry(ctx context.Context, id int64, next time.Time, failed bool, msg string) error
+	FailUnrouted(ctx context.Context, routes []string) (map[string]int, error)
 }
 
 // Metrics is what the router reports.
@@ -84,6 +85,20 @@ type Router struct {
 
 // Run sends deliveries until ctx ends.
 func (r *Router) Run(ctx context.Context) error {
+	names := make([]string, 0, len(r.Routes))
+	for name := range r.Routes {
+		names = append(names, name)
+	}
+	orphans, err := r.Outbox.FailUnrouted(ctx, names)
+	if err != nil {
+		return fmt.Errorf("router start: %w", err)
+	}
+	for route, n := range orphans {
+		r.Log.Warn("failing deliveries for a route no longer configured", "route", route, "deliveries", n)
+		for range n {
+			r.Metrics.Delivery(route, "unknown_route")
+		}
+	}
 	wakes := make([]chan struct{}, 0, len(r.Routes))
 	var wg sync.WaitGroup
 	for name := range r.Routes {
@@ -144,11 +159,7 @@ func (r *Router) drain(ctx context.Context, route string) error {
 }
 
 func (r *Router) deliver(ctx context.Context, d store.Delivery) error {
-	rt, ok := r.Routes[d.Route]
-	if !ok { // the route was removed from config since the row was queued
-		r.Metrics.Delivery(d.Route, "unknown_route")
-		return r.Outbox.MarkRetry(ctx, d.ID, r.Now(), true, "route no longer configured")
-	}
+	rt := r.Routes[d.Route] // workers exist only for configured routes; Run failed the others at start
 	err := r.send(ctx, rt, d)
 	if err == nil {
 		r.Metrics.Delivery(rt.Name, "delivered")

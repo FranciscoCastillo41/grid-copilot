@@ -156,10 +156,14 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	// instead of holding Shutdown for its whole grace period.
 	httpCtx, cancelHTTP := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelHTTP()
+	fresh := newConns{conns: map[net.Conn]bool{}}
 	httpSrv := &http.Server{
 		Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return httpCtx },
+		ConnState:   fresh.track,
 	}
+	// Shutdown counts a connection that has not sent a request as idle only after 5 s; clients open spare ones.
+	httpSrv.RegisterOnShutdown(fresh.closeAll)
 	svc := &Service{Store: st, Hub: hub, Pipeline: pl, Metrics: m, Addr: ln.Addr(), Champion: ch}
 	log.Info("listening", "addr", ln.Addr().String())
 
@@ -228,6 +232,30 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	<-routerDone
 	log.Info("stopped")
 	return runErr
+}
+
+// newConns tracks connections that have not sent a request yet, so shutdown can close them at once.
+type newConns struct {
+	mu    sync.Mutex
+	conns map[net.Conn]bool
+}
+
+func (n *newConns) track(c net.Conn, st http.ConnState) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if st == http.StateNew {
+		n.conns[c] = true
+	} else {
+		delete(n.conns, c)
+	}
+}
+
+func (n *newConns) closeAll() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for c := range n.conns {
+		_ = c.Close()
+	}
 }
 
 // modelInfo is what /readyz shows: the default champion and each plant's, with its line.

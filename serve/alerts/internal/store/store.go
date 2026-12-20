@@ -212,8 +212,9 @@ func (s *Store) LoadCheckpoint(ctx context.Context, plant string) (Checkpoint, b
 	return cp, true, nil
 }
 
-// Acknowledge records an operator's acknowledgement. The first acknowledgement wins; a repeat returns it
-// unchanged (created=false), so a double-click or a retried request never writes twice.
+// Acknowledge records an operator's acknowledgement. The first acknowledgement of an episode wins; a repeat
+// returns it unchanged (created=false), so a double-click or a retried request never writes twice. After a
+// reopen the incident can be acknowledged again.
 func (s *Store) Acknowledge(ctx context.Context, id, operator, note, verdict string) (Stored, bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -227,21 +228,31 @@ func (s *Store) Acknowledge(ctx context.Context, id, operator, note, verdict str
 	if len(evs) == 0 {
 		return Stored{}, false, ErrNotFound
 	}
-	for _, e := range evs {
-		if e.Event.Kind == incident.Acknowledged {
-			return e, false, nil
+	inc := Fold(evs)
+	if inc.Acked {
+		for i := len(evs) - 1; i >= 0; i-- {
+			if evs[i].Event.Kind == incident.Acknowledged {
+				return evs[i], false, nil
+			}
 		}
 	}
-	inc := Fold(evs)
 	now := s.now().UnixMilli()
+	for _, e := range evs { // (incident, kind, ts) is unique: a later episode's ack needs a later ts
+		if e.Event.Kind == incident.Acknowledged && e.Event.TS >= now {
+			now = e.Event.TS + 1
+		}
+	}
 	ev := incident.Event{
 		Schema: incident.AlertSchema, IncidentID: id, Kind: incident.Acknowledged, Plant: inc.Plant, TS: now,
 		StartTS: inc.StartTS, Severity: inc.Severity, Peak: inc.Peak, Line: inc.Line, Operator: operator,
 		Note: note, Verdict: verdict, Model: inc.Model,
 	}
-	st, _, err := insertEvent(ctx, tx, ev, now)
+	st, inserted, err := insertEvent(ctx, tx, ev, now)
 	if err != nil {
 		return Stored{}, false, err
+	}
+	if !inserted {
+		return Stored{}, false, fmt.Errorf("acknowledgement of %s at %d was not recorded", id, now)
 	}
 	if err := tx.Commit(); err != nil {
 		return Stored{}, false, fmt.Errorf("commit: %w", err)
@@ -328,7 +339,10 @@ func Fold(evs []Stored) Incident {
 	life := incident.Opened
 	for _, st := range evs {
 		e := st.Event
-		inc.LastSeq, inc.LastTS = st.Seq, max(inc.LastTS, e.TS)
+		inc.LastSeq = st.Seq
+		if e.Kind != incident.Acknowledged { // an ack carries wall time, every other event sensor time
+			inc.LastTS = max(inc.LastTS, e.TS)
+		}
 		switch e.Kind {
 		case incident.Opened:
 			inc.ID, inc.Plant, inc.StartTS, inc.OpenedTS = e.IncidentID, e.Plant, e.StartTS, e.TS
@@ -337,6 +351,9 @@ func Fold(evs []Stored) Incident {
 		case incident.Reopened:
 			inc.Reopens++
 			inc.EndTS, inc.EndReason = 0, ""
+			// A reopened incident is a new episode: an earlier acknowledgement (perhaps "false_alarm") must not
+			// hide it, so it needs acknowledging again.
+			inc.Acked, inc.AckedBy, inc.Verdict = false, "", ""
 			if e.Evidence != nil {
 				inc.Evidence = e.Evidence
 			}
@@ -472,7 +489,9 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Incident, string, error) 
 	inner := `SELECT o.incident_id AS id, o.ts_ms AS opened_ts, o.seq AS opened_seq,
 		(SELECT l.kind FROM incident_events l WHERE l.incident_id = o.incident_id
 			AND l.kind IN ('opened', 'reopened', 'cleared') ORDER BY l.seq DESC LIMIT 1) AS life,
-		EXISTS (SELECT 1 FROM incident_events a WHERE a.incident_id = o.incident_id AND a.kind = 'acknowledged') AS acked,
+		EXISTS (SELECT 1 FROM incident_events a WHERE a.incident_id = o.incident_id AND a.kind = 'acknowledged'
+			AND a.seq > (SELECT MAX(r.seq) FROM incident_events r WHERE r.incident_id = o.incident_id
+				AND r.kind IN ('opened', 'reopened'))) AS acked,
 		EXISTS (SELECT 1 FROM incident_events h WHERE h.incident_id = o.incident_id
 			AND json_extract(h.payload, '$.severity') = 'high' AND h.kind <> 'acknowledged') AS high
 		FROM incident_events o WHERE o.kind = 'opened'`
@@ -615,6 +634,50 @@ func (s *Store) MarkRetry(ctx context.Context, id int64, next time.Time, failed 
 		return fmt.Errorf("marking retry: %w", err)
 	}
 	return nil
+}
+
+// FailUnrouted marks every pending delivery whose route is not in routes as failed and returns how many there
+// were per route. Such rows were queued for a route since removed from config; no worker will ever send them.
+func (s *Store) FailUnrouted(ctx context.Context, routes []string) (map[string]int, error) {
+	q := `SELECT route, COUNT(*) FROM outbox WHERE status = 'pending'`
+	args := make([]any, 0, len(routes))
+	if len(routes) > 0 {
+		q += ` AND route NOT IN (?` + strings.Repeat(", ?", len(routes)-1) + `)`
+		for _, r := range routes {
+			args = append(args, r)
+		}
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, q+` GROUP BY route`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("finding unrouted deliveries: %w", err)
+	}
+	out := map[string]int{}
+	for rows.Next() {
+		var r string
+		var n int
+		if err := rows.Scan(&r, &n); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("scanning unrouted deliveries: %w", err)
+		}
+		out[r] = n
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("closing rows: %w", err)
+	}
+	upd := strings.Replace(q, `SELECT route, COUNT(*) FROM outbox WHERE`,
+		`UPDATE outbox SET status = 'failed', last_error = 'route no longer configured' WHERE`, 1)
+	if _, err := tx.ExecContext(ctx, upd, args...); err != nil {
+		return nil, fmt.Errorf("failing unrouted deliveries: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit: %w", err)
+	}
+	return out, nil
 }
 
 // OutboxCounts returns the number of deliveries per status (metrics, tests).

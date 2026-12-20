@@ -166,7 +166,9 @@ func (p *Pipeline) Run(parent context.Context, plants []Plant) error {
 			continue
 		}
 		if len(retired) > 0 {
-			commits <- commitReq{commit: store.Commit{Events: retired}}
+			// The retire lands with a checkpoint of the new champion's clean state, so a crash right after it
+			// (or a config rolled back to the old model) cannot resume the old engine with the incident open.
+			commits <- commitReq{commit: store.Commit{Events: retired, Checkpoint: w.cleanCheckpoint(after)}}
 		}
 		frames := make(chan frame.Frame, p.cfg.QueueFrames)
 		wg.Add(2)
@@ -290,10 +292,14 @@ func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (w *worker, after in
 		after = cp.LastTS
 		if st.Model != ref || st.Params != params {
 			old, err := incident.New(pl.ID, st.Params, st.Model, pl.Windows)
-			if err == nil {
-				old.Restore(st.Engine)
-				retired = old.Retire()
+			if err != nil { // the old params no longer validate: retire under the current ones, old model ref
+				p.log.Error("old engine params invalid; retiring under the current params", "plant", pl.ID, "err", err)
+				if old, err = incident.New(pl.ID, params, st.Model, pl.Windows); err != nil {
+					return nil, 0, nil, fmt.Errorf("plant %s: retiring the old model's incident: %w", pl.ID, err)
+				}
 			}
+			old.Restore(st.Engine)
+			retired = old.Retire()
 			p.log.Warn("checkpoint was written by another model or engine config; starting clean",
 				"plant", pl.ID, "last_ts_ms", cp.LastTS, "old_params_sha256", st.Model.ParamsSHA256,
 				"old_artifact_sha256", st.Model.ArtifactSHA256, "retired_incidents", len(retired))
@@ -357,6 +363,18 @@ func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 	if len(evs) > 0 || w.sinceCP >= w.p.cfg.CheckpointEvery {
 		w.checkpoint(evs, commits)
 	}
+}
+
+// cleanCheckpoint is the checkpoint of a fresh engine and smoother under this worker's champion, at lastTS.
+func (w *worker) cleanCheckpoint(lastTS int64) *store.Checkpoint {
+	state, err := json.Marshal(checkpointState{
+		Model: w.ref, Params: w.params, Engine: w.eng.State(), Smoother: w.sm.State(),
+	})
+	if err != nil { // cannot happen for these types
+		w.p.log.Error("encoding checkpoint", "plant", w.plant, "err", err)
+		return nil
+	}
+	return &store.Checkpoint{Plant: w.plant, LastTS: lastTS, State: state}
 }
 
 func (w *worker) checkpoint(evs []incident.Event, commits chan<- commitReq) {

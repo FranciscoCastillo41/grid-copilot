@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -178,12 +179,27 @@ func TestModelChangeRetiresOpenIncident(t *testing.T) {
 	if len(open) != 1 {
 		t.Fatalf("want one open incident before the change, got %d", len(open))
 	}
+	// The new model sees no new frames (the same 15 s), as if it crashed before its first checkpoint: the
+	// retire must still have moved the checkpoint to the new model.
 	cfg.ModelRef.ParamsSHA256 = "a different frozen file"
-	if err := New(cfg, st, nil, NewHub(nil), metrics.New(), quietLog()).Run(ctx, []Plant{synthPlant(m, 20)}); err != nil {
+	if err := New(cfg, st, nil, NewHub(nil), metrics.New(), quietLog()).Run(ctx, []Plant{synthPlant(m, 15)}); err != nil {
 		t.Fatal(err)
 	}
 	inc, err := st.Get(ctx, open[0].ID)
 	if err != nil || inc.Status != store.StatusCleared || inc.EndReason != incident.ReasonModelChanged {
 		t.Fatalf("old incident after the model change: %+v %v", inc, err)
+	}
+	cp, _, err := st.LoadCheckpoint(ctx, "p1")
+	if err != nil || !strings.Contains(string(cp.State), "a different frozen file") {
+		t.Fatalf("checkpoint after the retire is not the new model's: %s %v", cp.State, err)
+	}
+	// Rolling the config back is another model change, not a resume of the old open incident.
+	cfg.ModelRef = ref
+	if err := New(cfg, st, nil, NewHub(nil), metrics.New(), quietLog()).Run(ctx, []Plant{synthPlant(m, 20)}); err != nil {
+		t.Fatal(err)
+	}
+	inc, err = st.Get(ctx, open[0].ID)
+	if err != nil || inc.Status != store.StatusCleared || len(inc.Events) != 2 {
+		t.Fatalf("old incident after the rollback: %+v %v", inc, err)
 	}
 }

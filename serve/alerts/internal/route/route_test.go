@@ -222,3 +222,38 @@ func TestSlowRouteDoesNotBlockOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestRemovedRouteIsFailedAtStart: deliveries queued for a route that is no longer configured are marked
+// failed when the router starts, instead of staying pending forever.
+func TestRemovedRouteIsFailedAtStart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "a.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	old := Route{Name: "old", URL: "http://127.0.0.1:1", Severities: []string{incident.High}, Timeout: time.Second, MaxAttempts: 2}
+	ev := incident.Event{Schema: incident.AlertSchema, IncidentID: "i1", Kind: incident.Opened, Plant: "p",
+		TS: 1000, Severity: incident.High}
+	if _, err := st.Apply(ctx, []store.Commit{{Events: []incident.Event{ev}}}, RoutesFor([]Route{old})); err != nil {
+		t.Fatal(err)
+	}
+	m := &countMetrics{n: map[string]int{}}
+	r := &Router{
+		Outbox: st, Routes: map[string]Route{}, Client: &http.Client{}, Metrics: m, Now: time.Now,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Rand: rand.New(rand.NewPCG(1, 2)), //nolint:gosec // jitter
+		BaseWait: 5 * time.Millisecond, MaxWait: 20 * time.Millisecond, Poll: 5 * time.Millisecond,
+	}
+	done := make(chan error, 1)
+	go func() { done <- r.Run(ctx) }()
+	time.Sleep(30 * time.Millisecond)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	counts, err := st.OutboxCounts(context.Background())
+	if err != nil || counts["failed"] != 1 || counts["pending"] != 0 || m.get("old:unknown_route") != 1 {
+		t.Fatalf("outbox %v, metric %d, err %v", counts, m.get("old:unknown_route"), err)
+	}
+}
