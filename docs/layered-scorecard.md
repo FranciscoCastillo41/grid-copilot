@@ -49,5 +49,32 @@ the champion. The clean test is HAI 22.04 (below).
 
 | Command | What | Status |
 |---|---|---|
-| `just layered-exam` | **Clean final exam on HAI 22.04** (never read): fetch from Kaggle, verify against upstream SHA-256, ingest, retrain, apply the frozen file, read labels once | not run |
+| `just layered-exam` | **Clean final exam on HAI 22.04** (never read): fetch from Kaggle, verify against upstream SHA-256, ingest, retrain, apply the frozen file (now ADR 0015's v2), read labels once | not run; waits for the recalibration study |
 | `just layered-post-exam` | Frozen layered detector on HAI 23.05, labelled **post-exam, not a clean test** | not run |
+
+## ADR 0015: the alarm-hold fix (held-out 21.03, **second look**)
+
+The vote's alarms ran past attack ends, so [ADR 0015](adr/0015-evidence-gated-vote.md) (committed before this run)
+added an evidence gate: the vote still lets layers that fire up to W s apart agree, but the alarm ends the second
+the last layer drops below its line. Re-selected on validation only; the gated vote scored higher on the ADR 0009 selection key (guarded F1 0.493 vs
+0.460) and was declared.
+Held-out 21.03 was read here for the second time by the layered work (it was already not a clean test, see
+above), and the gate was prompted by what the first look showed, so this pile can rank the gate but not confirm
+it; only 22.04 can. Run `hai-21.03-layered-v2-20261220T013048Z`,
+git `df5e35a`, report [`evals/results/hai-21.03-layered-v2.md`](../evals/results/hai-21.03-layered-v2.md).
+
+| Candidate (frozen rule) | eTaPR F1 | eTaPR precision | Caught | FA/day | Median TTD | F1 minus PCA (paired) |
+|---|---|---|---|---|---|---|
+| **PCA** (champion) | 0.743 [0.651, 0.818] | 0.86 | 21/25 | 0.36 | 24 s | – |
+| Held vote (ADR 0013) | 0.476 [0.292, 0.643] | 0.47 | 23/25 | 1.08 | 22 s | −0.267 [−0.460, −0.081] |
+| **Gated vote**: ≥ 2 of 5 within 30 s > 1.17 × anchor, one firing now | 0.638 [0.489, 0.750] | 0.72 | 20/25 | 0.36 | 28 s | **−0.105 [−0.229, −0.006]** |
+
+- **The gate shortens the tails:** eTaPR precision 0.47 → 0.72 and F1 0.48 → 0.64, at PCA's false alarm rate
+  (0.36/day). These are point estimates; the two votes were not paired-tested against each other and their F1
+  intervals overlap.
+- **It still does not beat PCA.** The paired F1 difference (−0.105) excludes zero, narrowly, and the gated vote
+  catches one attack fewer. **PCA stays champion.** On 21.03, no vote of these layers shows a clear gain over PCA
+  on the headline metric.
+- **Frozen for 22.04:** `evals/frozen/hai-21.03-layered-v2.json` (sha256 `a0508526…`). The 22.04 exam and the 23.05
+  post-exam plans now point at it; the ADR 0013 frozen file stays as the record and is never examined. 22.04 is still
+  untouched; it waits for the recalibration study's results.

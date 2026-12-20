@@ -15,8 +15,8 @@ from hypothesis import strategies as st
 
 import grid_evals.pipeline as pipeline_module
 from grid_evals.events import Track
-from grid_evals.fusion import Anchors, Layered, Single, alarm, layered_score
-from grid_evals.layered import LAYERED, LayeredPlan, run_layered_validation
+from grid_evals.fusion import Anchors, Layered, LayeredGated, Single, alarm, layered_score
+from grid_evals.layered import LAYERED, LAYERED_GATED, LayeredPlan, run_layered_validation
 from grid_evals.metrics import paired
 from grid_evals.pipeline import run_exam
 from grid_evals.plan import ExamPlan, Frozen, resolve
@@ -154,8 +154,12 @@ def test_layered_run_freezes_the_vote_and_keeps_the_pca_champion_verbatim(
     assert "Paired against the PCA reference" in (out / "report.md").read_text()
 
 
+@pytest.mark.parametrize("gated", [False, True])
 def test_layered_reads_heldout_labels_only_after_freezing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layered_run: tuple[Path, Path, dict[str, Path], Path]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    layered_run: tuple[Path, Path, dict[str, Path], Path],
+    gated: bool,
 ) -> None:
     _, root, cfg, reference = layered_run
     runs = tmp_path / "runs"
@@ -168,7 +172,10 @@ def test_layered_reads_heldout_labels_only_after_freezing(
         return real(data_root, version, tracks)
 
     monkeypatch.setattr("grid_evals.layered.read_labels", recording)
-    run_layered_validation(_plan(root, cfg, reference), runs, started=T)
+    plan = _plan(root, cfg, reference)
+    if gated:
+        plan = plan.model_copy(update={"gated": True, "protocol": "ADR 0015", "heldout_label": "second look"})
+    run_layered_validation(plan, runs, started=T)
     assert events == ["test2,test4:open", "test1,test3:frozen"]
 
 
@@ -235,9 +242,75 @@ def test_committed_exam_plans_match_the_committed_frozen_file(plan_file: str) ->
     plan = load_plan(resolve(Path("evals/configs") / plan_file), ExamPlan)
     frozen = Frozen.model_validate_json(resolve(plan.frozen).read_text())
     assert frozen.params_sha256() == plan.expected_params_sha256
-    assert frozen.protocol == "ADR 0013"
+    assert frozen.protocol == "ADR 0015"
     assert set(plan.detectors) == set(plan.reference_detectors)
     check_same_hyperparameters(plan.detectors, plan.reference_detectors)
     assert plan.post_exam == plan_file.startswith("hai-23.05")
     for path in plan.detectors.values():
         assert plan.dataset_version in str(path)
+
+
+# --- ADR 0015: evidence-gated vote -------------------------------------------------------------------
+
+
+def test_gated_vote_ends_with_the_last_firing_layer() -> None:
+    a = [0, 3, 3, 0, 0, 0, 0, 0]
+    b = [0, 0, 0, 0, 5, 0, 0, 0]
+    c = [0, 0, 3, 0, 0, 0, 0, 9]
+    t = _track([0] * 8, a=a, b=b, c=c)
+    anchors = _anchors(a=1.0, b=2.0, c=1.0)
+    held = Layered(layers=["a", "b", "c"], m=2, window=2, k=2.0)
+    gated = LayeredGated(layers=["a", "b", "c"], m=2, window=2, k=2.0)
+    np.testing.assert_array_equal(alarm(held, t, anchors), [0, 0, 1, 1, 1, 0, 0, 0])
+    # Second 3: a and c are still held, but nobody fires now, so the gated alarm is off.
+    np.testing.assert_array_equal(alarm(gated, t, anchors), [0, 0, 1, 0, 1, 0, 0, 0])
+    # m = 1, held 3 s: the held vote runs to second 5 after b fires at 4; the gated one stops at 4.
+    one = Layered(layers=["a", "b", "c"], m=1, window=3, k=2.0)
+    one_gated = LayeredGated(layers=["a", "b", "c"], m=1, window=3, k=2.0)
+    np.testing.assert_array_equal(alarm(one, t, anchors), [0, 1, 1, 1, 1, 1, 1, 1])
+    np.testing.assert_array_equal(alarm(one_gated, t, anchors), [0, 1, 1, 0, 1, 0, 0, 1])
+
+
+@settings(max_examples=50, deadline=None)
+@given(
+    data=st.data(),
+    m=st.integers(min_value=1, max_value=3),
+    window=st.integers(min_value=0, max_value=6),
+    cut=st.integers(min_value=1, max_value=29),
+)
+def test_gated_vote_is_a_causal_subset_of_the_held_vote(
+    data: st.DataObject, m: int, window: int, cut: int
+) -> None:
+    n = 30
+    floats = st.lists(
+        st.one_of(st.just(float("nan")), st.floats(min_value=0, max_value=10)), min_size=n, max_size=n
+    )
+    scores = {name: data.draw(floats) for name in ("a", "b", "c")}
+    anchors = _anchors(a=1.0, b=2.0, c=0.5)
+    gated = LayeredGated(layers=["a", "b", "c"], m=m, window=window, k=1.5)
+    held = Layered(layers=["a", "b", "c"], m=m, window=window, k=1.5)
+    t = _track([0] * n, **scores)
+    g = alarm(gated, t, anchors)
+    assert not np.any(g & ~alarm(held, t, anchors))
+    future = {k: v[:cut] + [9.0] * (n - cut) for k, v in scores.items()}
+    np.testing.assert_array_equal(alarm(gated, _track([0] * n, **future), anchors)[:cut], g[:cut])
+
+
+def test_gated_run_declares_the_better_vote_and_labels_the_second_look(
+    tmp_path: Path, layered_run: tuple[Path, Path, dict[str, Path], Path]
+) -> None:
+    _, root, cfg, reference = layered_run
+    raw = _plan(root, cfg, reference).model_dump(mode="json")
+    plan = LayeredPlan.model_validate(
+        {**raw, "gated": True, "protocol": "ADR 0015", "heldout_label": "heldout (second look)"}
+    )
+    out = run_layered_validation(plan, tmp_path / "runs", started=T)
+    frozen = Frozen.model_validate_json((out / "frozen.json").read_text())
+    assert set(frozen.choices) == {"pca", "subsystem", "physics", "drift", LAYERED, LAYERED_GATED}
+    assert isinstance(frozen.choices[LAYERED_GATED].rule, LayeredGated)
+    assert frozen.best_fusion in (LAYERED, LAYERED_GATED)
+    assert frozen.protocol == "ADR 0015"
+    report = json.loads((out / "report.json").read_text())
+    assert set(report["piles"]) == {"validation", "heldout (second look)"}
+    assert report["declared_vote"] == frozen.best_fusion
+    assert "## Heldout (second look) pile" in (out / "report.md").read_text()

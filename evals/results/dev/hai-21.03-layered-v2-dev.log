@@ -1,0 +1,43 @@
+# ADR 0015 development pass: train + validation (test2, test4) only, from the cached validation scores of the ADR 0013 dev pass. Script (verbatim, kept as text): dev_val2.py.txt beside this log.
+2026-12-20 01:29:04,905 grid_evals.calibrate layered m=1 window=0 guarded_f1=0.1672
+2026-12-20 01:29:06,741 grid_evals.calibrate layered m=1 window=30 guarded_f1=0.1494
+2026-12-20 01:29:08,500 grid_evals.calibrate layered m=1 window=60 guarded_f1=0.1887
+2026-12-20 01:29:10,299 grid_evals.calibrate layered m=1 window=120 guarded_f1=0.1224
+2026-12-20 01:29:10,693 grid_evals.calibrate layered m=2 window=0 guarded_f1=0.2321
+2026-12-20 01:29:12,458 grid_evals.calibrate layered m=2 window=30 guarded_f1=0.4420
+2026-12-20 01:29:14,196 grid_evals.calibrate layered m=2 window=60 guarded_f1=0.3870
+2026-12-20 01:29:15,927 grid_evals.calibrate layered m=2 window=120 guarded_f1=0.3856
+2026-12-20 01:29:16,311 grid_evals.calibrate layered m=3 window=0 guarded_f1=0.4200
+2026-12-20 01:29:18,017 grid_evals.calibrate layered m=3 window=30 guarded_f1=0.3617
+2026-12-20 01:29:19,815 grid_evals.calibrate layered m=3 window=60 guarded_f1=0.3805
+2026-12-20 01:29:21,853 grid_evals.calibrate layered m=3 window=120 guarded_f1=0.4604
+2026-12-20 01:29:22,332 grid_evals.calibrate layered_gated m=1 window=0 guarded_f1=0.1672
+2026-12-20 01:29:24,349 grid_evals.calibrate layered_gated m=1 window=30 guarded_f1=0.1672
+2026-12-20 01:29:26,047 grid_evals.calibrate layered_gated m=1 window=60 guarded_f1=0.1672
+2026-12-20 01:29:27,751 grid_evals.calibrate layered_gated m=1 window=120 guarded_f1=0.1672
+2026-12-20 01:29:28,156 grid_evals.calibrate layered_gated m=2 window=0 guarded_f1=0.2321
+2026-12-20 01:29:29,916 grid_evals.calibrate layered_gated m=2 window=30 guarded_f1=0.4931
+2026-12-20 01:29:31,623 grid_evals.calibrate layered_gated m=2 window=60 guarded_f1=0.4507
+2026-12-20 01:29:33,356 grid_evals.calibrate layered_gated m=2 window=120 guarded_f1=0.3993
+2026-12-20 01:29:33,742 grid_evals.calibrate layered_gated m=3 window=0 guarded_f1=0.4200
+2026-12-20 01:29:35,461 grid_evals.calibrate layered_gated m=3 window=30 guarded_f1=0.3910
+2026-12-20 01:29:37,191 grid_evals.calibrate layered_gated m=3 window=60 guarded_f1=0.4018
+2026-12-20 01:29:38,903 grid_evals.calibrate layered_gated m=3 window=120 guarded_f1=0.4215
+declared layered_gated
+pca        Single(kind='single', detector='pca', k=0.7937005259840997)
+   F1 0.547 [0.405,0.685] caught 16/25 FA/d 0.56 auroc 0.8766352111074793 types {'P1': (10, 13), 'P2': (3, 6), 'P3': (0, 2), 'multi': (3, 4)}
+subsystem  Single(kind='single', detector='subsystem', k=0.8385866370621349)
+   F1 0.582 [0.438,0.704] caught 18/25 FA/d 1.12 auroc 0.8231341031157919 types {'P1': (10, 13), 'P2': (4, 6), 'P3': (1, 2), 'multi': (3, 4)}
+physics    Single(kind='single', detector='physics', k=2.519842099789745)
+   F1 0.219 [0.050,0.364] caught 6/25 FA/d 0.00 auroc 0.7755648786498132 types {'P1': (4, 13), 'P2': (0, 6), 'P3': (0, 2), 'multi': (2, 4)}
+drift      Single(kind='single', detector='drift', k=4.13423113202811)
+   F1 0.000 [0.000,0.000] caught 4/25 FA/d 0.00 auroc 0.624129467714243 types {'P1': (1, 13), 'P2': (3, 6), 'P3': (0, 2), 'multi': (0, 4)}
+layered    Layered(kind='layered', layers=['pca', 'cnn', 'subsystem', 'physics', 'drift'], m=3, window=120, k=0.7110074136346594)
+   F1 0.473 [0.283,0.640] caught 17/25 FA/d 0.56 auroc 0.8891050535713748 types {'P1': (10, 13), 'P2': (4, 6), 'P3': (0, 2), 'multi': (3, 4)}
+layered_gated LayeredGated(kind='layered_gated', layers=['pca', 'cnn', 'subsystem', 'physics', 'drift'], m=2, window=30, k=1.1665290395761163)
+   F1 0.497 [0.328,0.653] caught 15/25 FA/d 1.12 auroc 0.8725755295314418 types {'P1': (9, 13), 'P2': (3, 6), 'P3': (0, 2), 'multi': (3, 4)}
+subsystem {'value': 0.035273729514761265, 'lo': -0.01542866847344518, 'hi': 0.1129482357873857} no clear difference
+physics {'value': -0.32730505964606355, 'lo': -0.4770271247211935, 'hi': -0.17931535727469305} lower eTaPR F1
+drift {'value': -0.5465403128391315, 'lo': -0.6847337569785307, 'hi': -0.4049485177917514} lower eTaPR F1
+layered {'value': -0.0740386109038409, 'lo': -0.2265111985156059, 'hi': 0.07130540608952353} no clear difference
+layered_gated {'value': -0.049090418542454495, 'lo': -0.14120291437193477, 'hi': 0.01983174736374779} no clear difference

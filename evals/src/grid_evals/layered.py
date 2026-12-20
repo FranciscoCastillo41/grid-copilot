@@ -34,6 +34,7 @@ from grid_evals.report import render_markdown
 log = logging.getLogger(__name__)
 
 LAYERED = "layered"
+LAYERED_GATED = "layered_gated"
 
 
 class LayeredPlan(ValidationPlan):
@@ -42,6 +43,12 @@ class LayeredPlan(ValidationPlan):
     reference_frozen: Path = Field(
         description="Frozen file whose champion (PCA) is the reference, copied as is"
     )
+    gated: bool = Field(
+        default=False,
+        description="ADR 0015: also calibrate the gated vote; the better one on validation is declared",
+    )
+    protocol: str = "ADR 0013"
+    heldout_label: str = Field(default="heldout", description="Pile name; ADR 0015 marks a second look")
 
 
 def reference_choice(path: Path) -> cal.Choice:
@@ -78,14 +85,21 @@ def run_layered_validation(plan: LayeredPlan, out_root: Path, started: datetime 
         log.info("chose %s", choices[d].rule)
     choices[LAYERED] = cal.calibrate_layered(plan.layers, val, fitted.tail, fitted.anchors, plan.grid)
     log.info("chose %s", choices[LAYERED].rule)
+    if plan.gated:
+        choices[LAYERED_GATED] = cal.calibrate_layered(
+            plan.layers, val, fitted.tail, fitted.anchors, plan.grid, gated=True, name=LAYERED_GATED
+        )
+        log.info("chose %s", choices[LAYERED_GATED].rule)
+    declared = cal.best_fusion([choices[n] for n in (LAYERED, LAYERED_GATED) if n in choices]).name
+    log.info("declared vote (better on validation): %s", declared)
     frozen = Frozen(
-        protocol="ADR 0013",
+        protocol=plan.protocol,
         source_run_id=run_id,
         git_sha=git_sha,
         dataset_version=plan.dataset_version,
         validation_splits=plan.validation_splits,
         choices=choices,
-        best_fusion=LAYERED,
+        best_fusion=declared,
     )
     (out / "frozen_params.json").write_text(frozen.model_dump_json(indent=2) + "\n")
     params_sha = frozen.params_sha256()
@@ -101,14 +115,14 @@ def run_layered_validation(plan: LayeredPlan, out_root: Path, started: datetime 
     )
     held_summary = summarise_all(choices, held, fitted, plan.bootstrap_resamples)
     held_paired = compare_to_reference(choices, held, fitted, plan.bootstrap_resamples)
-    champ, reason = champion(held_summary, LAYERED)
+    champ, reason = champion(held_summary, declared)
     frozen = frozen.model_copy(update={"champion": champ, "champion_reason": reason})
     (out / "frozen.json").write_text(frozen.model_dump_json(indent=2) + "\n")
 
     report = {
         "run_id": run_id,
         "kind": "validation (layered)",
-        "protocol": "ADR 0013",
+        "protocol": plan.protocol,
         "started_at": started.isoformat(),
         "git_sha": git_sha,
         "git_dirty": dirty,
@@ -118,9 +132,10 @@ def run_layered_validation(plan: LayeredPlan, out_root: Path, started: datetime 
         "anchors": fitted.anchors.model_dump(),
         "piles": {
             "validation": {k: v.model_dump() for k, v in val_summary.items()},
-            "heldout": {k: v.model_dump() for k, v in held_summary.items()},
+            plan.heldout_label: {k: v.model_dump() for k, v in held_summary.items()},
         },
-        "comparisons": {"validation": val_paired, "heldout": held_paired},
+        "comparisons": {"validation": val_paired, plan.heldout_label: held_paired},
+        "declared_vote": declared,
         "champion": champ,
         "champion_reason": reason,
         "detectors": record_detectors(fitted, git_sha, dirty),

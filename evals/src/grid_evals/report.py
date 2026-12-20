@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from grid_evals.calibrate import Choice
-from grid_evals.fusion import And, Blend, Cascade, Layered, Rule, Single
+from grid_evals.fusion import And, Blend, Cascade, Layered, LayeredGated, Rule, Single
 
 
 def describe(rule: Rule) -> str:
@@ -20,6 +20,8 @@ def describe(rule: Rule) -> str:
             return f"{w:.1f}*z(PCA) + {1 - w:.1f}*z(CNN) > anchor + ln {k:.2f}"
         case Layered(layers=layers, m=m, window=w, k=k):
             return f">= {m} of [{', '.join(layers)}] > {k:.2f}xanchor, each held {w} s"
+        case LayeredGated(layers=layers, m=m, window=w, k=k):
+            return f">= {m} of [{', '.join(layers)}] > {k:.2f}xanchor within {w} s, and one firing now"
 
 
 def _ci(x: dict[str, Any], fmt: str = "{:.2f}") -> str:
@@ -98,7 +100,7 @@ def render_markdown(report: dict[str, Any], choices: dict[str, Choice]) -> str:
         )
     for pile, results in report["piles"].items():
         lines += ["", f"## {pile.capitalize()} pile", "", *pile_table(results), "", *type_table(results)]
-    if any(isinstance(c.rule, Layered) and c.rule.window > 0 for c in choices.values()):
+    if any(isinstance(c.rule, Layered | LayeredGated) and c.rule.window > 0 for c in choices.values()):
         lines += [
             "",
             "AUROC of a held vote is that of its unheld statistic (m-th largest layer score / anchor), "
