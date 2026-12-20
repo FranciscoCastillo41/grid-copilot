@@ -1,4 +1,4 @@
-"""ADR 0011 item 8: what shifted between the frozen version and the new one. Reported, never used to choose.
+"""ADR 0012 item 8: what shifted between the frozen version and the new one. Reported, never used to choose.
 
 Labels are read here only after every rule has been chosen; nothing in this module feeds back into a choice.
 """

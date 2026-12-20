@@ -39,7 +39,7 @@ def exam(plan: Path, out: Path = RUNS) -> None:
 
 @app.command()
 def recalibrate(plan: Path, out: Path = RUNS) -> None:
-    """ADR 0011 follow-up (not the exam): per-site recalibration, two whole-file folds, learning curve."""
+    """ADR 0012 follow-up (not the exam): per-site recalibration, two whole-file folds, learning curve."""
     _logging()
     path = run_recalibration(load_plan(plan, RecalPlan), resolve(out))
     typer.echo(f"report: {path / 'report.md'}")

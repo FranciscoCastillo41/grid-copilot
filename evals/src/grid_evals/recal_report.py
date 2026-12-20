@@ -1,4 +1,4 @@
-"""Markdown for the ADR 0011 recalibration study (the JSON report is the source of truth)."""
+"""Markdown for the ADR 0012 recalibration study (the JSON report is the source of truth)."""
 
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ def render_recal(report: dict[str, Any]) -> str:
         f"# Recalibration study `{report['run_id']}`",
         "",
         f"**{report['dataset_version']} recalibrated (not the exam).** Protocol "
-        "[ADR 0011](../../docs/adr/0011-per-site-recalibration-study.md). The ADR 0009 exam "
+        "[ADR 0012](../../docs/adr/0012-per-site-recalibration-study.md). The ADR 0009 exam "
         "result stands as reported; this study asks whether re-choosing the alarm line per site recovers it.",
         "",
         f"HAI {report['dataset_version']} * git `{report['git_sha'][:7]}`"
@@ -207,7 +207,7 @@ def scorecard_block(report: dict[str, Any], link: str) -> str:
             SCORECARD_START,
             f"## HAI {v} recalibrated (not the exam)",
             "",
-            "Follow-up study, [ADR 0011](adr/0011-per-site-recalibration-study.md), "
+            "Follow-up study, [ADR 0012](adr/0012-per-site-recalibration-study.md), "
             f"run `{report['run_id']}`, git `{report['git_sha'][:7]}`, "
             f"report [`evals/{link}`](../evals/{link}). The exam row above is unchanged. "
             f"Each {v} test file calibrates the alarm line and the other file scores it; "

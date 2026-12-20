@@ -1,6 +1,6 @@
-# 0011 · Per-site recalibration study on HAI 23.05 (a follow-up, not the exam)
+# 0012 · Per-site recalibration study on HAI 23.05 (a follow-up, not the exam)
 
-**Status:** Accepted (2026-12-20)
+**Status:** Accepted (2026-12-20). First committed as 0011 (`5f2c73f`), renumbered to 0012 because the Phase 4 alert-service ADR took 0011.
 
 Written and committed before any recalibration result was computed, and before any 23.05 score was looked at
 beyond the exam report. The git history of this file is the proof.

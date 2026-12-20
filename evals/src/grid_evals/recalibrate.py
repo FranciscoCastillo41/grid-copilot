@@ -1,4 +1,4 @@
-"""ADR 0011: per-site recalibration on HAI 23.05. A follow-up study, **not the exam**.
+"""ADR 0012: per-site recalibration on HAI 23.05. A follow-up study, **not the exam**.
 
 Two whole-file folds: each labelled file calibrates the alarm rules and the other file evaluates them.
 A fold's rules are chosen from its calibration file alone (`choose_fold` never sees the evaluation file).
@@ -318,7 +318,7 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
     for fold, (cal_file, _) in folds.items():
         used, rules = chosen[fold][ALL]
         site = SiteParams(
-            protocol="ADR 0011",
+            protocol="ADR 0012",
             source_run_id=run_id,
             git_sha=git_sha,
             dataset_version=plan.dataset_version,
@@ -326,7 +326,7 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
             choices=rules,
             best_fusion=cal.best_fusion([rules[k] for k in FUSIONS if k in rules]).name,
             champion=HEADLINE,
-            champion_reason="ADR 0011 item 9: champion unchanged from the frozen choice",
+            champion_reason="ADR 0012 item 9: champion unchanged from the frozen choice",
             site_id=f"hai-{plan.dataset_version}-{cal_file}",
             base_params_sha256=plan.expected_params_sha256,
             anchors=fitted.anchors,
@@ -344,7 +344,7 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
     report: dict[str, Any] = {
         "run_id": run_id,
         "kind": "recalibration (not the exam)",
-        "protocol": "ADR 0011",
+        "protocol": "ADR 0012",
         "started_at": started.isoformat(),
         "git_sha": git_sha,
         "git_dirty": dirty,

@@ -1,4 +1,4 @@
-"""ADR 0011 recalibration on synthetic data: fold isolation, label budgets, exam untouched, site files."""
+"""ADR 0012 recalibration on synthetic data: fold isolation, label budgets, exam untouched, site files."""
 
 from __future__ import annotations
 

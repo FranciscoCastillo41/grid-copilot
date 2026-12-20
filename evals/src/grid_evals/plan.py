@@ -52,7 +52,7 @@ def resolve(path: Path) -> Path:
 
 
 class RecalPlan(_Strict):
-    """ADR 0011: per-site recalibration on a new dataset version, two whole-file folds. Not the exam."""
+    """ADR 0012: per-site recalibration on a new dataset version, two whole-file folds. Not the exam."""
 
     name: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]*$")
     dataset_version: str
@@ -112,7 +112,7 @@ class SiteCalibration(BaseModel):
 
 
 class SiteParams(Frozen):
-    """Per-site parameters (ADR 0011 item 9): the `frozen.json` schema plus a site id and its anchors.
+    """Per-site parameters (ADR 0012 item 9): the `frozen.json` schema plus a site id and its anchors.
 
     `Frozen.model_validate_json` reads this file too, so one parser serves both.
     """
