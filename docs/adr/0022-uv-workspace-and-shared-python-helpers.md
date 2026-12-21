@@ -20,7 +20,8 @@ on 2026-12-21 at `36f9373`:
 3. Ruff's line length, target and rule set live in the root file; members `extend` it and keep only their exceptions.
    `business` therefore gains the NPY and PD rules, which it already passes.
 4. pyright and pytest settings stay in each package: strictness differs on purpose (`business` has no exceptions).
-5. Helpers copied inside `evals` and `model` are merged in a follow-up PR, only where the result stays identical.
+5. Helpers copied inside `evals` and `model` are merged where the result stays identical: one training loop
+   (`models/training.py`), one eval `Run`, one git state, one file hash, one interval formatter.
 6. No `common/` package. Nothing is shared by enough packages to fill one, and `copilot` and `business` must not
    start to depend on `model` (torch) for a one-line hash.
 
