@@ -31,7 +31,8 @@ on 2026-12-21 at `36f9373`:
 
 **Consequences:** upgrades are one `uv lock`. Members can no longer hold conflicting versions, and two branches that
 both change Python dependencies now conflict in one file. The shared `.venv` can import packages a member never
-declared; `deptry` (ADR 0017) is what catches that. Nothing runs faster: detectors, evals and the copilot execute the
+declared: `deptry` (ADR 0017) still catches that in `src/`, but an undeclared import in `tests/` now passes. Set up with
+`just setup`; a bare `uv sync` inside a member removes the other members' packages from the shared `.venv`. Nothing runs faster: detectors, evals and the copilot execute the
 same code. Old `*/.venv` folders are unused and can be deleted.
 
 **Verification:** every one of the 217 old lock entries has the same version in the new lock except `types-pyyaml`
