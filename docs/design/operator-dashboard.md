@@ -120,8 +120,8 @@ actions are stamped by the server in wall-clock time and shown as such.
 
 | Gap | Now | Next |
 |---|---|---|
-| No tag history: an alarm carries each top tag's reading at that second, and 60 s of score | Show those readings and the score trend; never draw a tag trend that was not measured | A read-only history window (contract 1.2, own ADR and PR), then tag trends and the plant mimic |
-| No time zone per plant | Times are in the browser's time zone | Add it to `/plants` with the next contract change |
+| Tag history covers only the hours since the service started, 4 h by default (ADR 0024) | Draw what `oldest_ts_ms` allows and say where it starts; a gap stays a gap | A historian connection, only if operators ask |
+| `/plants` gives each plant's time zone (since 1.2) but the dashboard does not use it yet | Times are in the browser's time zone | Use it with the trends and the handover |
 | No place to store a handover | Copy or print | Only if it proves useful |
 | No message delivery to the field or OT security | Prepare the text; a person sends it | Out of scope: the console is advisory |
 

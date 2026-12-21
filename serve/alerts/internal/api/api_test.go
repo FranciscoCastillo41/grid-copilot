@@ -10,21 +10,36 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/history"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/pipeline"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
 )
 
-type ready struct{}
+// ready is a pipeline with one plant whose history holds seconds 0..9 (tag i reads 100*i + second).
+type ready struct{ window *history.Window }
+
+func newReady() ready {
+	w := history.New(3600)
+	for s := range 10 {
+		v := float64(s)
+		w.Append(int64(s)*1000, v/2, []float64{v, 100 + v, math.NaN()})
+	}
+	return ready{window: w}
+}
+
+func (r ready) History(string) *history.Window { return r.window }
 
 func (ready) Status() (map[string]string, bool) { return map[string]string{"p1": "running"}, true }
 
@@ -65,10 +80,10 @@ func setup(t *testing.T, tokens []Token) *fixture {
 	if _, err := st.Apply(ctx, []store.Commit{{Events: evs}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Store: st, Hub: f.hub, Pipeline: ready{}, Metrics: metrics.New(),
+	s := &Server{Store: st, Hub: f.hub, Pipeline: newReady(), Metrics: metrics.New(),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, Tokens: tokens,
 		Now: func() time.Time { return time.UnixMilli(1_700_000_002_500) },
-		Models: map[string]PlantModel{"p1": {Line: 2, Tags: []TagNormal{
+		Models: map[string]PlantModel{"p1": {Line: 2, TimeZone: "Asia/Seoul", Tags: []TagNormal{
 			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown"},
 		}}},
 		TagInfo: map[string]TagInfo{"P1_FT03": {Description: "Measured flowrate of the return water tank",
@@ -124,10 +139,36 @@ func TestProblemDetails(t *testing.T) {
 		{"POST", "/incidents/ffffffffffffffffffffffff/verdict", `{"operator":"a","verdict":"real"}`, "incident_not_found"},
 		{"POST", "/incidents/" + f.ids[1] + "/resolve", `{"operator":"a"}`, "incident_active"},
 		{"GET", "/plants/nope/tags", "", "plant_not_found"},
+		{"GET", "/plants/nope/history", "", "plant_not_found"},
+		{"GET", "/plants/p1/history?tags=P1_FT03,NOPE", "", "unknown_tag"},
+		{"GET", "/plants/p1/history?tags=" + strings.TrimSuffix(strings.Repeat("P1_FT03,", 17), ","), "", "too_many_tags"},
+		{"GET", "/plants/p1/history?max_points=1", "", "invalid_max_points"},
+		{"GET", "/plants/p1/history?tags=P1_FT03,", "", "unknown_tag"},
+		{"GET", "/plants/p1/history?tags=,P1_FT03", "", "unknown_tag"},
+		{"GET", "/plants/p1/history?max_points=2001", "", "invalid_max_points"},
+		{"GET", "/plants/p1/history?from_ts_ms=x", "", "invalid_time"},
+		{"GET", "/plants/p1/history?from_ts_ms=5000&to_ts_ms=4000", "", "invalid_time"},
 		{"GET", "/stream?after=-1", "", "invalid_after"},
 		{"GET", "/nope", "", "route_not_found"},
 	}
+	var spec struct {
+		Components struct {
+			Schemas struct {
+				Problem struct {
+					Properties struct {
+						Code struct{ Enum []string }
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(OpenAPI, &spec); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range cases {
+		if !slices.Contains(spec.Components.Schemas.Problem.Properties.Code.Enum, c.code) {
+			t.Errorf("code %s is not in the contract", c.code)
+		}
 		resp, b := f.do(t, c.method, c.path, "", c.body)
 		var p Problem
 		if err := json.Unmarshal(b, &p); err != nil {
@@ -155,6 +196,8 @@ func TestScopes(t *testing.T) {
 		{"GET", "/incidents", "wrong", 401},
 		{"GET", "/incidents", "r-token", 200},
 		{"GET", "/plants", "n-token", 200},
+		{"GET", "/plants/p1/history", "", 401},
+		{"GET", "/plants/p1/history", "r-token", 200},
 		{"POST", ack, "r-token", 403}, // an agent can read but not acknowledge
 		{"POST", ack, "n-token", 403}, // the copilot can annotate but never acknowledge
 		{"POST", verdict, "n-token", 403},
@@ -277,7 +320,7 @@ func TestOpenAPIMatchesContractAndRoutes(t *testing.T) {
 	}
 	routes := []string{"GET /incidents", "GET /incidents/{id}", "POST /incidents/{id}/ack",
 		"POST /incidents/{id}/verdict", "POST /incidents/{id}/resolve", "POST /incidents/{id}/explanations",
-		"GET /plants", "GET /plants/{id}/tags", "GET /stream", "GET /healthz", "GET /readyz", "GET /openapi.json",
+		"GET /plants", "GET /plants/{id}/tags", "GET /plants/{id}/history", "GET /stream", "GET /healthz", "GET /readyz", "GET /openapi.json",
 		"GET /metrics"}
 	for _, r := range routes {
 		method, path, _ := strings.Cut(r, " ")
@@ -354,7 +397,8 @@ func TestPlantsAndTags(t *testing.T) {
 	}
 	p := plants.Plants[0]
 	if p["id"] != "p1" || p["state"] != "running" || p["last_frame_age_s"] != 2.5 ||
-		p["last_frame_at"] != "2023-11-14T22:13:20Z" || p["open_incident"] != f.ids[4] || p["line"] != 2.0 {
+		p["last_frame_at"] != "2023-11-14T22:13:20Z" || p["open_incident"] != f.ids[4] || p["line"] != 2.0 ||
+		p["time_zone"] != "Asia/Seoul" {
 		t.Fatalf("plant %v", p)
 	}
 	_, b = f.do(t, "GET", "/plants/p1/tags", "", "")
@@ -375,5 +419,41 @@ func TestPlantsAndTags(t *testing.T) {
 	}
 	if unknown.Process != "unknown" {
 		t.Fatalf("unknown prefix %+v", unknown)
+	}
+}
+
+// TestPlantHistory: the exact JSON a chart gets, with a missing reading as null, never 0.
+func TestPlantHistory(t *testing.T) {
+	f := setup(t, nil)
+	cases := []struct{ query, want string }{
+		{"?tags=P2_OnOff,X_unknown&from_ts_ms=8000&to_ts_ms=10000",
+			`{"plant":"p1","oldest_ts_ms":0,"newest_ts_ms":9000,"start_ts_ms":8000,"step_s":1,"line":2,` +
+				`"score":{"min":[4,4.5],"max":[4,4.5]},"tags":[` +
+				`{"tag":"P2_OnOff","min":[108,109],"max":[108,109]},` +
+				`{"tag":"X_unknown","min":[null,null],"max":[null,null]}]}`},
+		// The part of the range that is held, in at most three points (5 s each, so two).
+		{"?tags=P1_FT03&max_points=3&from_ts_ms=0",
+			`{"plant":"p1","oldest_ts_ms":0,"newest_ts_ms":9000,"start_ts_ms":0,"step_s":5,"line":2,` +
+				`"score":{"min":[0,2.5],"max":[2,4.5]},"tags":[{"tag":"P1_FT03","min":[0,5],"max":[4,9]}]}`},
+	}
+	for _, c := range cases {
+		resp, b := f.do(t, "GET", "/plants/p1/history"+c.query, "", "")
+		if got := strings.TrimSpace(string(b)); resp.StatusCode != 200 || got != c.want {
+			t.Errorf("%s: %d\n got %s\nwant %s", c.query, resp.StatusCode, got, c.want)
+		}
+	}
+}
+
+// TestHistoryBeforeTheFirstFrame: nothing held yet is an empty chart, not an error and not a row of zeros.
+func TestHistoryBeforeTheFirstFrame(t *testing.T) {
+	s := &Server{Pipeline: ready{window: history.New(3600)}, Metrics: metrics.New(),
+		Models: map[string]PlantModel{"p1": {Line: 2, Tags: []TagNormal{{Tag: "P1_FT03"}}}}}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET",
+		"/plants/p1/history?tags=P1_FT03", nil))
+	want := `{"plant":"p1","oldest_ts_ms":null,"newest_ts_ms":null,"start_ts_ms":null,"step_s":1,"line":2,` +
+		`"score":{"min":[],"max":[]},"tags":[{"tag":"P1_FT03","min":[],"max":[]}]}`
+	if got := strings.TrimSpace(rec.Body.String()); rec.Code != 200 || got != want {
+		t.Fatalf("%d %s", rec.Code, got)
 	}
 }

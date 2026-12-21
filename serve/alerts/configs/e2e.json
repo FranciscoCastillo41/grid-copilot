@@ -21,6 +21,7 @@
   "plants": [
     {
       "id": "hai-test1",
+      "time_zone": "Asia/Seoul",
       "source": {
         "kind": "parquet",
         "split_dir": "contracts/fixtures/sensor_frame/21.03/test1",

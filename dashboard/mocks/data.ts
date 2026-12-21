@@ -348,5 +348,6 @@ export const plant = (id: string, change: Partial<Schemas['Plant']> = {}): Schem
   frames_shed: 0,
   model,
   line: LINE,
+  time_zone: 'Asia/Seoul',
   ...change,
 });

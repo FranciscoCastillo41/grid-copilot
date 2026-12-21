@@ -55,6 +55,8 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
   - With `overflow=block` (replay), the source waits and lag is reported.
   - With `overflow=shed` (live), a frame is dropped after `shed_after` and counted. Which frames drop depends on
     timing, so exactly-once in the log is only guaranteed with `block`.
+  - Each plant keeps at most `history_s` seconds of readings for charts, about 1.2 MB per hour. Lower it to watch more
+    than about 8 plants in 150 MB.
   - A slow stream client is disconnected and resumes from `Last-Event-ID`.
 - **Advisory only.** The service reads streams and writes its own database and webhooks. No code path writes
   to a control system.
@@ -97,8 +99,9 @@ and unit, every operation an example, and errors are RFC 9457 `application/probl
 | `POST /incidents/{id}/verdict` `{operator, verdict, note?}` | Revise the verdict (the latest wins; all stay in the log); 200 if unchanged |
 | `POST /incidents/{id}/resolve` `{operator, note?, verdict?}` | Close a cleared incident in this system (also acknowledges); 409 `incident_active` while it is still in alarm; 200 with the original on repeat |
 | `POST /incidents/{id}/explanations` `{explanation: {schema, ...}}` | The copilot's explanation, stored as sent (scope `annotate`, at most 32 KiB); 200 with the original for an identical repeat; at most 20 per episode (409 `explanation_limit`) |
-| `GET /plants` | Each plant's state, last frame and its age in seconds, frame counts, open incident, model and line |
+| `GET /plants` | Each plant's state, last frame and its age in seconds, frame counts, open incident, model, line and time zone |
 | `GET /plants/{id}/tags` | Each input tag: process, used by the model, normal band, and from `tag_dictionary` its description, unit and range |
+| `GET /plants/{id}/history?tags=&from_ts_ms=&to_ts_ms=&max_points=` | Recent readings for charts: the score and up to 16 tags, lowest and highest per step, null where nothing arrived. From memory (`history_s`, 4 h by default), so empty after a restart (ADR 0024) |
 | `GET /stream` | SSE of `alert.v1` events; `id:` is the log seq; resumes from `Last-Event-ID` or `?after=` |
 | `GET /healthz`, `GET /readyz` | Liveness; readiness (store reachable, every plant running or done, model per plant) |
 | `GET /openapi.json` | The contract above |
@@ -143,6 +146,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 | `internal/parity` | Go scores the `test1` fixture within 2e-14 of Python and reproduces its alarm runs at two lines |
 | `internal/scorer` | Phase 3's params sha256 is recomputed exactly; wrong pins, unknown fields, other detectors and a CNN champion are refused |
 | `internal/incident` (table + 2 fuzz targets) | Debounce, hysteresis, grouping, escalation, suppression, gaps; parity mode equals an independent run oracle; checkpoint → JSON → restore at any second continues identically |
+| `internal/history` | A one-second spike survives an hour in 60 points; gaps are null; old readings go and their memory is reused; chart steps hold still while the range slides; reading while appending under `-race` |
 | `internal/store` | Idempotent commits, append-only triggers, checkpoint never moves back, ack once |
 | `internal/route` | Severity rules; retry with the same key, stop after the first 2xx; give up after `max_attempts` |
 | `internal/app` | End-to-end API, ack, SSE resume; graceful stop and restart gives the same log |

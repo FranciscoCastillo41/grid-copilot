@@ -5,7 +5,7 @@ import file from './recording.json?raw';
 const span = { start_ts_ms: z.number(), end_ts_ms: z.number() };
 
 const recordingSchema = z.object({
-  plant: plantListSchema.shape.plants.element.pick({ id: true, model: true, line: true }),
+  plant: plantListSchema.shape.plants.element.pick({ id: true, model: true, line: true, time_zone: true }),
   tags: tagListSchema.shape.tags,
   /** When the labels say each attack of the last test file ran. */
   attacks: z.array(z.object({ id: z.string(), ...span })),

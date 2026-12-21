@@ -99,7 +99,9 @@ type Champion struct {
 
 // Plant is one monitored stream.
 type Plant struct {
-	ID          string        `json:"id"`
+	ID string `json:"id"`
+	// TimeZone is the plant's own IANA time zone ("Asia/Seoul"), shown by GET /plants. Optional.
+	TimeZone    string        `json:"time_zone"`
 	Source      Source        `json:"source"`
 	Maintenance []Maintenance `json:"maintenance"`
 	// Champion calibrates this site: its own scorer, frozen params and line. Omitted: the global champion.
@@ -144,10 +146,16 @@ type Config struct {
 	RetryMax        Duration `json:"retry_max"`
 	LogLevel        string   `json:"log_level"`
 	Auth            Auth     `json:"auth"`
+	// HistoryS is how many seconds of readings each plant keeps in memory for charts (about 1.2 MB per
+	// plant-hour for 79 tags, doubled by the garbage collector: see ADR 0024 before raising it); 0 keeps none.
+	HistoryS int `json:"history_s"`
 	// TagDictionary is a JSON file describing each tag (what it measures, unit, range), served on
 	// GET /plants/{id}/tags. Optional: without it tags carry only the model's normal band.
 	TagDictionary string `json:"tag_dictionary"`
 }
+
+// maxHistoryS is a day: longer history belongs in a historian, not in this process's memory.
+const maxHistoryS = 24 * 3600
 
 // Load reads and validates a config file, filling defaults.
 func Load(path string) (*Config, error) {
@@ -158,6 +166,7 @@ func Load(path string) (*Config, error) {
 	c := Config{
 		HTTPAddr: "127.0.0.1:8080", QueueFrames: 1024, Overflow: "block", ShedAfter: Duration(5 * time.Second),
 		CheckpointEvery: 30, WriteBatch: 64, RetryBase: Duration(time.Second), RetryMax: Duration(5 * time.Minute),
+		HistoryS: 4 * 3600,
 		Engine: Engine{OpenAfterS: 5, ClearRatio: 0.8, ClearAfterS: 120, HighRatio: 2, EvidenceS: 60, TopTags: 5,
 			MergeGapS: 300, HoldOnNaN: true},
 	}
@@ -199,6 +208,9 @@ func (c *Config) validate() error {
 	if c.QueueFrames < 1 || c.CheckpointEvery < 1 || c.WriteBatch < 1 {
 		errs = append(errs, errors.New("queue_frames, checkpoint_every and write_batch must be >= 1"))
 	}
+	if c.HistoryS < 0 || c.HistoryS > maxHistoryS {
+		errs = append(errs, fmt.Errorf("history_s must be in 0..%d", maxHistoryS))
+	}
 	if len(c.Plants) == 0 {
 		errs = append(errs, errors.New("no plants"))
 	}
@@ -216,6 +228,10 @@ func (c *Config) validate() error {
 		case "synth":
 		default:
 			errs = append(errs, fmt.Errorf("plant %s: source kind %q (parquet | synth)", p.ID, p.Source.Kind))
+		}
+		// "Local" would name this server's zone, which means nothing to a client.
+		if _, err := time.LoadLocation(p.TimeZone); err != nil || p.TimeZone == "Local" {
+			errs = append(errs, fmt.Errorf("plant %s: time_zone %q is not an IANA name", p.ID, p.TimeZone))
 		}
 		if p.Source.Speed < 0 {
 			errs = append(errs, fmt.Errorf("plant %s: speed must be >= 0", p.ID))

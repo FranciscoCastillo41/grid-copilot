@@ -317,7 +317,8 @@ plants built on the fixture-fitted PCA. To be re-run on the Mac before they are 
 | Scoring one frame (PCA + smoother) | 3.4 µs mean, about 295,000 frames/s per core | |
 
 The budget is 2 s p99. So detection is nowhere near the bottleneck: one edge box per site has three orders of
-magnitude of headroom, and a historian-tap deployment can serve on the order of 1,000 plants from one modest VM.
+magnitude of headroom, and a historian-tap deployment can serve on the order of 1,000 plants from one modest VM
+(with sensor history for charts turned off, `history_s: 0`; ADR 0024).
 What limits scale is people (onboarding, approvals, operator time on alerts) and the edge hardware, not compute.
 
 **Arithmetic, not measured:**
