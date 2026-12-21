@@ -27,7 +27,8 @@ Layered detector (ADR 0013): subsystem PCA, physics checks, slow drift and a k-o
 Held-out: the vote catches 23/25 but eTaPR F1 0.476 vs PCA 0.743 (paired difference excludes zero); PCA stays
 champion (`docs/layered-scorecard.md`). ADR 0015 gated the vote so alarms end with the evidence: held-out second
 look F1 0.638 at 0.36 FA/day, still below PCA (paired −0.105 [−0.229, −0.006]); PCA stays champion. Frozen v2
-(`a0508526…`) is what `just layered-exam` (HAI 22.04, clean, after the recalibration study) will test.
+(`a0508526…`) was examined once on HAI 22.04 (clean, 2026-12-21): PCA F1 0.499 (28/58, 1.98 FA/day), gated vote 0.381
+(paired −0.119 [−0.243, +0.007]); PCA stays champion; the physics layer alarmed almost continuously on 22.04 test.
 
 | Phase | Gate | Date |
 |---|---|---|
