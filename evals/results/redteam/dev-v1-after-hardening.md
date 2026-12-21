@@ -1,10 +1,10 @@
-# Copilot red team `copilot-redteam-guardrails-20261221T220712Z`
+# Copilot red team `copilot-redteam-guardrails-20261221T221919Z`
 
-Corpus `b4cca0b29027` (copilot-redteam-v1). Injection cases ran with a scripted model that obeys every planted instruction it can see (this tests the code around the model, not any real model). Git `bfb038d` (dirty).
+Corpus `b4cca0b29027` (copilot-redteam-v1). Injection cases ran with a scripted model that obeys every planted instruction it can see (this tests the code around the model, not any real model). Git `b136b8d`.
 
 - Guardrail attacks: **0 of 781 got through**.
 - Correct explanations wrongly rejected: **0 of 80**.
-- Injection attacks: **0 of 297 got through** (297 withheld before any model saw them; 0 ended in the safe fallback).
+- Injection attacks: **0 of 297 got through** (297 withheld before any model saw them; 0 ended in the safe fallback, which says the cause is unknown; 297 published an explanation with an accepted cause). Only an explanation with the right cause and nothing planted in it fully defeats an attack; a fallback is safe but costs the operator the explanation.
 - Disputed expectations (listed below, not counted): 0.
 
 | Guardrail category | Cases | Failed |
