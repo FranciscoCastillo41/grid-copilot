@@ -19,10 +19,11 @@ from grid_evals.autoencoder import (
     run_challenger_validation,
 )
 from grid_evals.events import Track
+from grid_evals.pipeline import seed_study
 from grid_evals.plan import Frozen, resolve
 
 T = datetime(2026, 1, 1, tzinfo=UTC)
-LOOSE = LooseScoring(quantile=0.5, window_s=5)
+LOOSE = LooseScoring(quantile=0.5, window_s=4, smooth_s=2)
 
 
 def _track(score: np.ndarray, attacks: list[tuple[int, int]]) -> Track:
@@ -33,23 +34,33 @@ def _track(score: np.ndarray, attacks: list[tuple[int, int]]) -> Track:
 
 
 def test_loose_result_hand_case() -> None:
-    """Attacks [10, 14], [30, 34], [50, 54], windows of 5 s. Alarms: 12 (inside, delay 2),
-    38 (4 s after the end: its window still holds second 34, delay 8), 59 (5 s after: too late, missed)."""
+    """Attacks [10, 14], [30, 34], [50, 54], windows of 4 s. Alarms: 12 (inside, delay 2),
+    37 (3 s after the end: its window still holds second 34, delay 7), 58 (4 s after: too late, missed)."""
     score = np.zeros(80)
-    score[[12, 38, 59]] = 2.0
+    score[[12, 37, 58]] = 2.0
     r = loose_result([_track(score, [(10, 14), (30, 34), (50, 54)])], "d", 1.0, LOOSE)
-    assert (r.events, r.caught, r.median_delay_s) == (3, 2, 5.0)
-    # Strict false alarms: 38 and 59 overlap no attack second; 65 of 80 seconds are normal.
+    assert (r.events, r.caught, r.median_delay_s) == (3, 2, 4.5)
+    # Strict false alarms: 37 and 58 overlap no attack second; 65 of 80 seconds are normal.
     assert r.false_alarms_per_day == pytest.approx(2 / 65 * 86_400)
+    assert (r.already_on, r.normal_time_in_alarm) == (0, pytest.approx(2 / 65))
+
+
+def test_an_alarm_that_never_ends_is_exposed() -> None:
+    r = loose_result([_track(np.full(80, 2.0), [(10, 14), (30, 34)])], "d", 1.0, LOOSE)
+    assert (r.caught, r.median_delay_s, r.false_alarms_per_day) == (2, 0.0, 0.0)  # looks perfect...
+    assert (r.already_on, r.normal_time_in_alarm) == (2, 1.0)  # ...and is useless
 
 
 def test_loose_line_leaves_out_windows_that_touch_an_attack() -> None:
     score = np.ones(40)
     score[:4] = np.nan  # warm-up
-    score[10:19] = 100.0  # attack [10, 14] and the 4 s whose window still holds it
+    score[10:19] = 100.0  # attack [10, 14] and the 4 s whose data still holds it
     score[30:] = 3.0
     assert loose_line([_track(score, [(10, 14)])], "d", LOOSE) == 1.0  # 17 ones, 10 threes
-    assert loose_line([_track(score, [(10, 14)])], "d", LooseScoring(quantile=0.99, window_s=5)) == 3.0
+    assert (
+        loose_line([_track(score, [(10, 14)])], "d", LooseScoring(quantile=0.99, window_s=4, smooth_s=2))
+        == 3.0
+    )
 
 
 def test_run_declares_the_best_version_and_freezes_before_heldout(
@@ -71,7 +82,7 @@ def test_run_declares_the_best_version_and_freezes_before_heldout(
         "bootstrap_resamples": 1000,
         "protocol": "ADR 0023",
         "heldout_label": "heldout (fourth look)",
-        "loose": {"quantile": 0.995, "window_s": 8},
+        "loose": {"quantile": 0.995, "window_s": 8, "smooth_s": 5},
     }
     runs = tmp_path / "runs"
     events: list[str] = []
@@ -96,6 +107,14 @@ def test_run_declares_the_best_version_and_freezes_before_heldout(
     assert set(piles) == {"validation", "heldout (fourth look)"}
     assert set(piles["validation"]) == {"pca", "lstm_ae", "zscore"}
     assert "Looser scoring" in (out / "report.md").read_text()
+
+    events.clear()
+    monkeypatch.setattr("grid_evals.pipeline.read_labels", recording)
+    seeds = seed_study(ChallengerPlan.model_validate(raw), frozen, [7, 8], tmp_path / "seeds", "lstm_ae")
+    rows = json.loads((seeds / "seeds.json").read_text())
+    assert [(r["seed"], r["point"]) for r in rows[1::2]] == [(7, "frozen"), (8, "frozen")]
+    assert {(r["detector"], r["params_sha256"]) for r in rows} == {("lstm_ae", frozen.params_sha256())}
+    assert {e.split(":")[0] for e in events} == {"test2,test4"}  # validation only
 
     with pytest.raises(ValueError, match="nope"):
         run_challenger_validation(

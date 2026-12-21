@@ -30,7 +30,8 @@ class LooseScoring(BaseModel):
     quantile: float = Field(
         gt=0.0, lt=1.0, description="Line = this quantile of attack-free validation scores"
     )
-    window_s: int = Field(ge=1, description="Seconds of data behind one score")
+    window_s: int = Field(ge=1, description="Seconds of data in one window")
+    smooth_s: int = Field(ge=1, description="Seconds of scores averaged into one (each detector's scoring)")
 
 
 class ChallengerPlan(ReferencePlan):
@@ -45,17 +46,23 @@ class LooseResult(BaseModel):
     events: int
     caught: int
     median_delay_s: float | None
+    already_on: (
+        int  # of the caught, attacks that began with the alarm already on: a delay of 0 earned by nothing
+    )
     false_alarms_per_day: float  # strict: alarms overlapping no attack second
+    normal_time_in_alarm: float  # share of attack-free seconds; exposes one endless alarm that counts as none
 
 
 def loose_line(val: list[Track], detector: str, loose: LooseScoring) -> float:
-    """Quantile of the score over validation seconds whose whole window is attack-free."""
-    clean = [t.scores[detector][~held(attack_mask(t), loose.window_s - 1)] for t in val]
+    """Quantile of the score over validation seconds whose data, smoothing included, is attack-free."""
+    reach = loose.window_s + loose.smooth_s - 2
+    clean = [t.scores[detector][~held(attack_mask(t), reach)] for t in val]
     return float(np.nanquantile(np.concatenate(clean), loose.quantile))
 
 
 def loose_result(tracks: list[Track], detector: str, line: float, loose: LooseScoring) -> LooseResult:
     delays: list[int | None] = []
+    already_on = 0
     strict = []
     for t in tracks:
         mask = above(t.scores[detector], line)
@@ -63,13 +70,17 @@ def loose_result(tracks: list[Track], detector: str, line: float, loose: LooseSc
         for first, last in ranges(attack_mask(t)).tolist():
             hits = np.flatnonzero(mask[first : last + loose.window_s])
             delays.append(int(hits[0]) if hits.size else None)
+            already_on += bool(first > 0 and mask[first - 1] and mask[first])
     caught = [d for d in delays if d is not None]
     return LooseResult(
         line=line,
         events=len(delays),
         caught=len(caught),
         median_delay_s=float(np.median(caught)) if caught else None,
+        already_on=already_on,
         false_alarms_per_day=false_alarms_per_day(strict),
+        normal_time_in_alarm=sum(e.alarm_seconds_on_normal for e in strict)
+        / sum(e.normal_seconds for e in strict),
     )
 
 

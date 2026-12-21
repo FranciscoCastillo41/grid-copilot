@@ -75,8 +75,8 @@ class LSTMAutoencoderDetector:
         self.scale = per_tag_scale([self._errors(v, None)[0] for v in val])
 
     def _errors(self, values: FloatArray, scale: FloatArray | None) -> tuple[FloatArray, FloatArray]:
-        """Per row t, from the window ending at t: the newest second's error per tag, and the window's mean
-        squared error in units of `scale` (all NaN without a scale). NaN for the first `window - 1` rows."""
+        """Per row t, from the window ending at t: the newest second's error per tag, and the window's root
+        mean squared error in units of `scale` (all NaN without one). NaN for the first `window - 1` rows."""
         w = self.config.window
         newest = np.full(values.shape, np.nan)
         window_mean = np.full(values.shape[0], np.nan)
@@ -89,7 +89,7 @@ class LSTMAutoencoderDetector:
                 error = (x - self.net(x)).double().numpy()
                 newest[rows] = error[:, -1]
                 if scale is not None:
-                    window_mean[rows] = np.mean((error / scale) ** 2, axis=(1, 2))
+                    window_mean[rows] = np.sqrt(np.mean((error / scale) ** 2, axis=(1, 2)))
         return newest, window_mean
 
     def score(self, values: FloatArray) -> FloatArray:

@@ -375,6 +375,7 @@ def seed_study(
     out = out_root / stamp(f"{plan.name}-seeds", datetime.now(UTC))
     out.mkdir(parents=True, exist_ok=False)
     base = load_config(resolve(plan.detectors[detector]))
+    source = {"detector": detector, "params_sha256": frozen.params_sha256(), **git_state()}
     rows: list[dict[str, object]] = []
     for seed in seeds:
         config = base.model_copy(update={"seed": seed})
@@ -417,6 +418,7 @@ def seed_study(
             )[label]
             rows.append(
                 {
+                    **source,
                     "seed": seed,
                     "point": label,
                     "anchor": p.threshold,

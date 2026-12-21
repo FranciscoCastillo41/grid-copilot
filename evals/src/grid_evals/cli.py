@@ -66,7 +66,7 @@ def challenger(plan: Path, out: Path = RUNS) -> None:
 
 
 @app.command("challenger-seeds")
-def challenger_seeds(plan: Path, frozen: Path, seed: list[int] = [7, 8, 9, 10, 11], out: Path = RUNS) -> None:  # noqa: B006
+def challenger_seeds(plan: Path, frozen: Path, seed: list[int] = [7, 8, 9], out: Path = RUNS) -> None:  # noqa: B006
     """ADR 0023 item 6: retrain the declared challenger per seed and score it on validation only."""
     _logging()
     f = Frozen.model_validate_json(resolve(frozen).read_text())

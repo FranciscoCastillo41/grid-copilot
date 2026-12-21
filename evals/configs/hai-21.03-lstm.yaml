@@ -27,3 +27,4 @@ heldout_label: "heldout (fourth look)"
 loose:
   quantile: 0.995
   window_s: 60
+  smooth_s: 10

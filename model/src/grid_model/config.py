@@ -144,7 +144,7 @@ class LSTMAutoencoderConfig(_Strict):
     hidden: int = Field(ge=1, description="Width of the encoder and decoder LSTMs")
     latent: int = Field(ge=1, description="Width of the bottleneck between them")
     score: Literal["worst_tag", "window_mean"] = Field(
-        description="Worst tag's error on the newest second, or mean squared error of the whole window"
+        description="Worst tag's error on the newest second, or root mean squared error of the whole window"
     )
     epochs: int = Field(ge=1)
     batch_size: int = Field(ge=1)

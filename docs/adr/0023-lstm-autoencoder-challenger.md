@@ -48,6 +48,19 @@ its trained weights are not public.
 7. **HAI 20.07 stays unread.** If the declared challenger clearly beats PCA here, spending 20.07 is Francisco's
    decision. 22.04 and 23.05 are spent and are not used.
 
+**Amendments, all before any detection result** (the first run was stopped during its first training, with only four
+epochs of reconstruction loss seen and no validation or held-out file scored):
+- *Up to 40 epochs, not 20:* the train-tail loss was still falling steadily, and a challenger stopped early is not a
+  fair test. Early stopping is unchanged.
+- *`window_mean` is the square root of the mean squared error,* so one step of `k` means the same change in error size
+  for both scores on the shared grid.
+- *Looser scoring (item 5):* the line leaves out 68 s after an attack, not 59, because scores are also averaged over
+  10 s. The table adds the share of normal time in alarm and the attacks that began with the alarm already on: a line
+  so low that one alarm never ends would otherwise look free.
+- *Seed study (item 6):* seeds 7–9, not 7–11, to pay for the longer training.
+- *Held-out history:* besides the three later looks, Phase 2 scored this pile in aggregate and ADR 0009 confirmed PCA
+  as champion on it, so the pile leans towards PCA if it leans at all.
+
 **Alternatives considered:**
 - *Run the public project's code:* measures its recipe, but mixes its preprocessing with ours, and this repo ships only
   code it can defend line by line.
@@ -56,7 +69,7 @@ its trained weights are not public.
   detector off (ADR 0009's budget is 1/day).
 - *A bidirectional or centred window:* uses the future, so it could not run live.
 
-**Consequences:** One more evaluation-only detector kind and about 45 minutes of CPU training. Phase 4 serves only
+**Consequences:** One more evaluation-only detector kind and up to two hours of CPU training. Phase 4 serves only
 PCA; if this model won, serving it would need ONNX export and its own ADR. A loss closes the "you never tried an
 LSTM" gap; it says nothing about how the public project's own weights would do under our rules.
 

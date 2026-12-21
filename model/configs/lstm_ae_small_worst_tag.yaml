@@ -17,7 +17,7 @@ model:
   hidden: 64
   latent: 16
   score: worst_tag
-  epochs: 20
+  epochs: 40
   batch_size: 256
   learning_rate: 0.001
   train_stride: 10
