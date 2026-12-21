@@ -13,6 +13,10 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     locale: 'en-GB',
     timezoneId: 'UTC',
+    // Text drawn the same on every Linux machine: whatever its fontconfig says about hinting and colour fringes.
+    launchOptions: {
+      args: ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'],
+    },
   },
   webServer: {
     command:

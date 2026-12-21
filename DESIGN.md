@@ -129,7 +129,7 @@ priority (for example a P3) is a contract change (`alert.v1` severity) and needs
 | Token | Value | Use |
 |---|---|---|
 | `font.family.sans` | Inter 4 (variable), system fallback | All UI text. Self-hosted, no font CDN. |
-| `font.family.display` | Inter Display (Inter's optical display size) | Only `type.heading` and `type.kpi`. |
+| `font.family.display` | Inter, whose optical size axis draws the display shapes at these sizes by itself. Never "Inter Display" by name: it is not shipped, so only machines that have it installed would show it | Only `type.heading` and `type.kpi`. |
 | `font.family.mono` | JetBrains Mono, system mono fallback | Tag names (`P1_FT03`), ids, raw values in the raw-data view. |
 | `font.weight.regular` | 400 | Body. |
 | `font.weight.medium` | 510 | Row titles, unacknowledged alarms, labels in micro size. |
