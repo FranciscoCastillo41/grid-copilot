@@ -15,6 +15,9 @@ Built in six phases plus an operator dashboard. Each phase consumes the previous
 | 6 Business case | `business/` | Markdown + Python | `docs/standards/06-business-case.md` |
 | Dashboard (after 4, with 5) | `dashboard/` | TypeScript/React | `docs/standards/07-dashboard.md` + `DESIGN.md` |
 
+The Python packages are one uv workspace (ADR 0022): one `uv.lock` and one `.venv` at the root; add a dependency to the
+package that imports it.
+
 Shared: `contracts/` (schemas between phases, source of truth), `docs/adr/` (decisions),
 `docs/standards/00-cross-cutting.md` (rules for every phase).
 

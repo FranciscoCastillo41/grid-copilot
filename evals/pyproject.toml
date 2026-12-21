@@ -18,9 +18,9 @@ dependencies = [
 
 [tool.uv.sources]
 # Packages in this repo, not third-party dependencies.
-grid-copilot = { path = "../copilot", editable = true }
-grid-model = { path = "../model", editable = true }
-sensor-frame = { path = "../contracts/python", editable = true }
+grid-copilot = { workspace = true }
+grid-model = { workspace = true }
+sensor-frame = { workspace = true }
 
 [project.scripts]
 evals = "grid_evals.cli:app"
@@ -42,12 +42,8 @@ build-backend = "hatchling.build"
 packages = ["src/grid_evals"]
 
 [tool.ruff]
-line-length = 110
-target-version = "py312"
+extend = "../pyproject.toml"
 extend-exclude = ["tests/golden/make_etapr_golden.py"]
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "N", "PT", "NPY", "PD"]
 
 [tool.pyright]
 include = ["src", "tests"]
