@@ -71,11 +71,17 @@ just alerts-token && docker compose up                          # same stack, di
 curl -s -H "Authorization: Bearer <token>" localhost:8080/incidents   # compose's API needs the printed token
 ```
 
-Parity on full HAI data (on the Mac, once the exporter is wired to `fit_pipeline`):
+Serve the real HAI model and check it against Python on full data (needs `just fetch-hai` and `just ingest`):
 
 ```bash
-bin/alerts parity -config my-hai.json -plant hai-test2 -reference test2_reference.csv
+just alerts-parity                       # HAI 21.03: export the PCA from fit_pipeline, replay test2, compare
+just alerts artifacts/serving/hai-21.03-alerts.json
 ```
+
+`grid-model export-pca` fits exactly what Phase 3 evaluated (train splits only, train tail split off by time
+with the purge gap), and its anchor equals Phase 3's PCA anchor. On HAI 21.03 every test file matches: 402,005
+seconds, max relative score difference 1.5e-11, 68 of 68 alarm runs identical
+([`serve/PARITY.md`](../PARITY.md) has the hashes, commit and per-split results).
 
 ## API (`alerts_api.v1`)
 
@@ -156,8 +162,6 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 
 - PCA only. A CNN or hybrid champion needs `serve/infer` (Rust, ONNX) and `score.v1`; the service refuses such
   a frozen rule rather than serving something else.
-- Full-HAI parity needs the exporter wired to `fit_pipeline` (merged with PR 6) to export the real artifact.
-  Until then, parity is proven on the committed 600 s fixture.
 - Severity is derived from the score alone. Per-process grouping (P1–P4) and asset-based routing need tag
   metadata.
 - No OpenTelemetry traces yet (logs carry the incident id), and no Grafana dashboard JSON yet.

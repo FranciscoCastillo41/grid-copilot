@@ -8,18 +8,31 @@ the same numbers (to 1e-9: BLAS summation order differs between machines, so byt
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 from pathlib import Path
 
 import numpy as np
 import pytest
+import yaml
+from typer.testing import CliRunner
 
-from grid_model.config import PCAConfig
+from grid_model.cli import app
+from grid_model.config import PCAConfig, RunConfig
 from grid_model.data import Normaliser, load_split, select, time_split, varying_tags
-from grid_model.export import SCHEMA_VERSION, pca_scorer, write
+from grid_model.export import (
+    SCHEMA_VERSION,
+    from_pipeline,
+    frozen_pca_k,
+    pca_scorer,
+    reference_rows,
+    write,
+    write_reference,
+)
 from grid_model.models.pca import PCADetector
 from grid_model.scoring import causal_moving_average, threshold_for_false_alarm_rate
+from grid_model.train import fit_pipeline
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURE = REPO / "contracts" / "fixtures" / "sensor_frame" / "21.03"
@@ -128,3 +141,119 @@ def test_export_refuses_unfitted() -> None:
     norm = Normaliser(["a"], np.zeros(1), np.ones(1))
     with pytest.raises(ValueError, match="fit the detector"):
         pca_scorer(all_tags=["a"], normaliser=norm, detector=det, anchor=1.0, smooth_seconds=1, provenance={})
+
+
+def _fixture_config(kind: str = "pca") -> RunConfig:
+    """`fit_pipeline` on the fixture with the golden's settings: the export path used on full HAI."""
+    model: dict[str, object] = (
+        {"kind": "pca", "explained_variance": 0.99} if kind == "pca" else {"kind": kind}
+    )
+    return RunConfig.model_validate(
+        {
+            "name": "fixture-pca",
+            "seed": SEED,
+            "dataset_version": "21.03",
+            "data": {
+                "root": str(FIXTURE),
+                "train_splits": ["train1"],
+                "test_splits": ["test1"],
+                "val_fraction": 0.15,
+                "purge_seconds": PURGE_S,
+            },
+            "scoring": {"smooth_seconds": SMOOTH, "target_false_alarms_per_day": 1.0},
+            "model": model,
+        }
+    )
+
+
+def test_from_pipeline_matches_the_golden_fit() -> None:
+    """The exporter on `fit_pipeline`'s output gives the same numbers as the golden (ADR 0011 parity), so a
+    full-HAI export is the model Phase 3 evaluated."""
+    fresh = json.loads(json.dumps(from_pipeline(fit_pipeline(_fixture_config()))))
+    golden = json.loads((GOLDEN / "pca_scorer.json").read_text())
+    for key in ("input_tags", "tags", "smooth_seconds"):
+        assert golden[key] == fresh[key], key
+    for key in ("normaliser", "pca"):
+        for sub, value in golden[key].items():
+            np.testing.assert_allclose(value, fresh[key][sub], rtol=TOL, atol=TOL)
+    np.testing.assert_allclose(golden["residual_scale"], fresh["residual_scale"], rtol=TOL)
+    assert golden["anchor"] == pytest.approx(fresh["anchor"], rel=TOL)
+    prov = fresh["provenance"]
+    assert prov["dataset_version"] == "21.03"
+    assert prov["train_manifests"] == golden["provenance"]["train_manifests"]
+    assert prov["purge_seconds"] == PURGE_S
+    assert {"config_hash", "git_sha", "git_dirty", "fit_rows", "val_rows"} <= prov.keys()
+
+
+def test_reference_rows_match_the_golden_reference(tmp_path: Path) -> None:
+    pipeline = fit_pipeline(_fixture_config())
+    test = load_split(FIXTURE, "test1", "21.03", labels=False)
+    line = _frozen_k() * pipeline.threshold
+    path = tmp_path / "ref.csv"
+    write_reference(reference_rows(pipeline, test.segments, line), path)
+    with path.open() as f:
+        mine = list(csv.DictReader(f))
+    golden = _read_reference()
+    assert [int(r["timestamp_ms"]) for r in mine] == [g[0] for g in golden]
+    np.testing.assert_allclose(
+        [float(r["score"]) for r in mine], [g[1] for g in golden], rtol=1e-7, atol=1e-9
+    )
+    assert [r["alarm_frozen"] == "1" for r in mine] == [g[2] for g in golden]
+
+
+def test_from_pipeline_refuses_other_detectors() -> None:
+    with pytest.raises(ValueError, match="PCA only"):
+        from_pipeline(fit_pipeline(_fixture_config("zscore")))
+
+
+def test_frozen_k_refuses_a_non_pca_champion(tmp_path: Path) -> None:
+    frozen = json.loads((GOLDEN / "frozen_params.json").read_text())
+    assert frozen_pca_k(GOLDEN / "frozen_params.json") == pytest.approx(_frozen_k())
+    frozen["choices"][frozen["champion"]]["rule"] = {"kind": "single", "detector": "cnn", "k": 1.0}
+    path = tmp_path / "frozen.json"
+    path.write_text(json.dumps(frozen))
+    with pytest.raises(ValueError, match="not a single PCA"):
+        frozen_pca_k(path)
+
+
+def test_export_pca_cli_writes_a_parity_set(tmp_path: Path) -> None:
+    """The command `just alerts-parity` runs: artifact, reference and a config that pins both files."""
+    config = tmp_path / "pca.yaml"
+    config.write_text(yaml.safe_dump(_fixture_config().model_dump(mode="json")))
+    out = tmp_path / "serving" / "fixture-pca.json"
+    alerts = tmp_path / "serving" / "alerts.json"
+    frozen = GOLDEN / "frozen_params.json"
+    args = ["export-pca", str(config), "--out", str(out), "--frozen", str(frozen), "--reference", "test1"]
+    result = CliRunner().invoke(app, [*args, "--alerts-config", str(alerts)])
+    assert result.exit_code == 0, result.output
+    ref = out.with_name("fixture-pca.test1_reference.csv")
+    assert ref.read_text().startswith("timestamp_ms,score,alarm_frozen\n")
+    cfg = json.loads(alerts.read_text())
+    assert cfg["artifact"] == {"path": str(out), "sha256": hashlib.sha256(out.read_bytes()).hexdigest()}
+    assert cfg["frozen"] == {"path": str(frozen), "sha256": hashlib.sha256(frozen.read_bytes()).hexdigest()}
+    assert cfg["plants"] == [
+        {"id": "hai-test1", "source": {"kind": "parquet", "split_dir": str(FIXTURE / "test1")}}
+    ]
+    prov = json.loads(out.read_text())["provenance"]
+    assert prov["frozen_source_run_id"] == json.loads(frozen.read_text())["source_run_id"]
+
+
+def test_export_pca_cli_refuses_a_split_it_does_not_test(tmp_path: Path) -> None:
+    config = tmp_path / "pca.yaml"
+    config.write_text(yaml.safe_dump(_fixture_config().model_dump(mode="json")))
+    frozen = str(GOLDEN / "frozen_params.json")
+    out = str(tmp_path / "a.json")
+    result = CliRunner().invoke(
+        app, ["export-pca", str(config), "--out", out, "--frozen", frozen, "--reference", "train1"]
+    )
+    assert result.exit_code != 0
+    assert not (tmp_path / "a.json").exists(), "refused before fitting"
+
+
+def test_frozen_k_refuses_a_bad_k(tmp_path: Path) -> None:
+    frozen = json.loads((GOLDEN / "frozen_params.json").read_text())
+    frozen["choices"][frozen["champion"]]["rule"]["k"] = -1.0
+    path = tmp_path / "frozen.json"
+    path.write_text(json.dumps(frozen))
+    with pytest.raises(ValueError, match="positive and finite"):
+        frozen_pca_k(path)
