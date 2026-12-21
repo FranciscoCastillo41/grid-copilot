@@ -1,41 +1,30 @@
 # Grid Monitoring Copilot
 
 Detects equipment faults and cyberattacks in power-plant sensor data (the HAI industrial control dataset), raises
-live alerts, and will explain each alert to an operator in plain English. Built in phases: a Rust ingest pipeline
-(`ingest/`), anomaly detectors (`model/`), honest evaluation (`evals/`), a Go alert service (`serve/alerts`) and an
-operator dashboard (`dashboard/`).
-Where each phase stands: [`docs/STATUS.md`](docs/STATUS.md). Decisions: [`docs/adr/`](docs/adr/).
+live alerts, and explains each alert to an operator in plain English. It is advisory only: nothing here can control a plant.
+
+Where it stands: [`docs/STATUS.md`](docs/STATUS.md). What is next: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## What's here
 
-```
-CLAUDE.md                      Project memory: map, commands, workflow, non-negotiables (loaded every session)
-.claude/settings.json          Permissions (allow / ask / deny) and hooks, shared with the repo
-.claude/hooks/                 guard-bash (blocks destructive cmds), protect-paths (raw data, lockfiles,
-                               generated code, secrets), format-on-edit, session-context (branch + STATUS)
-.claude/rules/                 Path-scoped rules: rust, python, go, typescript, and one per phase
-.claude/agents/                code-reviewer, test-engineer, standards-auditor, researcher
-.claude/skills/                /verify, /phase-gate <n>, /adr <title>, /bench <component>, /ship
-docs/standards/                00 cross-cutting + 01–07 gold standards with Definitions of Done
-docs/adr/  docs/STATUS.md      Decisions and current state
-contracts/                     Schemas between phases (source of truth)
-justfile  .github/workflows/   One command gate (`just check`) used by you, Claude and CI
-```
+| Folder | What |
+|---|---|
+| `ingest/` | Rust pipeline: raw HAI files to checked Parquet |
+| `model/` | Anomaly detectors (Python) |
+| `evals/` | Scoring, one-shot final exams and their reports |
+| `serve/alerts/` | Go service: live scoring, incidents, audit log, API |
+| `copilot/` | The agent that explains each alarm |
+| `dashboard/` | The operator's console (TypeScript, React) |
+| `business/` | Cost and value, generated from the eval reports |
+| `contracts/` | Versioned schemas between the parts |
+| `docs/` | Status, roadmap, scorecards, designs, engineering standards, decisions (`adr/`) |
+| `.claude/`, `CLAUDE.md` | How coding agents work here: rules, hooks, reviewers, skills |
 
 ## Prerequisites
 
 `just`, `jq` (hooks), Rust (rustup), `uv`, Go, Node + pnpm, Docker. Optional: `cargo-nextest`, `cargo-deny`, `cargo-machete`, `golangci-lint`, `govulncheck`, `buf`.
 
-## Personal overrides
-
-Put personal preferences in `CLAUDE.local.md` and `.claude/settings.local.json` (both gitignored). Your global `~/.claude/` still applies underneath.
-
-## Daily loop with Claude
-
-1. Start a session; the hook shows branch and STATUS.
-2. Ask for a plan for the task; approve it.
-3. Let Claude implement in small steps with `just check-<component>`.
-4. `/verify`, then `/ship`. At the end of a phase, `/phase-gate <n>`.
+Then `just setup` and `just check`, the one gate used locally and in CI.
 
 ## License and data credit
 

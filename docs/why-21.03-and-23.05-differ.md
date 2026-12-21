@@ -2,8 +2,9 @@
 
 Plain-English notes on the shift behind the Phase 3 exam result: eTaPR F1 0.743 on held-out 21.03, 0.221 on 23.05
 (runs `hai-21.03-20261219T222456Z` and `hai-23.05-exam-20261219T230608Z`). This note covers diagnosis and
-calibration only. The measured answer to "does re-fitting the alarm line fix it" comes from the ADR 0012 study
-(`just eval-recal`), and its numbers will be added here when that run is committed.
+calibration only. Does re-fitting the alarm line fix it? **No.** In the ADR 0012 study (run `hai-23.05-recal-20261220T012743Z`), the
+best re-fitted line caught 9 of 52 attacks at 1.27 false alarms a day (F1 0.205), against 13 of 52 at 2.22 (F1 0.221)
+for the exam's line.
 
 ## Short answer
 
@@ -83,6 +84,7 @@ perfect per-site line could recover.
 ## What this means for the product
 
 A site needs its own calibration, and probably its own retraining whenever instrumentation or control logic changes.
-Even with that, a version with stealthier attacks may need better features, not just a better line. ADR 0012
-measures the first part (how much per-site calibration recovers, and how many labelled attacks it needs) and
-reports the ceiling for the second. The layered-detector work is a separate thread.
+But a better line is not enough on its own: even the best PCA line picked with 23.05's own labels reached only F1 0.091
+on test1 and 0.239 on test2 (the in-sample ceiling in [the ADR 0012 report](../evals/results/hai-23.05-recal.md)).
+Stealthier attacks need a better detector. The layered votes (ADR 0013, 0015) and the graph detector (ADR 0016) have
+not beaten PCA so far.
