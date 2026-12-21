@@ -24,17 +24,34 @@ func TestAlertGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	top := []scorer.Contribution{{Tag: "P1_FT03", Z: 7.5}, {Tag: "P1_LIT01", Z: 2.25}}
+	top := []scorer.Contribution{
+		{Tag: "P1_FT03", Z: 7.5, Value: new(412.5), NormalMean: new(310.25), NormalStd: new(12.5)},
+		{Tag: "P1_LIT01", Z: 2.25, Value: new(455.0), NormalMean: new(470.5), NormalStd: new(6.25)},
+	}
 	var all []Event
 	for i, s := range []float64{1, 3, 3.5, 6.5, 2.5, 1, 1} {
 		evs, _ := e.Step(Sample{TS: 1_594_103_500_000 + int64(i)*1000, Score: s, Top: top})
 		all = append(all, evs...)
 	}
-	all = append(all, Event{
-		Schema: AlertSchema, IncidentID: all[0].IncidentID, Kind: Acknowledged, Plant: "plant-01", TS: 1_594_103_530_000,
-		StartTS: all[0].StartTS, Severity: High, Score: scorer.NullFloat(0), Peak: 6.5, Line: 2.95,
-		Operator: "operator-1", Note: "valve P1_FCV03 checked", Verdict: "real", Model: ref,
-	})
+	api := func(kind Kind, ts int64, operator, note, verdict, client string, explanation string) Event {
+		ev := Event{
+			Schema: AlertSchema, IncidentID: all[0].IncidentID, Kind: kind, Plant: "plant-01", TS: ts,
+			StartTS: all[0].StartTS, Severity: High, Score: scorer.NullFloat(0), Peak: 6.5, Line: 2.95,
+			Operator: operator, Note: note, Verdict: verdict, Client: client, Model: ref,
+			TraceID: TraceID(all[0].IncidentID, kind, ts),
+		}
+		if explanation != "" {
+			ev.Explanation = json.RawMessage(explanation)
+		}
+		return ev
+	}
+	all = append(all,
+		api(Acknowledged, 1_594_103_530_000, "operator-1", "valve P1_FCV03 checked", "unsure", "console", ""),
+		api(Explained, 1_594_103_531_000, "", "", "", "copilot",
+			`{"schema":"explanation.v1","summary":"P1_FT03 read 412.5 against a normal 310.25 +/- 12.5."}`),
+		api(Verdict, 1_594_103_590_000, "operator-1", "flow meter fine; FCV03 command changed", "real", "console", ""),
+		api(Resolved, 1_594_103_650_000, "operator-1", "work order 4411 raised", "", "console", ""),
+	)
 	for _, ev := range all {
 		b, err := json.MarshalIndent(ev, "", "  ")
 		if err != nil {
@@ -59,7 +76,7 @@ func TestAlertGolden(t *testing.T) {
 			t.Fatalf("%s does not round-trip: %v", path, err)
 		}
 	}
-	if len(all) != 4 {
-		t.Fatalf("expected opened, escalated, cleared, acknowledged; got %d events", len(all))
+	if len(all) != 7 {
+		t.Fatalf("expected opened, escalated, cleared and four API events; got %d events", len(all))
 	}
 }

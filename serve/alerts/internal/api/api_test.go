@@ -28,6 +28,11 @@ type ready struct{}
 
 func (ready) Status() (map[string]string, bool) { return map[string]string{"p1": "running"}, true }
 
+func (ready) Plants() map[string]pipeline.PlantStatus {
+	return map[string]pipeline.PlantStatus{"p1": {State: "running", LastFrameTS: 9_000,
+		LastFrameAt: time.UnixMilli(1_700_000_000_000), Frames: 10, OpenIncident: fmt.Sprintf("%024x", 5)}}
+}
+
 func hash(tok string) string {
 	s := sha256.Sum256([]byte(tok))
 	return hex.EncodeToString(s[:])
@@ -61,10 +66,27 @@ func setup(t *testing.T, tokens []Token) *fixture {
 		t.Fatal(err)
 	}
 	s := &Server{Store: st, Hub: f.hub, Pipeline: ready{}, Metrics: metrics.New(),
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, Tokens: tokens}
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, Tokens: tokens,
+		Now: func() time.Time { return time.UnixMilli(1_700_000_002_500) },
+		Models: map[string]PlantModel{"p1": {Line: 2, Tags: []TagNormal{
+			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown"},
+		}}},
+		TagInfo: map[string]TagInfo{"P1_FT03": {Description: "Measured flowrate of the return water tank",
+			Range: [2]float64{0, 2500}}}}
 	f.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+// clear ends an incident's alarm, as the engine would, so it can be resolved.
+func (f *fixture) clear(t *testing.T, id string) {
+	t.Helper()
+	ev := incident.Event{Schema: incident.AlertSchema, IncidentID: id, Kind: incident.Cleared, Plant: "p1",
+		TS: 60_000, StartTS: 9_000, EndTS: 50_000, Severity: incident.High, Peak: 6, Line: 2,
+		Reason: incident.ReasonBelowLine}
+	if _, err := f.store.Apply(context.Background(), []store.Commit{{Events: []incident.Event{ev}}}, nil); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (f *fixture) do(t *testing.T, method, path, token, body string) (*http.Response, []byte) {
@@ -95,6 +117,13 @@ func TestProblemDetails(t *testing.T) {
 		{"POST", "/incidents/" + f.ids[0] + "/ack", `{"operator":""}`, "invalid_operator"},
 		{"POST", "/incidents/" + f.ids[0] + "/ack", `{"operator":"a","verdict":"maybe"}`, "invalid_verdict"},
 		{"POST", "/incidents/" + f.ids[0] + "/ack", `not json`, "invalid_body"},
+		{"POST", "/incidents/" + f.ids[0] + "/verdict", `{"operator":"a"}`, "invalid_verdict"},
+		{"POST", "/incidents/" + f.ids[0] + "/resolve", `{"operator":"a","extra":1}`, "invalid_body"},
+		{"POST", "/incidents/" + f.ids[0] + "/explanations", `{"explanation":"text"}`, "invalid_explanation"},
+		{"POST", "/incidents/" + f.ids[0] + "/explanations", `{"explanation":{"summary":"no schema"}}`, "invalid_explanation"},
+		{"POST", "/incidents/ffffffffffffffffffffffff/verdict", `{"operator":"a","verdict":"real"}`, "incident_not_found"},
+		{"POST", "/incidents/" + f.ids[1] + "/resolve", `{"operator":"a"}`, "incident_active"},
+		{"GET", "/plants/nope/tags", "", "plant_not_found"},
 		{"GET", "/stream?after=-1", "", "invalid_after"},
 		{"GET", "/nope", "", "route_not_found"},
 	}
@@ -112,9 +141,12 @@ func TestProblemDetails(t *testing.T) {
 }
 
 func TestScopes(t *testing.T) {
-	f := setup(t, []Token{{Name: "copilot", SHA256: hash("r-token"), Scope: ScopeRead},
-		{Name: "console", SHA256: hash("a-token"), Scope: ScopeAck}})
-	ack := "/incidents/" + f.ids[0] + "/ack"
+	f := setup(t, []Token{{Name: "reader", SHA256: hash("r-token"), Scope: ScopeRead},
+		{Name: "console", SHA256: hash("a-token"), Scope: ScopeAck},
+		{Name: "copilot", SHA256: hash("n-token"), Scope: ScopeAnnotate}})
+	f.clear(t, f.ids[0])
+	inc := "/incidents/" + f.ids[0]
+	ack, verdict, resolve, explain := inc+"/ack", inc+"/verdict", inc+"/resolve", inc+"/explanations"
 	cases := []struct {
 		method, path, token string
 		want                int
@@ -122,14 +154,31 @@ func TestScopes(t *testing.T) {
 		{"GET", "/incidents", "", 401},
 		{"GET", "/incidents", "wrong", 401},
 		{"GET", "/incidents", "r-token", 200},
+		{"GET", "/plants", "n-token", 200},
 		{"POST", ack, "r-token", 403}, // an agent can read but not acknowledge
+		{"POST", ack, "n-token", 403}, // the copilot can annotate but never acknowledge
+		{"POST", verdict, "n-token", 403},
+		{"POST", resolve, "n-token", 403},
+		{"POST", explain, "r-token", 403},
+		{"POST", explain, "a-token", 403}, // an operator console cannot write as the copilot
+		{"POST", explain, "n-token", 201},
 		{"POST", ack, "a-token", 201},
+		{"POST", verdict, "a-token", 201},
+		{"POST", resolve, "a-token", 201},
+		{"POST", "/incidents/" + f.ids[1] + "/resolve", "a-token", 409}, // still in alarm
 		{"GET", "/healthz", "", 200},
 		{"GET", "/readyz", "", 200},
 		{"GET", "/openapi.json", "", 200},
 	}
 	for _, c := range cases {
-		resp, b := f.do(t, c.method, c.path, c.token, `{"operator":"dana"}`)
+		body := `{"operator":"dana","verdict":"real"}`
+		if strings.HasSuffix(c.path, "/verdict") { // a different verdict from the ack's, so it is written
+			body = `{"operator":"dana","verdict":"false_alarm"}`
+		}
+		if strings.HasSuffix(c.path, "/explanations") {
+			body = `{"explanation":{"schema":"explanation.v1","summary":"P1_FT03 read 412.5"}}`
+		}
+		resp, b := f.do(t, c.method, c.path, c.token, body)
 		if resp.StatusCode != c.want {
 			t.Errorf("%s %s token=%q: %d %s, want %d", c.method, c.path, c.token, resp.StatusCode, b, c.want)
 		}
@@ -186,7 +235,7 @@ func TestStreamIsInLogOrder(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 	r := bufio.NewReader(resp.Body)
 	// Commit seq 6 (ack) and 7 (pipeline), but publish only the later one.
-	if _, _, err := f.store.Acknowledge(ctx, f.ids[0], "dana", "", ""); err != nil {
+	if _, _, err := f.store.Record(ctx, f.ids[0], store.Action{Kind: incident.Acknowledged, Operator: "dana", Note: "", Verdict: ""}); err != nil {
 		t.Fatal(err)
 	}
 	later, err := f.store.Apply(ctx, []store.Commit{{Events: []incident.Event{{Schema: incident.AlertSchema,
@@ -226,8 +275,10 @@ func TestOpenAPIMatchesContractAndRoutes(t *testing.T) {
 	if err := json.Unmarshal(OpenAPI, &spec); err != nil {
 		t.Fatal(err)
 	}
-	routes := []string{"GET /incidents", "GET /incidents/{id}", "POST /incidents/{id}/ack", "GET /stream",
-		"GET /healthz", "GET /readyz", "GET /openapi.json", "GET /metrics"}
+	routes := []string{"GET /incidents", "GET /incidents/{id}", "POST /incidents/{id}/ack",
+		"POST /incidents/{id}/verdict", "POST /incidents/{id}/resolve", "POST /incidents/{id}/explanations",
+		"GET /plants", "GET /plants/{id}/tags", "GET /stream", "GET /healthz", "GET /readyz", "GET /openapi.json",
+		"GET /metrics"}
 	for _, r := range routes {
 		method, path, _ := strings.Cut(r, " ")
 		if _, ok := spec.Paths[path][strings.ToLower(method)]; !ok {
@@ -240,5 +291,89 @@ func TestOpenAPIMatchesContractAndRoutes(t *testing.T) {
 	}
 	if spec.OpenAPI != "3.1.0" || n != len(routes) {
 		t.Fatalf("openapi %s documents %d operations, the server has %d", spec.OpenAPI, n, len(routes))
+	}
+}
+
+// TestOperatorLifecycle: acknowledge as unsure, revise the verdict, explain, resolve. Each repeat is a 200 with
+// the standing event, every write names its token, and the incident view folds them.
+func TestOperatorLifecycle(t *testing.T) {
+	f := setup(t, []Token{{Name: "console", SHA256: hash("a-token"), Scope: ScopeAck},
+		{Name: "copilot", SHA256: hash("n-token"), Scope: ScopeAnnotate}})
+	inc := "/incidents/" + f.ids[0]
+	steps := []struct {
+		path, token, body string
+		want              int
+	}{
+		{inc + "/resolve", "a-token", `{"operator":"sam"}`, 409}, // still in alarm; cleared below
+		{inc + "/ack", "a-token", `{"operator":"dana","verdict":"unsure"}`, 201},
+		{inc + "/ack", "a-token", `{"operator":"sam"}`, 200},
+		{inc + "/verdict", "a-token", `{"operator":"dana","verdict":"unsure"}`, 200},
+		{inc + "/verdict", "a-token", `{"operator":"sam","verdict":"false_alarm","note":"flow meter drift"}`, 201},
+		{inc + "/explanations", "n-token", `{"explanation":{"schema":"explanation.v1","summary":"s"}}`, 201},
+		{inc + "/explanations", "n-token", `{"explanation": {"summary": "s", "schema": "explanation.v1"}}`, 200},
+		{inc + "/resolve", "a-token", `{"operator":"sam","note":"meter recalibrated"}`, 201},
+		{inc + "/resolve", "a-token", `{"operator":"kim"}`, 200},
+	}
+	for _, s := range steps {
+		resp, b := f.do(t, "POST", s.path, s.token, s.body)
+		if resp.StatusCode != s.want {
+			t.Fatalf("POST %s %s: %d %s, want %d", s.path, s.body, resp.StatusCode, b, s.want)
+		}
+		if s.want == http.StatusConflict {
+			f.clear(t, f.ids[0])
+			continue
+		}
+		var st store.Stored
+		if err := json.Unmarshal(b, &st); err != nil || len(st.Event.TraceID) != 32 || st.Event.Client == "" {
+			t.Fatalf("POST %s: %s (%v)", s.path, b, err)
+		}
+	}
+	_, b := f.do(t, "GET", inc, "a-token", "")
+	var got store.Incident
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != store.StatusResolved || got.Verdict != "false_alarm" || got.VerdictBy != "sam" ||
+		got.ResolvedBy != "sam" || got.Explanations != 1 || len(got.Events) != 6 {
+		t.Fatalf("incident %+v", got)
+	}
+	_, b = f.do(t, "GET", "/incidents?status=resolved&view=summary", "a-token", "")
+	if !bytes.Contains(b, []byte(f.ids[0])) || !bytes.Contains(b, []byte(`"explanations":1`)) {
+		t.Fatalf("status=resolved: %s", b)
+	}
+}
+
+func TestPlantsAndTags(t *testing.T) {
+	f := setup(t, nil)
+	_, b := f.do(t, "GET", "/plants", "", "")
+	var plants struct {
+		Plants []map[string]any `json:"plants"`
+	}
+	if err := json.Unmarshal(b, &plants); err != nil || len(plants.Plants) != 1 {
+		t.Fatalf("plants %s %v", b, err)
+	}
+	p := plants.Plants[0]
+	if p["id"] != "p1" || p["state"] != "running" || p["last_frame_age_s"] != 2.5 ||
+		p["last_frame_at"] != "2023-11-14T22:13:20Z" || p["open_incident"] != f.ids[4] || p["line"] != 2.0 {
+		t.Fatalf("plant %v", p)
+	}
+	_, b = f.do(t, "GET", "/plants/p1/tags", "", "")
+	var tags struct {
+		Plant string    `json:"plant"`
+		Tags  []TagView `json:"tags"`
+	}
+	if err := json.Unmarshal(b, &tags); err != nil || len(tags.Tags) != 3 {
+		t.Fatalf("tags %s %v", b, err)
+	}
+	ft, off, unknown := tags.Tags[0], tags.Tags[1], tags.Tags[2]
+	if ft.Tag != "P1_FT03" || !ft.UsedByModel || *ft.NormalMean != 310.25 || *ft.NormalStd != 12.5 ||
+		*ft.Description != "Measured flowrate of the return water tank" || ft.Process != "P1 boiler" || ft.Range[1] != 2500 {
+		t.Fatalf("used tag %+v", ft)
+	}
+	if off.UsedByModel || off.NormalMean != nil || off.Description != nil || off.Process != "P2 turbine" {
+		t.Fatalf("unused tag %+v", off)
+	}
+	if unknown.Process != "unknown" {
+		t.Fatalf("unknown prefix %+v", unknown)
 	}
 }

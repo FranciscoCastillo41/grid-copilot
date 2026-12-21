@@ -19,11 +19,17 @@
     "top_tags": [
       {
         "tag": "P1_FT03",
-        "z": 7.5
+        "z": 7.5,
+        "value": 412.5,
+        "normal_mean": 310.25,
+        "normal_std": 12.5
       },
       {
         "tag": "P1_LIT01",
-        "z": 2.25
+        "z": 2.25,
+        "value": 455,
+        "normal_mean": 470.5,
+        "normal_std": 6.25
       }
     ]
   },
@@ -34,5 +40,6 @@
     "dataset_version": "21.03",
     "k": 0.7937005259840997,
     "anchor": 3.720572698892121
-  }
+  },
+  "trace_id": "9940c592339ddab3d1bb73f99752e582"
 }

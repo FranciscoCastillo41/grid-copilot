@@ -6,6 +6,8 @@ package route
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -210,6 +212,10 @@ func (r *Router) send(ctx context.Context, rt Route, d store.Delivery) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", d.IdempotencyKey)
+	if len(d.Event.TraceID) == 32 { // W3C trace context: the receiver's trace joins the alert's
+		span := sha256.Sum256([]byte(d.IdempotencyKey))
+		req.Header.Set("Traceparent", "00-"+d.Event.TraceID+"-"+hex.EncodeToString(span[:8])+"-01")
+	}
 	resp, err := r.Client.Do(req)
 	if err != nil {
 		return fmt.Errorf("posting to %s: %w", rt.Name, err)

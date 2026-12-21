@@ -46,10 +46,16 @@ func NewModel(a *Artifact) (*Model, error) {
 // InputTags is the frame layout the model expects.
 func (m *Model) InputTags() []string { return m.inputTag }
 
-// Contribution is one tag's normalised residual, the evidence for why a second scored high.
+// Contribution is one tag's normalised residual, the evidence for why a second scored high, with the raw
+// reading and the tag's normal band (the training mean and standard deviation, in the tag's own unit), so a
+// reader can say "FCV03 read 71.2 % against a normal 48.0 ± 3.1 %" without the raw data. The three are nil
+// in a 1.0 event, which never carried them: absent, never a made-up 0.
 type Contribution struct {
-	Tag string  `json:"tag"`
-	Z   float64 `json:"z"` // |residual| / residual_scale
+	Tag        string   `json:"tag"`
+	Z          float64  `json:"z"`                     // |residual| / residual_scale
+	Value      *float64 `json:"value,omitempty"`       // raw reading this second
+	NormalMean *float64 `json:"normal_mean,omitempty"` // training mean
+	NormalStd  *float64 `json:"normal_std,omitempty"`  // training standard deviation
 }
 
 // Raw scores one frame: max over tags of |z - recon(z)| / scale. NaN if any used tag is missing.
@@ -101,7 +107,9 @@ func (m *Model) Raw(values []float64, top int) (float64, []Contribution) {
 	top = min(top, n)
 	out := make([]Contribution, top)
 	for k := range top {
-		out[k] = Contribution{Tag: m.tags[order[k]], Z: norm[order[k]]}
+		i := order[k]
+		out[k] = Contribution{Tag: m.tags[i], Z: norm[i], Value: new(values[m.idx[i]]), NormalMean: new(m.mean[i]),
+			NormalStd: new(m.std[i])}
 	}
 	return best, out
 }

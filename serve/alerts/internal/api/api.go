@@ -15,7 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -33,10 +35,12 @@ import (
 //go:embed openapi.json
 var OpenAPI []byte
 
-// Scopes. ack includes read.
+// Scopes. Every scope can read. ack (an operator console) can also acknowledge, give verdicts and resolve;
+// annotate (the copilot) can also attach explanations, and nothing else.
 const (
-	ScopeRead = "read"
-	ScopeAck  = "ack"
+	ScopeRead     = "read"
+	ScopeAck      = "ack"
+	ScopeAnnotate = "annotate"
 )
 
 // Token is an API credential. Only its sha256 is configured, never the token itself.
@@ -49,9 +53,33 @@ type Token struct {
 // Verdicts an operator may give when acknowledging.
 var verdicts = map[string]bool{"": true, "real": true, "false_alarm": true, "unsure": true}
 
-// Status reports pipeline readiness.
+// Status reports pipeline readiness and each plant's live state.
 type Status interface {
 	Status() (map[string]string, bool)
+	Plants() map[string]pipeline.PlantStatus
+}
+
+// PlantModel is what a plant is scored with: its champion's provenance and line, and its tags.
+type PlantModel struct {
+	Ref  incident.ModelRef
+	Line float64
+	Tags []TagNormal // every input tag, in frame order
+}
+
+// TagNormal is one input tag and, when the model uses it, its training mean and standard deviation.
+type TagNormal struct {
+	Tag  string
+	Used bool
+	Mean float64
+	Std  float64
+}
+
+// TagInfo is one tag's entry in the tag dictionary (configs/tags-hai.json).
+type TagInfo struct {
+	Description string     `json:"description"`
+	Unit        *string    `json:"unit"`
+	Range       [2]float64 `json:"range"`
+	SameAs      string     `json:"same_as,omitempty"`
 }
 
 // Server holds the handlers' dependencies.
@@ -64,6 +92,9 @@ type Server struct {
 	Info      map[string]any // model provenance shown on /readyz
 	Heartbeat time.Duration  // SSE keep-alive comment interval
 	Tokens    []Token        // empty: no authentication (only allowed on a loopback address)
+	Models    map[string]PlantModel
+	TagInfo   map[string]TagInfo // may be empty
+	Now       func() time.Time   // nil: time.Now
 }
 
 // Handler returns the routed handler with RED metrics on every route.
@@ -74,7 +105,12 @@ func (s *Server) Handler() http.Handler {
 	}
 	handle("GET /incidents", ScopeRead, s.list)
 	handle("GET /incidents/{id}", ScopeRead, s.get)
-	handle("POST /incidents/{id}/ack", ScopeAck, s.ack)
+	handle("POST /incidents/{id}/ack", ScopeAck, s.action(incident.Acknowledged))
+	handle("POST /incidents/{id}/verdict", ScopeAck, s.action(incident.Verdict))
+	handle("POST /incidents/{id}/resolve", ScopeAck, s.action(incident.Resolved))
+	handle("POST /incidents/{id}/explanations", ScopeAnnotate, s.explain)
+	handle("GET /plants", ScopeRead, s.plants)
+	handle("GET /plants/{id}/tags", ScopeRead, s.tags)
 	handle("GET /stream", ScopeRead, s.stream)
 	handle("GET /healthz", "", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -172,8 +208,8 @@ func (s *Server) auth(scope string, h http.HandlerFunc) http.HandlerFunc {
 			problem(w, r, http.StatusUnauthorized, "unauthorized", "unknown token")
 			return
 		}
-		if scope == ScopeAck && match.Scope != ScopeAck {
-			problem(w, r, http.StatusForbidden, "forbidden", "this token has scope "+match.Scope+"; acknowledging needs ack")
+		if scope != ScopeRead && match.Scope != scope {
+			problem(w, r, http.StatusForbidden, "forbidden", "this token has scope "+match.Scope+"; this needs "+scope)
 			return
 		}
 		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, match.Name)))
@@ -211,9 +247,9 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	f := store.Filter{Plant: q.Get("plant"), Status: q.Get("status"), Severity: q.Get("severity"),
 		Cursor: q.Get("cursor")}
 	switch f.Status {
-	case "", store.StatusOpen, store.StatusAcknowledged, store.StatusCleared:
+	case "", store.StatusOpen, store.StatusAcknowledged, store.StatusCleared, store.StatusResolved:
 	default:
-		problem(w, r, http.StatusBadRequest, "invalid_status", "status must be open, acknowledged or cleared")
+		problem(w, r, http.StatusBadRequest, "invalid_status", "status must be open, acknowledged, cleared or resolved")
 		return
 	}
 	switch f.Severity {
@@ -286,56 +322,188 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, inc)
 }
 
-type ackRequest struct {
+type actionRequest struct {
 	Operator string `json:"operator"`
 	Note     string `json:"note"`
 	Verdict  string `json:"verdict"`
 }
 
-func (s *Server) ack(w http.ResponseWriter, r *http.Request) {
-	var req ackRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+// action handles an operator's acknowledgement, verdict or resolution: 201 when written, 200 with the standing
+// event when the request repeats it (see store.Record).
+func (s *Server) action(kind incident.Kind) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req actionRequest
+		if !decodeBody(w, r, 8<<10, &req) {
+			return
+		}
+		req.Operator = strings.TrimSpace(req.Operator)
+		switch {
+		case req.Operator == "" || utf8.RuneCountInString(req.Operator) > 100:
+			problem(w, r, http.StatusBadRequest, "invalid_operator", "operator is required, at most 100 characters")
+			return
+		case utf8.RuneCountInString(req.Note) > 2000:
+			problem(w, r, http.StatusBadRequest, "invalid_note", "note is at most 2000 characters")
+			return
+		case !verdicts[req.Verdict]:
+			problem(w, r, http.StatusBadRequest, "invalid_verdict", "verdict must be real, false_alarm or unsure")
+			return
+		case kind == incident.Verdict && req.Verdict == "":
+			problem(w, r, http.StatusBadRequest, "invalid_verdict", "a verdict is required: real, false_alarm or unsure")
+			return
+		}
+		s.record(w, r, store.Action{Kind: kind, Operator: req.Operator, Note: req.Note, Verdict: req.Verdict})
+	}
+}
+
+type explainRequest struct {
+	Explanation json.RawMessage `json:"explanation"`
+}
+
+// explain attaches the copilot's explanation. The service stores it as sent; it only checks that it is a JSON
+// object naming its schema, so the explanation contract can evolve without this service.
+func (s *Server) explain(w http.ResponseWriter, r *http.Request) {
+	var req explainRequest
+	if !decodeBody(w, r, 32<<10, &req) {
+		return
+	}
+	var head struct {
+		Schema string `json:"schema"`
+	}
+	if len(req.Explanation) == 0 || req.Explanation[0] != '{' || json.Unmarshal(req.Explanation, &head) != nil ||
+		head.Schema == "" || len(head.Schema) > 64 {
+		problem(w, r, http.StatusBadRequest, "invalid_explanation",
+			`explanation must be a JSON object with a "schema" string, e.g. "explanation.v1"`)
+		return
+	}
+	s.record(w, r, store.Action{Kind: incident.Explained, Explanation: req.Explanation})
+}
+
+// decodeBody reads a size-capped JSON body with no unknown fields; on failure it answers 400.
+func decodeBody(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		problem(w, r, http.StatusBadRequest, "invalid_body", "body must be JSON {operator, note?, verdict?}")
-		return
+	if err := dec.Decode(v); err != nil {
+		problem(w, r, http.StatusBadRequest, "invalid_body", "body must be JSON as documented in /openapi.json, "+
+			"at most "+strconv.FormatInt(limit>>10, 10)+" KiB")
+		return false
 	}
-	req.Operator = strings.TrimSpace(req.Operator)
-	switch {
-	case req.Operator == "" || utf8.RuneCountInString(req.Operator) > 100:
-		problem(w, r, http.StatusBadRequest, "invalid_operator", "operator is required, at most 100 characters")
-		return
-	case utf8.RuneCountInString(req.Note) > 2000:
-		problem(w, r, http.StatusBadRequest, "invalid_note", "note is at most 2000 characters")
-		return
-	case !verdicts[req.Verdict]:
-		problem(w, r, http.StatusBadRequest, "invalid_verdict", "verdict must be real, false_alarm or unsure")
-		return
-	}
-	st, created, err := s.Store.Acknowledge(r.Context(), r.PathValue("id"), req.Operator, req.Note, req.Verdict)
+	return true
+}
+
+func (s *Server) record(w http.ResponseWriter, r *http.Request, a store.Action) {
+	a.Client, _ = r.Context().Value(ctxKey{}).(string)
+	st, created, err := s.Store.Record(r.Context(), r.PathValue("id"), a)
 	if errors.Is(err, store.ErrNotFound) {
 		problem(w, r, http.StatusNotFound, "incident_not_found", "no incident has this id")
 		return
 	}
+	if errors.Is(err, store.ErrStillActive) {
+		problem(w, r, http.StatusConflict, "incident_active",
+			"the incident has not cleared; it can be resolved once it clears")
+		return
+	}
+	if errors.Is(err, store.ErrExplanationLimit) {
+		problem(w, r, http.StatusConflict, "explanation_limit",
+			"this episode already holds "+strconv.Itoa(store.MaxExplanations)+" explanations")
+		return
+	}
 	if err != nil {
-		s.Log.Error("ack", "err", err)
-		problem(w, r, http.StatusInternalServerError, "store_error", "the acknowledgement could not be written")
+		s.Log.Error("record", "kind", a.Kind, "err", err)
+		problem(w, r, http.StatusInternalServerError, "store_error", "the event could not be written")
 		return
 	}
 	code := http.StatusOK
 	if created {
 		code = http.StatusCreated
 		s.Hub.Publish(st)
-		v := req.Verdict
-		if v == "" {
-			v = "none"
+		if a.Verdict != "" || a.Kind == incident.Acknowledged {
+			v := a.Verdict
+			if v == "" {
+				v = "none"
+			}
+			s.Metrics.Verdicts.WithLabelValues(v).Inc()
 		}
-		s.Metrics.Verdicts.WithLabelValues(v).Inc()
-		token, _ := r.Context().Value(ctxKey{}).(string)
-		s.Log.Info("acknowledged", "incident", st.Event.IncidentID, "operator", req.Operator, "verdict", v,
-			"token", token)
+		s.Log.Info("api event", "kind", a.Kind, "incident", st.Event.IncidentID, "operator", a.Operator,
+			"verdict", a.Verdict, "client", a.Client, "trace_id", st.Event.TraceID)
 	}
 	writeJSON(w, code, st)
+}
+
+// PlantView is one plant in GET /plants.
+type PlantView struct {
+	ID string `json:"id"`
+	pipeline.PlantStatus
+	LastFrameAt  *string           `json:"last_frame_at"`    // RFC 3339 UTC; null before the first frame
+	LastFrameAge *float64          `json:"last_frame_age_s"` // seconds since it arrived; null before the first frame
+	Model        incident.ModelRef `json:"model"`
+	Line         float64           `json:"line"`
+}
+
+func (s *Server) plants(w http.ResponseWriter, _ *http.Request) {
+	live := s.Pipeline.Plants()
+	now := time.Now()
+	if s.Now != nil {
+		now = s.Now()
+	}
+	out := make([]PlantView, 0, len(live))
+	for id, st := range live {
+		v := PlantView{ID: id, PlantStatus: st}
+		if !st.LastFrameAt.IsZero() {
+			at := st.LastFrameAt.UTC().Format(time.RFC3339Nano)
+			age := math.Max(now.Sub(st.LastFrameAt).Seconds(), 0)
+			v.LastFrameAt, v.LastFrameAge = &at, &age
+		}
+		if m, ok := s.Models[id]; ok {
+			v.Model, v.Line = m.Ref, m.Line
+		}
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	writeJSON(w, http.StatusOK, map[string]any{"plants": out})
+}
+
+// TagView is one tag in GET /plants/{id}/tags.
+type TagView struct {
+	Tag         string      `json:"tag"`
+	Process     string      `json:"process"`
+	UsedByModel bool        `json:"used_by_model"`
+	NormalMean  *float64    `json:"normal_mean"` // training mean (used tags only)
+	NormalStd   *float64    `json:"normal_std"`
+	Description *string     `json:"description"` // from the tag dictionary; null when it has no entry
+	Unit        *string     `json:"unit"`
+	Range       *[2]float64 `json:"range"`
+	SameAs      string      `json:"same_as,omitempty"`
+}
+
+// processes names HAI's four processes by their tag prefix.
+var processes = map[string]string{
+	"P1": "P1 boiler", "P2": "P2 turbine", "P3": "P3 water treatment", "P4": "P4 HIL power simulation",
+}
+
+func (s *Server) tags(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	m, ok := s.Models[id]
+	if !ok {
+		problem(w, r, http.StatusNotFound, "plant_not_found", "no plant has this id; see GET /plants")
+		return
+	}
+	out := make([]TagView, 0, len(m.Tags))
+	for _, t := range m.Tags {
+		v := TagView{Tag: t.Tag, UsedByModel: t.Used, Process: "unknown"}
+		if prefix, _, ok := strings.Cut(t.Tag, "_"); ok && processes[prefix] != "" {
+			v.Process = processes[prefix]
+		}
+		if t.Used {
+			mean, std := t.Mean, t.Std
+			v.NormalMean, v.NormalStd = &mean, &std
+		}
+		if info, ok := s.TagInfo[t.Tag]; ok {
+			desc, rng := info.Description, info.Range
+			v.Description, v.Unit, v.Range, v.SameAs = &desc, info.Unit, &rng, info.SameAs
+		}
+		out = append(out, v)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"plant": id, "tags": out})
 }
 
 // stream is Server-Sent Events of alert.v1 events, read from the log in seq order after Last-Event-ID (or

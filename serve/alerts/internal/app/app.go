@@ -4,12 +4,14 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -146,8 +148,12 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	if len(tokens) == 0 {
 		log.Warn("no API tokens configured: the API is unauthenticated (allowed on loopback only)")
 	}
+	tagInfo, err := loadTagDictionary(c.TagDictionary)
+	if err != nil {
+		return err
+	}
 	srv := &api.Server{Store: st, Hub: hub, Pipeline: pl, Metrics: m, Log: log, Heartbeat: 15 * time.Second,
-		Info: modelInfo(c, chs), Tokens: tokens}
+		Info: modelInfo(c, chs), Tokens: tokens, Models: plantModels(c, chs), TagInfo: tagInfo, Now: time.Now}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", c.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", c.HTTPAddr, err)
@@ -267,6 +273,45 @@ func modelInfo(c *config.Config, chs map[config.Champion]*Champion) map[string]a
 		per[p.ID] = map[string]any{"ref": ch.Ref, "line": ch.Line}
 	}
 	return map[string]any{"ref": def.Ref, "line": def.Line, "plants": per}
+}
+
+// plantModels is each plant's champion and its tags with their normal band (GET /plants, /plants/{id}/tags).
+func plantModels(c *config.Config, chs map[config.Champion]*Champion) map[string]api.PlantModel {
+	out := make(map[string]api.PlantModel, len(c.Plants))
+	for _, p := range c.Plants {
+		ch := chs[c.ChampionFor(p)]
+		idx, mean, std, _, _, _ := ch.Model.Basis()
+		tags := make([]api.TagNormal, len(ch.Model.InputTags()))
+		for j, t := range ch.Model.InputTags() {
+			tags[j].Tag = t
+		}
+		for i, j := range idx {
+			tags[j].Used, tags[j].Mean, tags[j].Std = true, mean[i], std[i]
+		}
+		out[p.ID] = api.PlantModel{Ref: ch.Ref, Line: ch.Line, Tags: tags}
+	}
+	return out
+}
+
+// loadTagDictionary reads the optional tag dictionary ("" = none).
+func loadTagDictionary(path string) (map[string]api.TagInfo, error) {
+	if path == "" {
+		return nil, nil
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // operator-supplied path
+	if err != nil {
+		return nil, fmt.Errorf("reading tag dictionary: %w", err)
+	}
+	var doc struct {
+		Tags map[string]api.TagInfo `json:"tags"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil, fmt.Errorf("decoding tag dictionary %s: %w", path, err)
+	}
+	if len(doc.Tags) == 0 {
+		return nil, fmt.Errorf("tag dictionary %s has no tags", path)
+	}
+	return doc.Tags, nil
 }
 
 func buildPlants(c *config.Config, chs map[config.Champion]*Champion) ([]pipeline.Plant, error) {

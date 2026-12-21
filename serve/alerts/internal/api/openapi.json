@@ -3,8 +3,8 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "alerts_api.v1",
-    "version": "1.0.0",
-    "description": "Grid monitoring alert service (serve/alerts, ADR 0011). Read-only view of incidents detected on power-plant sensor data, operator acknowledgements, and a live event stream. Advisory only: nothing here can write to a control system.\n\nConventions: times are UTC epoch milliseconds in fields ending _ts_ms (summary view: RFC 3339 strings); durations end in _s; scores are the 10 s smoothed PCA anomaly score (dimensionless, residual standard deviations); line = k x anchor is the alarm threshold frozen in Phase 3. Errors are RFC 9457 problem+json with a stable `code`. For LLM agents: prefer `view=summary` (a few hundred bytes per incident) and a `read` token; fetch the full view only for the incident being explained."
+    "version": "1.1.0",
+    "description": "Grid monitoring alert service (serve/alerts, ADR 0011). Incidents detected on power-plant sensor data, operator acknowledgements, verdicts and resolutions, the copilot's explanations, plant freshness and tag meanings, and a live event stream. Advisory only: nothing here can write to a control system.\n\nConventions: times are UTC epoch milliseconds in fields ending _ts_ms (summary view: RFC 3339 strings); durations end in _s; scores are the 10 s smoothed PCA anomaly score (dimensionless, residual standard deviations); line = k x anchor is the alarm threshold frozen in Phase 3. Errors are RFC 9457 problem+json with a stable `code`. For LLM agents: prefer `view=summary` (a few hundred bytes per incident) and a `read` token; fetch the full view only for the incident being explained."
   },
   "servers": [
     {
@@ -20,6 +20,10 @@
   "tags": [
     {
       "name": "incidents"
+    },
+    {
+      "name": "plants",
+      "description": "Plant state, data freshness and tag meanings"
     },
     {
       "name": "stream"
@@ -42,14 +46,15 @@
           {
             "name": "status",
             "in": "query",
-            "description": "open (in alarm, not acknowledged) | acknowledged (in alarm, acknowledged) | cleared",
+            "description": "open (in alarm, not acknowledged) | acknowledged (in alarm, acknowledged) | cleared | resolved",
             "required": false,
             "schema": {
               "type": "string",
               "enum": [
                 "open",
                 "acknowledged",
-                "cleared"
+                "cleared",
+                "resolved"
               ]
             }
           },
@@ -159,7 +164,8 @@
                           ],
                           "acknowledged": false,
                           "reopens": 0,
-                          "end_reason": "below_line"
+                          "end_reason": "below_line",
+                          "explanations": 0
                         }
                       ],
                       "next_cursor": "MTYwMDAwMzMwNjAwMDo2"
@@ -210,7 +216,9 @@
                               }
                             ]
                           },
-                          "last_seq": 7
+                          "last_seq": 7,
+                          "explanations": 0,
+                          "resolved": false
                         }
                       ],
                       "next_cursor": null
@@ -344,7 +352,8 @@
                       ],
                       "acknowledged": false,
                       "reopens": 0,
-                      "end_reason": "below_line"
+                      "end_reason": "below_line",
+                      "explanations": 0
                     }
                   }
                 }
@@ -433,7 +442,7 @@
           "incidents"
         ],
         "summary": "Acknowledge an incident",
-        "description": "Records that an operator has seen the incident, with an optional verdict that feeds the live false-alarm rate. Idempotent: the first acknowledgement wins (201); repeats return it unchanged (200). Writes only to the alert service's own log. Needs scope ack: a read token gets 403.",
+        "description": "Records that an operator has seen the incident, with an optional verdict that feeds the live false-alarm rate. Idempotent: the first acknowledgement (or resolution) of an episode wins (201); repeats return it unchanged (200). Writes only to the alert service's own log. Needs scope ack.",
         "parameters": [
           {
             "name": "id",
@@ -493,7 +502,9 @@
                       "dataset_version": "21.03",
                       "k": 0.7937005259840997,
                       "anchor": 3.720572698892121
-                    }
+                    },
+                    "client": "console",
+                    "trace_id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
                   }
                 }
               }
@@ -556,7 +567,7 @@
                   "type": "urn:grid-copilot:alerts:problem:forbidden",
                   "title": "Forbidden",
                   "status": 403,
-                  "detail": "this token has scope read; acknowledging needs ack",
+                  "detail": "this token has scope read; this needs ack",
                   "code": "forbidden",
                   "instance": "/incidents/0123456789abcdef01234567/ack"
                 }
@@ -806,6 +817,728 @@
           }
         }
       }
+    },
+    "/incidents/{id}/verdict": {
+      "post": {
+        "operationId": "giveVerdict",
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Give or revise the verdict",
+        "description": "Appends a verdict event: the operator's assessment (real, false_alarm, unsure) becomes the incident's current verdict; earlier ones stay in the log. A verdict equal to the current one writes nothing (200). This is how an 'unsure' acknowledgement becomes a counted false alarm. Needs scope ack.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerdictRequest"
+              },
+              "example": {
+                "operator": "francisco",
+                "verdict": "false_alarm",
+                "note": "FT03 drift, meter recalibrated"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Written now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvent"
+                },
+                "example": {
+                  "seq": 8,
+                  "recorded_at_ms": 1797724168193,
+                  "event": {
+                    "schema": "alert.v1",
+                    "incident_id": "9876d0c0f7401d31722669d1",
+                    "kind": "verdict",
+                    "plant": "synthetic-01",
+                    "ts_ms": 1797724168193,
+                    "start_ts_ms": 1600003302000,
+                    "severity": "high",
+                    "score": 0,
+                    "peak_score": 8.42,
+                    "line": 2.953,
+                    "operator": "francisco",
+                    "note": "FT03 drift, meter recalibrated",
+                    "verdict": "false_alarm",
+                    "model": {
+                      "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
+                      "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+                      "frozen_run_id": "hai-21.03-20261219T222456Z",
+                      "dataset_version": "21.03",
+                      "k": 0.7937005259840997,
+                      "anchor": 3.720572698892121
+                    },
+                    "client": "console",
+                    "trace_id": "5f0c6e2b9a1d4c8e7b3a2f1e0d9c8b7a"
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Repeat: the standing event, nothing written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:invalid_verdict",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "see /openapi.json",
+                  "code": "invalid_verdict",
+                  "instance": "/incidents/0123456789abcdef01234567/verdict"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
+                  "instance": "/incidents/0123456789abcdef01234567/verdict"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:forbidden",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "this token has scope read; this needs ack",
+                  "code": "forbidden",
+                  "instance": "/incidents/0123456789abcdef01234567/verdict"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567/verdict"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:store_error",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "the event could not be written",
+                  "code": "store_error",
+                  "instance": "/incidents/0123456789abcdef01234567/verdict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/{id}/resolve": {
+      "post": {
+        "operationId": "resolveIncident",
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Resolve an incident",
+        "description": "Closes a cleared incident in this system (status resolved), with an optional verdict. Resolving also acknowledges. An incident still in alarm cannot be resolved (409 incident_active), so a live alarm never leaves the open views. The first resolution of an episode wins; repeats return it (200). If the score comes back within merge_gap_s the incident reopens and needs resolving again. Nothing is sent to the plant. Needs scope ack.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AckRequest"
+              },
+              "example": {
+                "operator": "francisco",
+                "note": "work order 4411 raised"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Written now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvent"
+                },
+                "example": {
+                  "seq": 8,
+                  "recorded_at_ms": 1797724168193,
+                  "event": {
+                    "schema": "alert.v1",
+                    "incident_id": "9876d0c0f7401d31722669d1",
+                    "kind": "resolved",
+                    "plant": "synthetic-01",
+                    "ts_ms": 1797724168193,
+                    "start_ts_ms": 1600003302000,
+                    "severity": "high",
+                    "score": 0,
+                    "peak_score": 8.42,
+                    "line": 2.953,
+                    "operator": "francisco",
+                    "note": "work order 4411 raised",
+                    "verdict": "real",
+                    "model": {
+                      "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
+                      "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+                      "frozen_run_id": "hai-21.03-20261219T222456Z",
+                      "dataset_version": "21.03",
+                      "k": 0.7937005259840997,
+                      "anchor": 3.720572698892121
+                    },
+                    "client": "console",
+                    "trace_id": "5f0c6e2b9a1d4c8e7b3a2f1e0d9c8b7a"
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Repeat: the standing event, nothing written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:invalid_operator",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "see /openapi.json",
+                  "code": "invalid_operator",
+                  "instance": "/incidents/0123456789abcdef01234567/resolve"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
+                  "instance": "/incidents/0123456789abcdef01234567/resolve"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:forbidden",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "this token has scope read; this needs ack",
+                  "code": "forbidden",
+                  "instance": "/incidents/0123456789abcdef01234567/resolve"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567/resolve"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_active",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "the incident has not cleared; it can be resolved once it clears",
+                  "code": "incident_active",
+                  "instance": "/incidents/0123456789abcdef01234567/resolve"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:store_error",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "the event could not be written",
+                  "code": "store_error",
+                  "instance": "/incidents/0123456789abcdef01234567/resolve"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/{id}/explanations": {
+      "post": {
+        "operationId": "attachExplanation",
+        "tags": [
+          "incidents"
+        ],
+        "summary": "Attach the copilot's explanation",
+        "description": "Appends an explained event holding the copilot's explanation as sent (a JSON object naming its schema, at most 32 KiB). An explanation identical to one already in this episode (the same JSON value, whatever its whitespace or key order) is a repeat: the standing event is returned (200) and nothing is written, so a retried request never writes twice. A different one is appended, since the copilot may explain again with more evidence, up to 20 per episode (then 409 explanation_limit). Advisory only. Needs scope annotate, which cannot acknowledge, give verdicts or resolve.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainRequest"
+              },
+              "example": {
+                "explanation": {
+                  "schema": "explanation.v1",
+                  "summary": "P1_FT03 read 412.5 against a normal 310.25 +/- 12.5."
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Written now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvent"
+                },
+                "example": {
+                  "seq": 8,
+                  "recorded_at_ms": 1797724168193,
+                  "event": {
+                    "schema": "alert.v1",
+                    "incident_id": "9876d0c0f7401d31722669d1",
+                    "kind": "explained",
+                    "plant": "synthetic-01",
+                    "ts_ms": 1797724168193,
+                    "start_ts_ms": 1600003302000,
+                    "severity": "high",
+                    "score": 0,
+                    "peak_score": 8.42,
+                    "line": 2.953,
+                    "model": {
+                      "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
+                      "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+                      "frozen_run_id": "hai-21.03-20261219T222456Z",
+                      "dataset_version": "21.03",
+                      "k": 0.7937005259840997,
+                      "anchor": 3.720572698892121
+                    },
+                    "client": "copilot",
+                    "trace_id": "5f0c6e2b9a1d4c8e7b3a2f1e0d9c8b7a",
+                    "explanation": {
+                      "schema": "explanation.v1",
+                      "summary": "P1_FT03 read 412.5 against a normal 310.25 +/- 12.5."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Repeat: the standing event, nothing written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:invalid_explanation",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "see /openapi.json",
+                  "code": "invalid_explanation",
+                  "instance": "/incidents/0123456789abcdef01234567/explanations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
+                  "instance": "/incidents/0123456789abcdef01234567/explanations"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:forbidden",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "this token has scope read; this needs annotate",
+                  "code": "forbidden",
+                  "instance": "/incidents/0123456789abcdef01234567/explanations"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:incident_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no incident has this id",
+                  "code": "incident_not_found",
+                  "instance": "/incidents/0123456789abcdef01234567/explanations"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:explanation_limit",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "this episode already holds 20 explanations",
+                  "code": "explanation_limit",
+                  "instance": "/incidents/0123456789abcdef01234567/explanations"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:store_error",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "the event could not be written",
+                  "code": "store_error",
+                  "instance": "/incidents/0123456789abcdef01234567/explanations"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plants": {
+      "get": {
+        "operationId": "listPlants",
+        "tags": [
+          "plants"
+        ],
+        "summary": "Plants and data freshness",
+        "description": "Every plant with its state, when its last frame arrived, frame counts, the incident in alarm and its model. A dashboard shows data as stale when last_frame_age_s grows; an agent should say the data stopped rather than explain silence.",
+        "responses": {
+          "200": {
+            "description": "Every plant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlantList"
+                },
+                "example": {
+                  "plants": [
+                    {
+                      "id": "hai-test1",
+                      "state": "running",
+                      "last_frame_ts_ms": 1594103502000,
+                      "last_frame_at": "2026-12-21T18:20:05.123Z",
+                      "last_frame_age_s": 0.8,
+                      "frames": 3600,
+                      "frames_unscored": 0,
+                      "frames_shed": 0,
+                      "open_incident": "96fbfd4c261c5b2a5192d9b1",
+                      "model": {
+                        "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
+                        "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
+                        "frozen_run_id": "hai-21.03-20261219T222456Z",
+                        "dataset_version": "21.03",
+                        "k": 0.7937005259840997,
+                        "anchor": 3.720572698892121
+                      },
+                      "line": 2.953
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
+                  "instance": "/plants"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plants/{id}/tags": {
+      "get": {
+        "operationId": "listPlantTags",
+        "tags": [
+          "plants"
+        ],
+        "summary": "What each tag measures",
+        "description": "Every input tag of the plant, in frame order: its process, whether the model uses it, its normal band (training mean and standard deviation) and, from the tag dictionary, its description, unit and range. Lets an explanation say 'feedwater valve FCV03 command' instead of 'P1_FCV03D'.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Plant id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The plant's tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagList"
+                },
+                "example": {
+                  "plant": "hai-test1",
+                  "tags": [
+                    {
+                      "tag": "P1_FCV03D",
+                      "process": "P1 boiler",
+                      "used_by_model": true,
+                      "normal_mean": 48.0,
+                      "normal_std": 3.1,
+                      "description": "Position command for the FCV03 valve",
+                      "unit": "%",
+                      "range": [
+                        0,
+                        100
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "send Authorization: Bearer <token>",
+                  "code": "unauthorized",
+                  "instance": "/plants/hai-test1/tags"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error (RFC 9457 problem+json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "urn:grid-copilot:alerts:problem:plant_not_found",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "no plant has this id; see GET /plants",
+                  "code": "plant_not_found",
+                  "instance": "/plants/nope/tags"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -813,7 +1546,7 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Opaque token. The server stores only its sha256. Scope read: GET endpoints and the stream (for agents and dashboards). Scope ack: also POST /incidents/{id}/ack (operator consoles). With no tokens configured the service only binds to loopback and needs none."
+        "description": "Opaque token. The server stores only its sha256. Every scope can read (GET endpoints and the stream). Scope ack (operator consoles) can also acknowledge, give verdicts and resolve. Scope annotate (the copilot) can also attach explanations, and nothing else. With no tokens configured the service only binds to loopback and needs none."
       }
     },
     "schemas": {
@@ -866,7 +1599,11 @@
               "unauthorized",
               "forbidden",
               "store_error",
-              "streaming_unsupported"
+              "streaming_unsupported",
+              "invalid_explanation",
+              "plant_not_found",
+              "incident_active",
+              "explanation_limit"
             ]
           },
           "instance": {
@@ -957,6 +1694,18 @@
                   "type": "number",
                   "minimum": 0,
                   "description": "Absolute PCA residual of the tag, in standard deviations of its training data."
+                },
+                "value": {
+                  "type": "number",
+                  "description": "Raw reading of the tag this second, in the tag's own unit."
+                },
+                "normal_mean": {
+                  "type": "number",
+                  "description": "The tag's training mean (its normal level), same unit."
+                },
+                "normal_std": {
+                  "type": "number",
+                  "description": "The tag's training standard deviation, same unit."
                 }
               }
             },
@@ -998,9 +1747,12 @@
               "reopened",
               "escalated",
               "cleared",
-              "acknowledged"
+              "acknowledged",
+              "verdict",
+              "resolved",
+              "explained"
             ],
-            "description": "The state change: opened, reopened (same id, within merge_gap_s of a clear), escalated, cleared or acknowledged."
+            "description": "The state change. From the engine: opened, reopened (same id, within merge_gap_s of a clear), escalated, cleared. From the API: acknowledged, verdict (an operator's revised assessment; the latest wins), resolved (an operator closed it in this system) and explained (the copilot's explanation). API events carry wall time and are never routed to webhooks."
           },
           "plant": {
             "type": "string",
@@ -1009,7 +1761,7 @@
           },
           "ts_ms": {
             "type": "integer",
-            "description": "Sensor time of the transition (wall time for acknowledged)"
+            "description": "Sensor time of the transition (wall time for API events)"
           },
           "start_ts_ms": {
             "type": "integer",
@@ -1066,13 +1818,37 @@
               "false_alarm",
               "unsure"
             ],
-            "description": "Operator verdict (acknowledged only); feeds false-alarm tracking."
+            "description": "acknowledged, verdict, resolved: the operator's assessment"
           },
           "evidence": {
             "$ref": "#/components/schemas/Evidence"
           },
           "model": {
             "$ref": "#/components/schemas/ModelRef"
+          },
+          "client": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "API events: the name of the token that wrote it (empty without authentication)."
+          },
+          "explanation": {
+            "type": "object",
+            "required": [
+              "schema"
+            ],
+            "properties": {
+              "schema": {
+                "type": "string",
+                "maxLength": 64,
+                "description": "Contract of the explanation, e.g. explanation.v1."
+              }
+            },
+            "description": "explained: the copilot's explanation, stored as sent (its own contract; at most 32 KiB). Advisory only."
+          },
+          "trace_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "W3C trace id of this event: sha256('trace|' + incident_id + '|' + kind + '|' + ts_ms), first 16 bytes. Stable across replays; webhooks send it as traceparent. Absent on events written before 1.1."
           }
         }
       },
@@ -1115,7 +1891,9 @@
           "peak_score",
           "line",
           "model",
-          "last_seq"
+          "last_seq",
+          "resolved",
+          "explanations"
         ],
         "properties": {
           "id": {
@@ -1131,9 +1909,10 @@
             "enum": [
               "open",
               "acknowledged",
-              "cleared"
+              "cleared",
+              "resolved"
             ],
-            "description": "open (alarm active, not acknowledged), acknowledged (active, acknowledged) or cleared."
+            "description": "resolved (an operator closed it) wins over cleared (the score fell back), cleared over acknowledged (in alarm, acknowledged), else open (in alarm, not acknowledged)."
           },
           "acknowledged": {
             "type": "boolean",
@@ -1150,7 +1929,7 @@
               "false_alarm",
               "unsure"
             ],
-            "description": "Operator verdict at acknowledgement."
+            "description": "The current verdict: the latest given by an acknowledgement, verdict or resolution in this episode."
           },
           "severity": {
             "type": "string",
@@ -1170,7 +1949,7 @@
           },
           "end_ts_ms": {
             "type": "integer",
-            "description": "Last second in alarm (cleared only)"
+            "description": "Last second in alarm (cleared or resolved)"
           },
           "end_reason": {
             "type": "string",
@@ -1213,6 +1992,27 @@
           "last_seq": {
             "type": "integer",
             "description": "Log sequence number of the latest event; use as Last-Event-ID on /stream."
+          },
+          "verdict_by": {
+            "type": "string",
+            "description": "Operator who gave the current verdict."
+          },
+          "resolved": {
+            "type": "boolean",
+            "description": "An operator resolved this episode (resolving also acknowledges)."
+          },
+          "resolved_by": {
+            "type": "string",
+            "description": "Operator who resolved it."
+          },
+          "explanations": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of explained events (the copilot's explanations) on the incident."
+          },
+          "trace_id": {
+            "type": "string",
+            "description": "Trace id of the opened event, to join the copilot's logs."
           }
         }
       },
@@ -1230,7 +2030,8 @@
           "peak_over_line",
           "top_tags",
           "acknowledged",
-          "reopens"
+          "reopens",
+          "explanations"
         ],
         "properties": {
           "id": {
@@ -1246,9 +2047,10 @@
             "enum": [
               "open",
               "acknowledged",
-              "cleared"
+              "cleared",
+              "resolved"
             ],
-            "description": "open, acknowledged or cleared."
+            "description": "As Incident.status."
           },
           "severity": {
             "type": "string",
@@ -1266,7 +2068,7 @@
           "end": {
             "type": "string",
             "format": "date-time",
-            "description": "RFC 3339 UTC, last second in alarm (cleared only)"
+            "description": "RFC 3339 UTC, last second in alarm (cleared or resolved; absent while in alarm)"
           },
           "duration_s": {
             "type": "integer",
@@ -1309,6 +2111,15 @@
               "model_changed"
             ],
             "description": "Why it cleared; absent while open."
+          },
+          "explanations": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of explanations attached."
+          },
+          "trace_id": {
+            "type": "string",
+            "description": "Trace id of the opened event."
           }
         }
       },
@@ -1373,7 +2184,8 @@
             ],
             "description": "Operator's judgement; false_alarm feeds alerts_operator_verdicts_total"
           }
-        }
+        },
+        "description": "Body of POST /incidents/{id}/ack and /resolve."
       },
       "Readiness": {
         "type": "object",
@@ -1401,6 +2213,244 @@
           "store": {
             "const": "unavailable",
             "description": "Present only when the store cannot be reached."
+          }
+        }
+      },
+      "VerdictRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operator",
+          "verdict"
+        ],
+        "description": "Body of POST /incidents/{id}/verdict.",
+        "properties": {
+          "operator": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Who gives the verdict."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "real",
+              "false_alarm",
+              "unsure"
+            ],
+            "description": "The assessment; it replaces the current one."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Why, e.g. what was checked."
+          }
+        }
+      },
+      "ExplainRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "explanation"
+        ],
+        "description": "Body of POST /incidents/{id}/explanations (at most 32 KiB).",
+        "properties": {
+          "explanation": {
+            "type": "object",
+            "required": [
+              "schema"
+            ],
+            "properties": {
+              "schema": {
+                "type": "string",
+                "maxLength": 64,
+                "description": "Contract of the explanation, e.g. explanation.v1."
+              }
+            },
+            "description": "explained: the copilot's explanation, stored as sent (its own contract; at most 32 KiB). Advisory only."
+          }
+        }
+      },
+      "Plant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "state",
+          "last_frame_ts_ms",
+          "last_frame_at",
+          "last_frame_age_s",
+          "frames",
+          "frames_unscored",
+          "frames_shed",
+          "model",
+          "line"
+        ],
+        "description": "One monitored plant: whether it is running and how fresh its data is.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Plant id"
+          },
+          "state": {
+            "type": "string",
+            "description": "starting | running | done (a replay ended) | failed: <reason>"
+          },
+          "last_frame_ts_ms": {
+            "type": "integer",
+            "description": "Sensor time of the last frame scored, Unix ms (UTC); 0 before the first."
+          },
+          "last_frame_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Wall time the last frame arrived (RFC 3339, UTC); null before the first."
+          },
+          "last_frame_age_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Seconds since the last frame arrived; null before the first. Show the data as stale when this grows."
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Frames scored since the service started."
+          },
+          "frames_unscored": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Of those, seconds with no score (a missing tag)."
+          },
+          "frames_shed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Frames dropped by overflow=shed."
+          },
+          "open_incident": {
+            "type": "string",
+            "description": "Id of the incident in alarm, if any."
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelRef"
+          },
+          "line": {
+            "type": "number",
+            "description": "This plant's alarm line, k x anchor."
+          }
+        }
+      },
+      "PlantList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plants"
+        ],
+        "properties": {
+          "plants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Plant"
+            },
+            "description": "Every plant, by id."
+          }
+        }
+      },
+      "Tag": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tag",
+          "process",
+          "used_by_model",
+          "normal_mean",
+          "normal_std",
+          "description",
+          "unit",
+          "range"
+        ],
+        "description": "One sensor tag: what it measures and its normal band.",
+        "properties": {
+          "tag": {
+            "type": "string",
+            "description": "Tag name as in sensor_frame.v1."
+          },
+          "process": {
+            "type": "string",
+            "description": "HAI process from the tag prefix: P1 boiler, P2 turbine, P3 water treatment, P4 HIL power simulation, or unknown."
+          },
+          "used_by_model": {
+            "type": "boolean",
+            "description": "Whether the plant's model scores this tag (constant tags are dropped in training)."
+          },
+          "normal_mean": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Training mean, in the tag's unit; null when the model does not use the tag."
+          },
+          "normal_std": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Training standard deviation, same unit; null when unused."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the tag measures, from the tag dictionary; null when it has no entry."
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Engineering unit; null when dimensionless or unknown."
+          },
+          "range": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Instrument range [min, max] from the dictionary."
+          },
+          "same_as": {
+            "type": "string",
+            "description": "The tag's name in later HAI releases, when it was renamed."
+          }
+        }
+      },
+      "TagList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plant",
+          "tags"
+        ],
+        "properties": {
+          "plant": {
+            "type": "string",
+            "description": "Plant id"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "description": "Every input tag, in frame order."
           }
         }
       }
