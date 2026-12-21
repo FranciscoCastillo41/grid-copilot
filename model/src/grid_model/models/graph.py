@@ -12,7 +12,6 @@ its normal spread; the process holding that node is where the alarm points.
 
 from __future__ import annotations
 
-import logging
 import math
 from dataclasses import dataclass
 
@@ -25,8 +24,7 @@ from grid_model.config import GraphConfig, PhysicsPair
 from grid_model.models.base import FloatArray, per_tag_scale
 from grid_model.models.physics import LagModels
 from grid_model.models.subsystem import group_of
-
-log = logging.getLogger(__name__)
+from grid_model.models.training import fit_early_stopping, set_reproducible
 
 BoolArray = npt.NDArray[np.bool_]
 IntArray = npt.NDArray[np.int64]
@@ -192,40 +190,26 @@ class GraphDetector:
 
     def fit(self, fit: list[FloatArray], val: list[FloatArray]) -> None:
         cfg = self.config
-        torch.set_num_threads(cfg.threads)
-        torch.use_deterministic_algorithms(True)
-        torch.manual_seed(self.seed)
+        set_reproducible(cfg.threads, self.seed)
         for m in (self.pairs, self.balances):
             if m is not None:
                 m.fit(fit)
         self.physics_scale = per_tag_scale([self._physics(v) for v in fit])
         nodes, ends = self._stack(fit, cfg.train_stride)
         val_nodes, val_ends = self._stack(val, cfg.train_stride)
-        gen = torch.Generator().manual_seed(self.seed)
-        opt = torch.optim.Adam(self.net.parameters(), lr=cfg.learning_rate)
-        best = float("inf")
-        best_state = {k: v.clone() for k, v in self.net.state_dict().items()}
-        stale = 0
-        for epoch in range(cfg.epochs):
-            self.net.train()
-            order = ends[torch.randperm(ends.shape[0], generator=gen)]
-            for i in range(0, order.shape[0], cfg.batch_size):
-                e = order[i : i + cfg.batch_size]
-                opt.zero_grad()
-                loss = nn.functional.mse_loss(self.net(self._windows(nodes, e)), nodes[e, : self.tags])
-                loss.backward()
-                opt.step()
-            train_loss, val_loss = self._loss(nodes, ends), self._loss(val_nodes, val_ends)
-            self.history.append({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss})
-            log.info("epoch=%d train_loss=%.5f val_loss=%.5f", epoch, train_loss, val_loss)
-            if val_loss < best:
-                best, stale = val_loss, 0
-                best_state = {k: v.clone() for k, v in self.net.state_dict().items()}
-            else:
-                stale += 1
-                if stale >= cfg.patience:
-                    break
-        self.net.load_state_dict(best_state)
+
+        def batch_loss(idx: torch.Tensor) -> torch.Tensor:
+            e = ends[idx]
+            return nn.functional.mse_loss(self.net(self._windows(nodes, e)), nodes[e, : self.tags])
+
+        self.history = fit_early_stopping(
+            self.net,
+            cfg,
+            self.seed,
+            ends.shape[0],
+            batch_loss,
+            lambda: (self._loss(nodes, ends), self._loss(val_nodes, val_ends)),
+        )
         self.scale = per_tag_scale([self.residual(v) for v in val])
 
     def residual(self, values: FloatArray) -> FloatArray:

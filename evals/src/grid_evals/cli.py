@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 from pathlib import Path
@@ -14,14 +13,15 @@ from grid_copilot.config import ModelProfile, load_config
 from grid_copilot.llm import make_llm
 from grid_copilot.prompting import load_prompts
 from grid_copilot.tools import StaticAlertsReader, load_eval_reports
+from grid_model.train import git_state
 
 from grid_evals.copilot_golden import build_golden, load_golden, write_golden
 from grid_evals.copilot_suite import Judge, calibrate_run, read_labels, run_suite, write_report
 from grid_evals.drift import compare_scores
 from grid_evals.graph import GraphPlan, run_graph_validation
 from grid_evals.layered import LayeredPlan, run_layered_validation
-from grid_evals.pipeline import git_state, run_exam, run_validation, seed_study
-from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, load_plan, resolve
+from grid_evals.pipeline import run_exam, run_validation, seed_study
+from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, file_sha256, load_plan, resolve
 from grid_evals.recalibrate import run_recalibration
 
 app = typer.Typer(no_args_is_help=True)
@@ -103,10 +103,6 @@ def copilot_golden(out: Path = GOLDEN) -> None:
     typer.echo(f"golden: {resolve(out)} ({len(golden.cases)} incidents)")
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def _judge(profile_path: Path) -> Judge:
     profile = ModelProfile.model_validate(yaml.safe_load(resolve(profile_path).read_text()))
     return Judge(make_llm(profile), profile, resolve(JUDGE_RUBRIC).read_text())
@@ -133,20 +129,18 @@ def copilot(config: Path, golden: Path = GOLDEN, judge: Path | None = None, out:
 
     judge_model = _judge(judge) if judge is not None else None
     results, records = run_suite(gs, make, reports, judge_model)
-    sha, dirty = git_state()
     meta = {
-        "git_sha": sha,
-        "git_dirty": dirty,
+        **git_state(),
         "copilot_config": str(config),
-        "copilot_config_sha256": _sha256(resolve(config)),
+        "copilot_config_sha256": file_sha256(resolve(config)),
         "models": {r: a.llm.model for r, a in agents.items()},
         "prompt_sha256": prompts.sha256,
         "judge": None
         if judge is None
         else {
             "config": str(judge),
-            "config_sha256": _sha256(resolve(judge)),
-            "rubric_sha256": _sha256(resolve(JUDGE_RUBRIC)),
+            "config_sha256": file_sha256(resolve(judge)),
+            "rubric_sha256": file_sha256(resolve(JUDGE_RUBRIC)),
         },
         "dataset_version": f"{gs.version} (synthetic, patterned on HAI 21.03)",
     }

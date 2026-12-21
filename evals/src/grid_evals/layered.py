@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import Field
@@ -21,14 +21,13 @@ from grid_evals.events import Track
 from grid_evals.fusion import TRIPWIRE
 from grid_evals.pipeline import (
     Fitted,
+    Run,
     champion,
     compare_to_reference,
     fit_all,
-    git_state,
     read_labels,
     record_detectors,
     score_splits,
-    stamp,
     summarise_all,
 )
 from grid_evals.plan import Frozen, ValidationPlan, resolve
@@ -83,11 +82,7 @@ def run_against_reference(
 ) -> Path:
     """Fit on train data, choose on validation, write `frozen_params.json`, and only then read held-out labels
     once and apply the ADR 0007 champion rule against the committed PCA champion, copied verbatim."""
-    started = started or datetime.now(UTC)
-    run_id = stamp(plan.name, started)
-    out = out_root / run_id
-    out.mkdir(parents=True, exist_ok=False)
-    git_sha, dirty = git_state()
+    run = Run.start(plan.name, out_root, started)
     reference = reference_choice(plan.reference_frozen)
 
     # 1. Train data only.
@@ -103,14 +98,14 @@ def run_against_reference(
     choices: dict[str, cal.Choice] = {TRIPWIRE: reference, **chosen}
     frozen = Frozen(
         protocol=plan.protocol,
-        source_run_id=run_id,
-        git_sha=git_sha,
+        source_run_id=run.run_id,
+        git_sha=run.git["git_sha"],
         dataset_version=plan.dataset_version,
         validation_splits=plan.validation_splits,
         choices=choices,
         best_fusion=declared,
     )
-    (out / "frozen_params.json").write_text(frozen.model_dump_json(indent=2) + "\n")
+    (run.out / "frozen_params.json").write_text(frozen.model_dump_json(indent=2) + "\n")
     params_sha = frozen.params_sha256()
     log.info("parameters frozen: sha256=%s", params_sha)
     val_summary = summarise_all(choices, val, fitted, plan.bootstrap_resamples)
@@ -126,17 +121,13 @@ def run_against_reference(
     held_paired = compare_to_reference(choices, held, fitted, plan.bootstrap_resamples)
     champ, reason = champion(held_summary, declared)
     frozen = frozen.model_copy(update={"champion": champ, "champion_reason": reason})
-    (out / "frozen.json").write_text(frozen.model_dump_json(indent=2) + "\n")
+    (run.out / "frozen.json").write_text(frozen.model_dump_json(indent=2) + "\n")
 
     report = {
-        "run_id": run_id,
+        "run_id": run.run_id,
         "kind": kind,
         "protocol": plan.protocol,
-        "started_at": started.isoformat(),
-        "git_sha": git_sha,
-        "git_dirty": dirty,
-        "dataset_version": plan.dataset_version,
-        "plan": plan.model_dump(mode="json"),
+        **run.provenance(plan),
         "params_sha256": params_sha,
         "anchors": fitted.anchors.model_dump(),
         "piles": {
@@ -148,11 +139,11 @@ def run_against_reference(
         "champion": champ,
         "champion_reason": reason,
         **(extra(fitted, choices, val, held) if extra else {}),
-        "detectors": record_detectors(fitted, git_sha, dirty),
+        "detectors": record_detectors(fitted, run),
     }
-    (out / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
-    (out / "report.md").write_text(render_markdown(report, choices))
-    return out
+    (run.out / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    (run.out / "report.md").write_text(render_markdown(report, choices))
+    return run.out
 
 
 def run_layered_validation(plan: LayeredPlan, out_root: Path, started: datetime | None = None) -> Path:

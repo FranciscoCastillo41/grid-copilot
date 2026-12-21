@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,9 +38,9 @@ from grid_evals.pipeline import (
     FUSIONS,
     SINGLES,
     Fitted,
+    Run,
     check_same_hyperparameters,
     fit_all,
-    git_state,
     read_labels,
     record_detectors,
     score_splits,
@@ -247,7 +247,6 @@ def _rules(choices: dict[str, cal.Choice]) -> dict[str, Any]:
 
 
 def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None = None) -> Path:
-    started = started or datetime.now(UTC)
     results = resolve(plan.results_dir)
     if plan.name.endswith("-exam") or any(results.glob(f"{plan.name}-*.lock")):
         raise ValueError(
@@ -257,10 +256,7 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
     if frozen.params_sha256() != plan.expected_params_sha256:
         raise ValueError(f"{plan.frozen}: parameters sha256 {frozen.params_sha256()} != plan")
     check_same_hyperparameters(plan.detectors, plan.reference_detectors)
-    git_sha, dirty = git_state()
-    run_id = f"{plan.name}-{started.strftime('%Y%m%dT%H%M%SZ')}"
-    out = out_root / run_id
-    out.mkdir(parents=True, exist_ok=False)
+    run = Run.start(plan.name, out_root, started)
 
     fitted = fit_all(plan.detectors, plan.data_root, plan.dataset_version)
     choices = {k: v for k, v in frozen.choices.items() if _needs(v.rule) <= fitted.pipelines.keys()}
@@ -326,8 +322,8 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
         used, rules = chosen[fold][ALL]
         site = SiteParams(
             protocol="ADR 0012",
-            source_run_id=run_id,
-            git_sha=git_sha,
+            source_run_id=run.run_id,
+            git_sha=run.git["git_sha"],
             dataset_version=plan.dataset_version,
             validation_splits=[cal_file],
             choices=rules,
@@ -341,7 +337,7 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
                 split=cal_file,
                 events_used=used,
                 events_in_file=len(file_events(labelled[cal_file])),
-                run_id=run_id,
+                run_id=run.run_id,
             ),
         )
         path = sites_dir / f"{site.site_id}.json"
@@ -349,14 +345,10 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
         sites[fold] = str(path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path)
 
     report: dict[str, Any] = {
-        "run_id": run_id,
+        "run_id": run.run_id,
         "kind": "recalibration (not the exam)",
         "protocol": "ADR 0012",
-        "started_at": started.isoformat(),
-        "git_sha": git_sha,
-        "git_dirty": dirty,
-        "dataset_version": plan.dataset_version,
-        "plan": plan.model_dump(mode="json"),
+        **run.provenance(plan),
         "base_params_sha256": plan.expected_params_sha256,
         "file_gap_s": gap,
         "anchors": fitted.anchors.model_dump(),
@@ -366,17 +358,17 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
         "diagnosis": diagnosis,
         "sites": sites,
         "candidates": [c for c in (*SINGLES, *FUSIONS) if c in choices],
-        "detectors": record_detectors(fitted, git_sha, dirty),
+        "detectors": record_detectors(fitted, run),
     }
     text = json.dumps(report, indent=2, default=str) + "\n"
     markdown = render_recal(report)
     results.mkdir(parents=True, exist_ok=True)
-    for directory, stem in ((out, "report"), (results, plan.name)):
+    for directory, stem in ((run.out, "report"), (results, plan.name)):
         (directory / f"{stem}.json").write_text(text)
         (directory / f"{stem}.md").write_text(markdown)
     if plan.scorecard is not None:
         update_scorecard(resolve(plan.scorecard), report, f"{resolve(plan.results_dir).name}/{plan.name}.md")
-    return out
+    return run.out
 
 
 def _needs(rule: Rule) -> set[str]:

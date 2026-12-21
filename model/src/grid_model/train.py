@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 import polars as pl
@@ -67,19 +68,23 @@ def build_detector(config: RunConfig, tags: list[str]) -> Detector:
             return GraphDetector(m, config.seed, tags)
 
 
-def _git(*args: str) -> str | None:
-    try:
-        out = subprocess.run(["git", *args], capture_output=True, text=True, check=True)
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return out.stdout.strip()
+class GitState(TypedDict):
+    git_sha: str
+    git_dirty: bool | None  # None: git could not be read
 
 
-def _git_state() -> dict[str, object]:
+def git_state() -> GitState:
     """Commit and whether the working tree had uncommitted changes, so a result traces to exact code."""
-    status = _git("status", "--porcelain", "--untracked-files=no")
+
+    def git(*args: str) -> str | None:
+        try:
+            return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
+
+    status = git("status", "--porcelain", "--untracked-files=no")
     return {
-        "git_sha": _git("rev-parse", "HEAD") or "unknown",
+        "git_sha": git("rev-parse", "HEAD") or "unknown",
         "git_dirty": None if status is None else status != "",
     }
 
@@ -129,7 +134,7 @@ class FittedPipeline:
         """Provenance of the fit, for run records."""
         return {
             "config_hash": self.config.hash(),
-            **_git_state(),
+            **git_state(),
             "seed": self.config.seed,
             "dataset_version": self.config.dataset_version,
             "train_manifests": {s.name: s.manifest_sha256 for s in self.train},
