@@ -21,7 +21,7 @@ fmt:
     [ -d dashboard ] && (cd dashboard && pnpm exec biome format --write .) || true
 
 # The gate: format, lint, types, tests and hygiene for every component that exists. CI runs exactly this.
-check: check-contracts check-ingest check-model check-evals check-infer check-alerts check-copilot check-dashboard check-hygiene
+check: check-contracts check-ingest check-model check-evals check-infer check-alerts check-copilot check-frontend check-dashboard check-hygiene
 
 # ADR 0017: no dead code, unused dependencies or orphaned scripts. Vulture reads every Python package together
 # (evals imports model), with reviewed false positives in scripts/vulture_allowlist.py. Tools are pinned and
@@ -52,8 +52,14 @@ check-alerts:
     # govulncheck reads the built binary: its source mode cannot type-check the go1.27 standard library yet.
     [ -d serve/alerts ] || { echo "skip serve/alerts"; exit 0; }; cd serve/alerts && test -z "$(gofmt -l .)" && go vet ./... && golangci-lint run && go test -race ./... && go build -o "${TMPDIR:-/tmp}/alerts-vulncheck" ./cmd/alerts && govulncheck -mode=binary "${TMPDIR:-/tmp}/alerts-vulncheck"
 
+# ADR 0020: design tokens (contrast, reserved alarm hues, DESIGN.md in sync) and, once dashboard/ exists, its
+# dependency allowlist and source rules (tokens only, layers, no type escapes). Standard library only.
+check-frontend:
+    python3 -I scripts/test_check_frontend.py
+    python3 -I scripts/check_frontend.py
+
 check-dashboard:
-    [ -d dashboard ] || { echo "skip dashboard"; exit 0; }; cd dashboard && pnpm exec biome ci . && pnpm exec tsc --noEmit && pnpm test --run
+    [ -d dashboard ] || { echo "skip dashboard"; exit 0; }; cd dashboard && pnpm exec biome ci . && pnpm exec tsc --noEmit && pnpm test --run && pnpm exec knip && pnpm run build && pnpm exec size-limit && pnpm exec playwright test --project=ui
 
 # Benchmarks for every hot-path component; compare with ingest/BENCHMARKS.md and serve/BENCHMARKS.md.
 bench: bench-ingest bench-infer bench-alerts

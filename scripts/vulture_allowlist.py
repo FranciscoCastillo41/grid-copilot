@@ -36,3 +36,10 @@ schema_  # copilot/src/grid_copilot/explanation.py Explanation ("schema" in JSON
 generator  # copilot/src/grid_copilot/explanation.py Explanation
 # pytest hook: pytest calls it by name from conftest.py.
 pytest_addoption  # copilot/tests/conftest.py
+
+# unittest.TestCase subclasses: unittest.main() discovers them by type, so nothing names them.
+ColourMaths  # scripts/test_check_frontend.py
+Tokens  # scripts/test_check_frontend.py
+Dependencies  # scripts/test_check_frontend.py
+InstallCommand  # scripts/test_check_frontend.py
+SourceScan  # scripts/test_check_frontend.py

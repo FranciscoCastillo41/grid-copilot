@@ -7,7 +7,7 @@
 | 02 | [Mini model](02-model.md) | `model/` |
 | 03 | [Evals](03-evals.md) | `evals/` |
 | 04 | [Serving](04-serving.md) | `serve/` |
-| 07 | [Operator dashboard](07-dashboard.md) (built after 04, with 05) | `dashboard/` |
+| 07 | [Operator dashboard](07-dashboard.md) (built after 04, with 05); look and behaviour in [`DESIGN.md`](../../DESIGN.md) | `dashboard/` |
 | 05 | [Agents](05-agents.md) | `copilot/` |
 | 06 | [Business case](06-business-case.md) | `business/` |
 
