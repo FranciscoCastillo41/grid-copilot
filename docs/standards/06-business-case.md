@@ -18,7 +18,7 @@
 - Every performance number comes from an `eval_report.v1` or benchmark file, cited by run id.
 - Every cost or industry number has a source (link + date) or is labelled **assumption** in an assumptions table.
 - Sensitivity analysis: show how ROI moves with the 3 assumptions that matter most (e.g. downtime $/hour, false alarm handling minutes, incident rate). A tornado chart is ideal.
-- The calculation lives in code (`business/model.py` or a spreadsheet generated from it) so numbers regenerate when evals change; CI fails if the doc's numbers drift from the model.
+- The calculation lives in code (`business/src/grid_business/`) so numbers regenerate when evals change; CI fails if the doc's numbers drift from the model.
 
 ## Quality bar
 
