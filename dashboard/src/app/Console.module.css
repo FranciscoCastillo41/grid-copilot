@@ -4,6 +4,7 @@
   gap: var(--space-2);
   height: 100dvh;
   padding: var(--space-2);
+  transition: grid-template-columns var(--motion-duration-slow) var(--motion-ease-out);
 }
 
 .panes {
@@ -20,7 +21,7 @@
 }
 
 /* The panes are one surface: a hairline tells them apart, not two cards. */
-.panes > :last-child {
+.panes > * + * + * {
   border-left: 1px solid var(--border-subtle);
 }
 
@@ -37,10 +38,16 @@
 
   .panes {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: 80dvh;
+    grid-template-rows: 80dvh;
+    grid-auto-rows: auto;
+    overflow: visible;
   }
 
-  .panes > :last-child {
+  .overview {
+    height: 80dvh;
+  }
+
+  .panes > * + * + * {
     border-top: 1px solid var(--border-subtle);
     border-left: 0;
   }

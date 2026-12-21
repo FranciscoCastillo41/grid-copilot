@@ -6,6 +6,11 @@ export type Command =
   | 'open'
   | 'close'
   | 'acknowledge'
+  | 'verdict'
+  | 'resolve'
+  | 'copilot'
+  | 'fieldMessage'
+  | 'securityPack'
   | 'goAlarms'
   | 'goOverview'
   | 'sidebar'
@@ -22,6 +27,11 @@ export const shortcuts: Record<Command, Shortcut> = {
   nextNew: { keys: 'n', label: 'Next new alarm', group: 'Alarms' },
   open: { keys: 'enter', label: 'Open the selected alarm or group', group: 'Alarms' },
   acknowledge: { keys: 'a', label: 'Acknowledge', group: 'Alarms' },
+  verdict: { keys: 'v', label: 'Give a verdict', group: 'Alarms' },
+  resolve: { keys: 'r', label: 'Resolve a cleared alarm', group: 'Alarms' },
+  copilot: { keys: 'e', label: 'Go to the copilot explanation', group: 'Alarms' },
+  fieldMessage: { keys: 'c', label: 'Write a message for the field', group: 'Alarms' },
+  securityPack: { keys: 's', label: 'Write a pack for OT security', group: 'Alarms' },
   filter: { keys: '/', label: 'Filter the feed', group: 'Alarms' },
   close: { keys: 'escape', label: 'Close the detail', group: 'Alarms' },
   goAlarms: { keys: 'g a', label: 'All active alarms', group: 'Go to' },

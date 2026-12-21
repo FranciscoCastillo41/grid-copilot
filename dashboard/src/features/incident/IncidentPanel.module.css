@@ -6,11 +6,9 @@
 }
 
 .header {
-  display: flex;
+  display: grid;
   flex: none;
-  align-items: start;
-  justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: var(--space-1-5) var(--space-4) var(--space-4);
 }
 

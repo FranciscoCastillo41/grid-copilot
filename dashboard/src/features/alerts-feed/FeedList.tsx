@@ -14,13 +14,20 @@ type Props = {
   selected: string | null;
   followFocus: RefObject<boolean>;
   clocks: ReadonlyMap<string, number>;
+  /** There are more than the list holds, so its count is a minimum. */
+  more: boolean;
   stalePlants: ReadonlySet<string>;
   tags: ReadonlyMap<string, ReadonlyMap<string, Tag>>;
   onSelect: (id: string) => void;
   onToggleGroup: (group: Extract<FeedRow, { type: 'group' }>) => void;
 };
 
-const SECTION_NAMES = { open: 'New', acknowledged: 'Acknowledged', cleared: 'Cleared' } as const;
+const SECTION_NAMES = {
+  open: 'New',
+  acknowledged: 'Acknowledged',
+  cleared: 'Cleared',
+  resolved: 'Resolved',
+} as const;
 /** Unacknowledged alarms in these rows. */
 const countNew = (rows: readonly FeedRow[]) =>
   rows
@@ -35,6 +42,7 @@ export function FeedList({
   selected,
   followFocus,
   clocks,
+  more,
   stalePlants,
   tags,
   onSelect,
@@ -102,7 +110,11 @@ export function FeedList({
               >
                 {row.type === 'section' ? (
                   <h3 className={styles.section}>
-                    {SECTION_NAMES[row.key]} <span className={styles.count}>{row.count}</span>
+                    {SECTION_NAMES[row.key]}{' '}
+                    <span className={styles.count}>
+                      {row.count}
+                      {more ? '+' : ''}
+                    </span>
                   </h3>
                 ) : row.type === 'group' ? (
                   <GroupRow

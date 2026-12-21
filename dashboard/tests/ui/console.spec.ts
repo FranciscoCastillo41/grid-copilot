@@ -13,6 +13,7 @@ type Screen = {
 
 const FIRST = '/?incident=000000000000000000000069';
 const STALE = '/?incident=000000000000000000000067';
+const PENDING = '/?incident=000000000000000000000068';
 const CLEARED = '/?incident=000000000000000000000066';
 const screens: readonly Screen[] = [
   { name: 'incident', scenario: 'shift', url: FIRST, ready: 'Opened, low' },
@@ -60,7 +61,7 @@ const screens: readonly Screen[] = [
     ready: 'Opened, low',
     act: async (page) => {
       await page.keyboard.press('a');
-      await page.getByText('is not acknowledged').waitFor();
+      await page.getByText('not acknowledged').waitFor();
     },
   },
   {
@@ -70,6 +71,56 @@ const screens: readonly Screen[] = [
     act: async (page) => {
       await page.keyboard.press('Control+k');
       await page.keyboard.type('boil');
+    },
+  },
+  { name: 'resolved', scenario: 'shift', url: '/?view=resolved', ready: 'lasted 90 s' },
+  {
+    name: 'cyberattack',
+    scenario: 'shift',
+    url: STALE,
+    ready: 'Read the reservoir level at the site glass.',
+  },
+  { name: 'pending', scenario: 'shift', url: PENDING, ready: 'Opened, low' },
+  { name: 'unreadable', scenario: 'copilot-down', url: PENDING, ready: 'Opened, low' },
+  { name: 'copilot-down', scenario: 'copilot-down', url: FIRST, ready: 'No checked answer' },
+  {
+    name: 'verdict',
+    scenario: 'shift',
+    url: FIRST,
+    ready: 'Opened, low',
+    act: async (page) => {
+      await page.keyboard.press('v');
+      await page.getByText('What was this alarm?').waitFor();
+    },
+  },
+  {
+    name: 'resolve',
+    scenario: 'shift',
+    url: CLEARED,
+    ready: 'Escalated to high',
+    act: async (page) => {
+      await page.keyboard.press('r');
+      await page.getByLabel('Log entry').waitFor();
+    },
+  },
+  {
+    name: 'field-message',
+    scenario: 'shift',
+    url: FIRST,
+    ready: 'Look for a matching rise in the P1_LIT01 trend.',
+    act: async (page) => {
+      await page.keyboard.press('c');
+      await page.getByLabel('Field message, not sent').waitFor();
+    },
+  },
+  {
+    name: 'security-pack',
+    scenario: 'shift',
+    url: STALE,
+    ready: 'Read the reservoir level at the site glass.',
+    act: async (page) => {
+      await page.keyboard.press('s');
+      await page.getByLabel('OT security pack, not sent').waitFor();
     },
   },
   { name: 'help', scenario: 'shift', ready: 'Data ended', act: (page) => page.keyboard.press('?') },

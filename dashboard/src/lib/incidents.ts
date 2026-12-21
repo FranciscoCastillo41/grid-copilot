@@ -29,4 +29,14 @@ export const topTag = (incident: Incident): string | null => incident.evidence?.
 export const plantClocks = (plants: readonly Plant[]): ReadonlyMap<string, number> =>
   new Map(plants.filter((p) => p.last_frame_ts_ms > 0).map((p) => [p.id, p.last_frame_ts_ms]));
 
+/** When the readings in an incident's evidence were taken: the last second of its score window. */
+export const readingsAt = ({ evidence }: Incident): number | null =>
+  evidence ? evidence.from_ts_ms + (evidence.scores.length - 1) * 1000 : null;
+
 export const isActive = (incident: Incident): boolean => incident.status !== 'resolved';
+
+/** Whether two incidents have a top tag in common: the copilot's own test for "seen before". */
+export function sharesTag(a: Incident, b: Incident): boolean {
+  const tags = new Set(a.evidence?.top_tags?.map((t) => t.tag));
+  return b.evidence?.top_tags?.some((t) => tags.has(t.tag)) ?? false;
+}

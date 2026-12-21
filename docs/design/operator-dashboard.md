@@ -50,7 +50,7 @@ The overview (`G` `O`) is the step before the loop: which plant needs me, and is
 - The URL holds the selected incident and the filter, so a link or a reload lands on the same screen.
 - Selecting is opening: `J`/`K` moves the selection and the incident follows at once. There is no separate "open"
   step to wait for. `Enter` moves keyboard focus into the incident; `Esc` comes back.
-- The feed is never covered. Verdict and resolve open as popovers on their button, not as modals.
+- The feed is never covered. Verdict and resolve open as popovers on their button, not as modals, and the popup stays clear of the feed.
 - **Copilot not there yet:** the panel says "Explanation pending" and the rest works. The console never waits for it.
 - **Cause unknown** is shown as plainly as any other answer, with what data would settle it.
 

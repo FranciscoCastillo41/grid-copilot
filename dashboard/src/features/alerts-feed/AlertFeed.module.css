@@ -12,6 +12,7 @@
 
 .filter:hover {
   background: var(--bg-hover);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .filter:focus-visible {

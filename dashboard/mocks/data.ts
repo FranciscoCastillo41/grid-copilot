@@ -1,4 +1,5 @@
 import type { components } from '@/gen/alerts-api';
+import type { components as explanationContract } from '@/gen/explanation';
 
 type Schemas = components['schemas'];
 type Incident = Schemas['Incident'];
@@ -55,6 +56,80 @@ const reading = (name: string, sigmas: number, z = Math.abs(sigmas)): Reading =>
   return { tag: name, z, value: mean + sigmas * std, normal_mean: mean, normal_std: std };
 };
 
+type Explanation = explanationContract['schemas']['Explanation'];
+/** What differs between explanations; the rest is the same for every one. */
+type ExplanationSpec = Pick<Explanation, 'summary' | 'evidence' | 'cause' | 'checks' | 'rule_out'>;
+
+const TOOLS = ['get_alert', 'get_plant_status', 'get_tag_metadata', 'get_similar_incidents'] as const;
+
+const explained = (
+  incident: Incident,
+  spec: ExplanationSpec,
+  kind: Explanation['generator']['kind'] = 'llm',
+): Explanation => ({
+  schema: 'explanation.v1',
+  incident_id: incident.id,
+  trace_id: incident.id.padEnd(32, '0'),
+  plant: incident.plant,
+  processes: ['P1 boiler'],
+  tags: incident.evidence?.top_tags?.map((t) => t.tag) ?? [],
+  priority: 'medium',
+  tool_calls: TOOLS.map((tool, i) => ({ id: `T${i + 1}`, tool, args: {}, ok: true })),
+  generator: {
+    kind,
+    copilot_version: '0.1.0',
+    prompt_sha256: '5bba91e7bbe513fb157d67b8b867e4e09ebb108a0c229c7b6519932571870c37',
+    models: { explainer: 'local-model' },
+  },
+  ...spec,
+});
+
+const SENSOR_FAULT: ExplanationSpec = {
+  summary:
+    'The return flow P1_FT03 reads 412.8 l/h, far above its normal 310.3, while the tank it feeds has barely moved. The flow sensor is the likelier fault.',
+  cause: {
+    class: 'sensor_fault',
+    confidence: 'medium',
+    reasoning: 'A real flow this high would fill the tank, and its level is in its normal band.',
+  },
+  evidence: [
+    { claim: 'P1_FT03 read 412.8 l/h against a normal of 310.3 give or take 12.5.', sources: ['T1', 'T3'] },
+    { claim: 'P1_LIT01 read 468.0 mm, inside its normal band.', sources: ['T1', 'T3'] },
+    { claim: 'An earlier alarm on P1_FT03 was judged a false alarm.', sources: ['T4'] },
+  ],
+  checks: ['Compare P1_FT03 with the local flow gauge.', 'Look for a matching rise in the P1_LIT01 trend.'],
+  rule_out: 'A high local gauge and a rising tank level would mean the flow is real.',
+};
+
+const CYBER: ExplanationSpec = {
+  summary:
+    'The upper reservoir level P3_LT01 dropped to 46.8 % with no matching change elsewhere. The pattern fits a changed signal as well as a real drop.',
+  cause: {
+    class: 'possible_cyberattack',
+    confidence: 'low',
+    reasoning: 'The level changed in one step, and nothing that feeds the reservoir moved.',
+  },
+  evidence: [
+    { claim: 'P3_LT01 read 46.8 % against a normal of 62.0 give or take 4.0.', sources: ['T1', 'T3'] },
+  ],
+  checks: ['Read the reservoir level at the site glass.', 'Escalate to OT security.'],
+  rule_out: 'A site glass that agrees with P3_LT01 would mean the level really dropped.',
+};
+
+// Worded as the copilot's own fallback (contracts/fixtures/explanation/fallback.json).
+const FALLBACK: ExplanationSpec = {
+  summary:
+    'The detector raised a high severity alarm on hai-01. The copilot could not produce a checked explanation, so this shows the raw alert.',
+  cause: {
+    class: 'unknown',
+    confidence: 'low',
+    reasoning: "No checked analysis is available; only the detector's evidence is shown.",
+  },
+  evidence: [{ claim: 'P1_FT03 read 412.8 against a normal of 310.3 give or take 12.5.', sources: ['T1'] }],
+  checks: ['Compare P1_FT03 with a local gauge or a redundant sensor, and with its trend on the HMI.'],
+  rule_out: 'If the reading agrees with the local gauge, a sensor glitch is the likelier cause.',
+};
+
 type Spec = {
   id: number;
   plant?: string;
@@ -65,6 +140,8 @@ type Spec = {
   peak: number;
   readings: Reading[];
   acknowledgedBy?: string;
+  verdict?: Incident['verdict'];
+  explanation?: ExplanationSpec;
 };
 
 /** One event on an incident, as the service would log it. */
@@ -118,19 +195,24 @@ export function incident(spec: Spec): Incident {
       ),
       top_tags: spec.readings,
     },
-    last_seq: seq + 3,
+    last_seq: seq + 4,
     resolved: spec.status === 'resolved',
-    explanations: 0,
+    explanations: spec.explanation ? 1 : 0,
     ...(cleared ? { end_ts_ms: end, end_reason: 'below_line' as const } : {}),
     ...(spec.acknowledgedBy === undefined ? {} : { acknowledged_by: spec.acknowledgedBy }),
+    ...(spec.verdict ? { verdict: spec.verdict, verdict_by: spec.acknowledgedBy ?? 'Dana' } : {}),
   };
   const events = [logged(base, 'opened', seq, opened, { severity: 'low' })];
   // As in the service: every alarm opens low, and becomes high when its score keeps climbing.
   if (spec.severity === 'high') events.push(logged(base, 'escalated', seq + 1, opened + 20_000));
-  if (spec.acknowledgedBy !== undefined) {
-    events.push(logged(base, 'acknowledged', seq + 2, opened + MINUTE, { operator: spec.acknowledgedBy }));
+  if (spec.explanation) {
+    const explanation = explained(base, spec.explanation);
+    events.push(logged(base, 'explained', seq + 2, opened + 29_000, { explanation }));
   }
-  if (cleared) events.push(logged(base, 'cleared', seq + 3, end, { reason: 'below_line' }));
+  if (spec.acknowledgedBy !== undefined) {
+    events.push(logged(base, 'acknowledged', seq + 3, opened + MINUTE, { operator: spec.acknowledgedBy }));
+  }
+  if (cleared) events.push(logged(base, 'cleared', seq + 4, end, { reason: 'below_line' }));
   return { ...base, events };
 }
 
@@ -140,7 +222,15 @@ const level = [reading('P3_LT01', -3.8)];
 
 /** A normal shift: one urgent, one low, one in hand, two that cleared. */
 export const shift = (): Incident[] => [
-  incident({ id: 105, status: 'open', severity: 'high', openedMinutesAgo: 2, peak: 8.42, readings: flow }),
+  incident({
+    id: 105,
+    status: 'open',
+    severity: 'high',
+    openedMinutesAgo: 2,
+    peak: 8.42,
+    readings: flow,
+    explanation: SENSOR_FAULT,
+  }),
   incident({ id: 104, status: 'open', severity: 'low', openedMinutesAgo: 6, peak: 3.9, readings: speed }),
   incident({
     id: 103,
@@ -151,6 +241,7 @@ export const shift = (): Incident[] => [
     peak: 4.4,
     readings: level,
     acknowledgedBy: 'Dana',
+    explanation: CYBER,
   }),
   incident({
     id: 102,
@@ -174,19 +265,44 @@ export const shift = (): Incident[] => [
   }),
 ];
 
-/** From the day before: not in the feed, but a link to it still works. */
-export const resolved = (): Incident => ({
-  ...incident({
-    id: 100,
-    status: 'resolved',
-    severity: 'high',
-    openedMinutesAgo: 1700,
-    peak: 6.2,
-    readings: flow,
-    acknowledgedBy: 'Dana',
-  }),
-  resolved_by: 'Dana',
-});
+/** The copilot's models are unreachable, and one answer comes from a newer copilot than this console. */
+export const copilotDown = (): Incident[] => {
+  const [first, second, ...rest] = shift();
+  if (!first || !second) return [];
+  const answer = (at: Incident, explanation: Schemas['Alert']['explanation'] & object): Incident => ({
+    ...at,
+    events: [
+      ...(at.events ?? []).filter(({ event }) => event.kind !== 'explained'),
+      logged(at, 'explained', at.last_seq, at.opened_ts_ms + 30_000, { explanation }),
+    ],
+  });
+  return [
+    answer(first, explained(first, FALLBACK, 'fallback')),
+    answer(second, { schema: 'explanation.v2' }),
+    ...rest,
+  ];
+};
+
+/** From earlier days: in the resolved view and beside alarms like them, not in the feed. */
+export const resolved = (): Incident[] =>
+  (
+    [
+      [100, 1700, 'false_alarm'],
+      [99, 9800, 'real'],
+    ] as const
+  ).map(([id, openedMinutesAgo, verdict]) => ({
+    ...incident({
+      id,
+      status: 'resolved',
+      severity: 'high',
+      openedMinutesAgo,
+      peak: 6.2,
+      readings: flow,
+      acknowledgedBy: 'Dana',
+      verdict,
+    }),
+    resolved_by: 'Dana',
+  }));
 
 /** An alarm flood: 14 alarms in 10 minutes, most of them from one boiler. */
 export const flood = (): Incident[] => [

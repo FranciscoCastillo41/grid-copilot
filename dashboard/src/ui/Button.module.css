@@ -11,6 +11,7 @@
   font: var(--font-weight-medium) var(--type-base-size) / var(--type-base-line) var(--font-family-sans);
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .button:disabled {
@@ -27,4 +28,8 @@
 
 .button:hover:not(:disabled) {
   background: var(--bg-hover);
+}
+
+.button:active:not(:disabled) {
+  background: var(--bg-selected);
 }
