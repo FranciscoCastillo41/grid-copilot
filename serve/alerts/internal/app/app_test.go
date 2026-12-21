@@ -212,8 +212,21 @@ func TestRestartResumesExactly(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := testConfig(t, 2, 400, 2000)
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	if err := Run(ctx, c, quiet(), nil); err != nil {
+	// Interrupt once the first event is in the log: a fixed timeout raced the store's start-up on slow runners.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	interrupt := func(svc *Service) {
+		go func() {
+			defer cancel()
+			for ctx.Err() == nil {
+				if evs, err := svc.Store.EventsSince(ctx, 0, 1); err != nil || len(evs) > 0 {
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}()
+	}
+	if err := Run(ctx, c, quiet(), interrupt); err != nil {
 		t.Fatal(err)
 	}
 	cancel()
