@@ -79,16 +79,9 @@ just alerts artifacts/serving/hai-21.03-alerts.json
 ```
 
 `grid-model export-pca` fits exactly what Phase 3 evaluated (train splits only, train tail split off by time
-with the purge gap); its anchor equals Phase 3's PCA anchor (23.7568702763092 on 21.03). Result on HAI 21.03,
-2026-12-21 (cloud VM, artifact sha256 `5a822d15…`, frozen params `45030e1a…`), every test file replayed:
-
-| Split | Seconds | Max relative score diff | Alarm runs Go / Python | Identical |
-|---|---|---|---|---|
-| test1 | 43,201 | 3.2e-12 | 4 / 4 | yes |
-| test2 | 118,801 | 1.4e-11 | 22 / 22 | yes |
-| test3 | 108,001 | 1.3e-11 | 12 / 12 | yes |
-| test4 | 39,601 | 4.9e-12 | 14 / 14 | yes |
-| test5 | 92,401 | 1.5e-11 | 16 / 16 | yes |
+with the purge gap), and its anchor equals Phase 3's PCA anchor. On HAI 21.03 every test file matches: 402,005
+seconds, max relative score difference 1.5e-11, 68 of 68 alarm runs identical
+([`serve/PARITY.md`](../PARITY.md) has the hashes, commit and per-split results).
 
 ## API (`alerts_api.v1`)
 
