@@ -11,7 +11,7 @@ Open items, Phase 2 DoD (see `model/README.md`): ONNX export + parity test + mod
 Rust/Python windowing golden test (needs `serve/infer`), CI smoke-train.
 
 Phase 3 (ADR 0009): split fixed before results; rules frozen on 21.03 test2+test4; champion PCA. Held-out 21.03:
-21/25 caught, 0.36 FA/day, median TTD 24 s (`docs/phase3-scorecard.md`). Next: `just final-exam` on the Mac.
+21/25 caught, 0.36 FA/day, median TTD 24 s (`docs/phase3-scorecard.md`). Final exam run once (above).
 Follow-up (ADR 0012, not the exam): per-site recalibration on 23.05, two whole-file folds, learning curve over
 labelled attacks, shift diagnosis; `just eval-recal` on the Mac writes `evals/results/hai-23.05-recal.md`,
 `evals/sites/*.json` (per-site params for Phase 4) and the scorecard's recal block. Why 21.03 and 23.05 differ
@@ -27,13 +27,14 @@ Layered detector (ADR 0013): subsystem PCA, physics checks, slow drift and a k-o
 Held-out: the vote catches 23/25 but eTaPR F1 0.476 vs PCA 0.743 (paired difference excludes zero); PCA stays
 champion (`docs/layered-scorecard.md`). ADR 0015 gated the vote so alarms end with the evidence: held-out second
 look F1 0.638 at 0.36 FA/day, still below PCA (paired −0.105 [−0.229, −0.006]); PCA stays champion. Frozen v2
-(`a0508526…`) is what `just layered-exam` (HAI 22.04, clean, after the recalibration study) will test.
+(`a0508526…`) was examined once on HAI 22.04 (clean, 2026-12-21): PCA F1 0.499 (28/58, 1.98 FA/day), gated vote 0.381
+(paired −0.119 [−0.243, +0.007]); PCA stays champion; the physics layer alarmed almost continuously on 22.04 test.
 
 | Phase | Gate | Date |
 |---|---|---|
 | 1 Data pipeline | in progress | |
 | 2 Mini model | in progress: 1/6 DoD items pass (reproducibility) | 2026-12-19 |
-| 3 Evals | in progress: harness + 21.03 results; exam pending | 2026-12-19 |
+| 3 Evals | in progress: harness, 21.03 results and the 23.05 exam done; regression gate open | 2026-12-19 |
 | 4 Serving | in progress: Go alert service built (ADR 0011); parity, chaos, load, race and fuzz tests pass; compose and full-HAI parity pending | 2026-12-20 |
 | Dashboard | not started | |
 | 5 Agents | not started | |

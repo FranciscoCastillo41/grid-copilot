@@ -1,9 +1,11 @@
 # One entry point for humans, agents and CI. Recipes skip components that don't exist yet.
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+# List the recipes.
 default:
     @just --list
 
+# Install every component's dependencies (skips components that do not exist yet).
 setup:
     [ -d ingest ] && (cd ingest && cargo fetch) || true
     [ -d serve/infer ] && (cd serve/infer && cargo fetch) || true
@@ -11,13 +13,25 @@ setup:
     [ -d serve/alerts ] && (cd serve/alerts && go mod download) || true
     [ -d dashboard ] && (cd dashboard && pnpm install --frozen-lockfile) || true
 
+# Format every component in place.
 fmt:
     for d in ingest serve/infer; do [ -d $d ] && (cd $d && cargo fmt) || true; done
     for d in contracts/python model evals copilot business; do [ -d $d ] && (cd $d && uv run ruff format .) || true; done
     [ -d serve/alerts ] && (cd serve/alerts && gofmt -w .) || true
     [ -d dashboard ] && (cd dashboard && pnpm exec biome format --write .) || true
 
-check: check-contracts check-ingest check-model check-evals check-infer check-alerts check-copilot check-dashboard
+# The gate: format, lint, types, tests and hygiene for every component that exists. CI runs exactly this.
+check: check-contracts check-ingest check-model check-evals check-infer check-alerts check-copilot check-dashboard check-hygiene
+
+# ADR 0017: no dead code, unused dependencies or orphaned scripts. Vulture reads every Python package together
+# (evals imports model), with reviewed false positives in scripts/vulture_allowlist.py. Tools are pinned and
+# run by uv/cargo without entering any lockfile.
+check-hygiene:
+    uvx vulture@2.16 $(for d in contracts/python model evals copilot; do [ -d $d ] && echo $d/src $d/tests; done) ingest/bench scripts --min-confidence 60 --ignore-names model_config --ignore-decorators "@app.command,@pytest.fixture"
+    for p in contracts/python:sensor_frame model:grid_model evals:grid_evals copilot:grid_copilot; do d=${p%%:*}; [ -d $d ] || continue; (cd $d && uv run --locked -q --with deptry==0.25.1 deptry . --known-first-party ${p##*:}); done
+    command -v cargo-machete >/dev/null || { echo "missing cargo-machete: cargo install cargo-machete@0.9.1 --locked"; exit 1; }
+    for d in ingest serve/infer; do [ -d $d ] && (cd $d && cargo machete --with-metadata) || [ ! -d $d ]; done
+    python3 -I scripts/check_orphans.py
 
 _rust dir:
     [ -d {{dir}} ] || { echo "skip {{dir}}"; exit 0; }; cd {{dir}} && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo deny check
@@ -41,6 +55,7 @@ check-alerts:
 check-dashboard:
     [ -d dashboard ] || { echo "skip dashboard"; exit 0; }; cd dashboard && pnpm exec biome ci . && pnpm exec tsc --noEmit && pnpm test --run
 
+# Benchmarks for every hot-path component; compare with ingest/BENCHMARKS.md and serve/BENCHMARKS.md.
 bench: bench-ingest bench-infer bench-alerts
 bench-ingest:
     [ -d ingest ] && (cd ingest && cargo bench) || echo "skip"
@@ -92,6 +107,7 @@ eval-recal:
     test -d data/processed/hai/23.05/test1 || { echo "HAI 23.05 is not ingested: run the fetch + ingest steps of 'just final-exam'"; exit 1; }
     cd evals && uv run evals recalibrate configs/hai-23.05-recal.yaml
 
+# Dashboard end-to-end tests against `docker compose up` (needs the dashboard and Docker).
 e2e:
     docker compose up -d --wait && (cd dashboard && pnpm exec playwright test); docker compose down
 
@@ -113,8 +129,9 @@ load-alerts plants="100" speed="1" seconds="30":
     cd serve/alerts && ALERTS_LOAD_PLANTS={{plants}} ALERTS_LOAD_SPEED={{speed}} ALERTS_LOAD_SECONDS={{seconds}} go test -run TestLoad -v -count=1 ./internal/app
 
 # ADR 0013: choose the layered vote on 21.03 validation, freeze, read held-out once, compare with the PCA champion.
-eval-layered:
-    cd evals && uv run evals layered configs/hai-21.03-layered.yaml
+# ADR 0015's evidence-gated vote (frozen v2) was made with config=configs/hai-21.03-layered-v2.yaml.
+eval-layered config="configs/hai-21.03-layered.yaml":
+    cd evals && uv run evals layered {{config}}
 
 # ADR 0013 item 6: the layered final exam on HAI 22.04, run ONCE on the Mac. Fetches 22.04 from the Kaggle mirror
 # (checked against upstream's LFS SHA-256), ingests it, retrains every layer, applies the committed frozen
