@@ -7,20 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from grid_evals.calibrate import Choice
-from grid_evals.report import describe, pile_table
+from grid_evals.report import describe, format_ci, pile_table
 
 HEADLINE = "pca"
 SCORECARD_START = "<!-- recal:start -->"
 SCORECARD_END = "<!-- recal:end -->"
 SCORECARD_POINTS = ("n=all", "n=3", "n=1", "n=0 FA feedback", "n=0 site anchor", "n=0 exam rule")
-
-
-def _ci(x: dict[str, Any], fmt: str = "{:.2f}") -> str:
-    if x["value"] is None:
-        return "-"
-    if x["lo"] is None:
-        return fmt.format(x["value"])
-    return f"{fmt.format(x['value'])} [{fmt.format(x['lo'])}, {fmt.format(x['hi'])}]"
 
 
 def _rule(choice: dict[str, Any]) -> str:
@@ -59,10 +51,10 @@ def learning_curve(report: dict[str, Any]) -> list[str]:
         else:
             s = p[HEADLINE]
             pooled = [
-                f"**{_ci(s['etapr_f1'], '{:.3f}')}**",
+                f"**{format_ci(s['etapr_f1'], '{:.3f}')}**",
                 f"{s['events_caught']}/{s['events']}",
-                _ci(s["false_alarms_per_day"]),
-                _ci(s["median_ttd_s"], "{:.0f}"),
+                format_ci(s["false_alarms_per_day"]),
+                format_ci(s["median_ttd_s"], "{:.0f}"),
             ]
         lines.append(
             f"| {label} | {used} | {_fold_cell(entry, 'A')} | {_fold_cell(entry, 'B')} | "
@@ -200,8 +192,8 @@ def scorecard_block(report: dict[str, Any], link: str) -> str:
         s = entry["pooled"][HEADLINE]
         rows.append(
             f"| {v} recalibrated (not the exam), {label} | {s['events_caught']}/{s['events']} "
-            f"| {_ci(s['false_alarms_per_day'])} | {_ci(s['median_ttd_s'], '{:.0f}')} s "
-            f"| {_ci(s['etapr_f1'], '{:.3f}')} |"
+            f"| {format_ci(s['false_alarms_per_day'])} | {format_ci(s['median_ttd_s'], '{:.0f}')} s "
+            f"| {format_ci(s['etapr_f1'], '{:.3f}')} |"
         )
     return "\n".join(
         [

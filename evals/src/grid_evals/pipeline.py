@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import logging
-import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,7 +20,7 @@ import numpy as np
 import polars as pl
 from grid_model.config import load_config
 from grid_model.data import load_split
-from grid_model.train import FittedPipeline, fit_pipeline
+from grid_model.train import FittedPipeline, GitState, fit_pipeline, git_state
 from sensor_frame import open_split
 
 from grid_evals import calibrate as cal
@@ -29,7 +28,7 @@ from grid_evals.drift import noise_sensitivity
 from grid_evals.events import PROCESSES, IntArray, Track
 from grid_evals.fusion import TRIPWIRE, Anchors, Blend, Rule, alarm, blend_anchor, compute_anchors, rule_score
 from grid_evals.metrics import Summary, ci_overlap, paired, summarise
-from grid_evals.plan import ExamPlan, Frozen, ValidationPlan, file_sha256, resolve
+from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, file_sha256, resolve
 from grid_evals.report import render_markdown
 
 log = logging.getLogger(__name__)
@@ -38,15 +37,32 @@ SINGLES = ("pca", "cnn", "zscore", "iforest")
 FUSIONS = ("cascade", "and", "blend")
 
 
-def git_state() -> tuple[str, bool | None]:
-    def git(*args: str) -> str | None:
-        try:
-            return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
-        except (OSError, subprocess.CalledProcessError):
-            return None
+@dataclass(frozen=True)
+class Run:
+    """One eval run: its id, its new output folder, and the code state read once at the start."""
 
-    status = git("status", "--porcelain", "--untracked-files=no")
-    return git("rev-parse", "HEAD") or "unknown", None if status is None else status != ""
+    run_id: str
+    out: Path
+    started: datetime
+    git: GitState
+
+    @classmethod
+    def start(cls, name: str, out_root: Path, started: datetime | None) -> Run:
+        started = started or datetime.now(UTC)
+        git = git_state()
+        run_id = stamp(name, started)
+        out = out_root / run_id
+        out.mkdir(parents=True, exist_ok=False)
+        return cls(run_id, out, started, git)
+
+    def provenance(self, plan: ValidationPlan | ExamPlan | RecalPlan) -> dict[str, object]:
+        """The report fields that trace a result to its code, data and plan."""
+        return {
+            "started_at": self.started.isoformat(),
+            **self.git,
+            "dataset_version": plan.dataset_version,
+            "plan": plan.model_dump(mode="json"),
+        }
 
 
 @dataclass(frozen=True)
@@ -179,17 +195,13 @@ def stamp(name: str, started: datetime) -> str:
     return f"{name}-{started.strftime('%Y%m%dT%H%M%SZ')}"
 
 
-def record_detectors(fitted: Fitted, git_sha: str, dirty: bool | None) -> dict[str, object]:
+def record_detectors(fitted: Fitted, run: Run) -> dict[str, object]:
     """Detector provenance, with the run's own git state (read once at the start of the run)."""
-    return {n: {**p.record(), "git_sha": git_sha, "git_dirty": dirty} for n, p in fitted.pipelines.items()}
+    return {n: {**p.record(), **run.git} for n, p in fitted.pipelines.items()}
 
 
 def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | None = None) -> Path:
-    started = started or datetime.now(UTC)
-    run_id = stamp(plan.name, started)
-    out = out_root / run_id
-    out.mkdir(parents=True, exist_ok=False)
-    git_sha, dirty = git_state()
+    run = Run.start(plan.name, out_root, started)
 
     # 1. Train data only.
     fitted = fit_all(plan.detectors, plan.data_root, plan.dataset_version)
@@ -212,14 +224,14 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
     log.info("chose %s", choices["blend"].rule)
     fusion = cal.best_fusion([choices[k] for k in FUSIONS]).name
     frozen = Frozen(
-        source_run_id=run_id,
-        git_sha=git_sha,
+        source_run_id=run.run_id,
+        git_sha=run.git["git_sha"],
         dataset_version=plan.dataset_version,
         validation_splits=plan.validation_splits,
         choices=choices,
         best_fusion=fusion,
     )
-    (out / "frozen_params.json").write_text(frozen.model_dump_json(indent=2) + "\n")
+    (run.out / "frozen_params.json").write_text(frozen.model_dump_json(indent=2) + "\n")
     params_sha = frozen.params_sha256()
     log.info("parameters frozen: sha256=%s", params_sha)
     val_summary = summarise_all(choices, val, fitted, plan.bootstrap_resamples)
@@ -234,17 +246,13 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
     held_summary = summarise_all(choices, held, fitted, plan.bootstrap_resamples)
     champ, reason = champion(held_summary, fusion)
     frozen = frozen.model_copy(update={"champion": champ, "champion_reason": reason})
-    (out / "frozen.json").write_text(frozen.model_dump_json(indent=2) + "\n")
+    (run.out / "frozen.json").write_text(frozen.model_dump_json(indent=2) + "\n")
 
     report = {
-        "run_id": run_id,
+        "run_id": run.run_id,
         "kind": "validation",
         "protocol": "ADR 0009",
-        "started_at": started.isoformat(),
-        "git_sha": git_sha,
-        "git_dirty": dirty,
-        "dataset_version": plan.dataset_version,
-        "plan": plan.model_dump(mode="json"),
+        **run.provenance(plan),
         "params_sha256": params_sha,
         "anchors": fitted.anchors.model_dump(),
         "piles": {
@@ -254,15 +262,14 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
         "champion": champ,
         "champion_reason": reason,
         "sensitivity": [s.model_dump() for s in sensitivity],
-        "detectors": record_detectors(fitted, git_sha, dirty),
+        "detectors": record_detectors(fitted, run),
     }
-    (out / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
-    (out / "report.md").write_text(render_markdown(report, choices))
-    return out
+    (run.out / "report.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    (run.out / "report.md").write_text(render_markdown(report, choices))
+    return run.out
 
 
 def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) -> Path:
-    started = started or datetime.now(UTC)
     frozen_path = resolve(plan.frozen)
     frozen = Frozen.model_validate_json(frozen_path.read_text())
     if frozen.champion is None:
@@ -279,10 +286,7 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
                 f"{lock_dir / lock_name} exists: exam labels were already read. The exam is spent."
             )
     check_same_hyperparameters(plan.detectors, plan.reference_detectors)
-    git_sha, dirty = git_state()
-    run_id = stamp(plan.name, started)
-    out = out_root / run_id
-    out.mkdir(parents=True, exist_ok=False)
+    run = Run.start(plan.name, out_root, started)
 
     # 1. New version's train data only: retrain, label-free anchors.
     fitted = fit_all(plan.detectors, plan.data_root, plan.dataset_version)
@@ -292,11 +296,11 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
     lock_text = (
         json.dumps(
             {
-                "run_id": run_id,
+                "run_id": run.run_id,
                 "labels_read_at": datetime.now(UTC).isoformat(),
                 "params_sha256": plan.expected_params_sha256,
                 "frozen_sha256": file_sha256(frozen_path),
-                "git_sha": git_sha,
+                "git_sha": run.git["git_sha"],
             },
             indent=2,
         )
@@ -309,15 +313,11 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
     exam = read_labels(plan.data_root, plan.dataset_version, tracks)
     summary = summarise_all(frozen.choices, exam, fitted, plan.bootstrap_resamples)
     report = {
-        "run_id": run_id,
+        "run_id": run.run_id,
         "kind": "post-exam (not a clean test)" if plan.post_exam else "exam",
         "notice": plan.notice,
         "protocol": frozen.protocol,
-        "started_at": started.isoformat(),
-        "git_sha": git_sha,
-        "git_dirty": dirty,
-        "dataset_version": plan.dataset_version,
-        "plan": plan.model_dump(mode="json"),
+        **run.provenance(plan),
         "frozen_sha256": file_sha256(frozen_path),
         "frozen_source_run_id": frozen.source_run_id,
         "params_sha256": frozen.params_sha256(),
@@ -326,14 +326,14 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
         "comparisons": {"exam": compare_to_reference(frozen.choices, exam, fitted, plan.bootstrap_resamples)},
         "champion": frozen.champion,
         "champion_reason": frozen.champion_reason,
-        "detectors": record_detectors(fitted, git_sha, dirty),
+        "detectors": record_detectors(fitted, run),
     }
     text = json.dumps(report, indent=2, default=str) + "\n"
     markdown = render_markdown(report, frozen.choices)
-    for directory, stem in ((out, "report"), (results, plan.name)):
+    for directory, stem in ((run.out, "report"), (results, plan.name)):
         (directory / f"{stem}.json").write_text(text)
         (directory / f"{stem}.md").write_text(markdown)
-    return out
+    return run.out
 
 
 def _hyperparameters(path: Path) -> dict[str, object]:

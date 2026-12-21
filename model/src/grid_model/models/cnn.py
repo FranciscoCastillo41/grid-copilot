@@ -8,7 +8,6 @@ looks plausible.
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
 import numpy as np
@@ -18,8 +17,7 @@ from torch import nn
 
 from grid_model.config import CNNConfig
 from grid_model.models.base import FloatArray, max_normalised_residual, per_tag_scale
-
-log = logging.getLogger(__name__)
+from grid_model.models.training import fit_early_stopping, set_reproducible
 
 _SCORE_BATCH = 4096
 
@@ -94,38 +92,16 @@ class CNNDetector:
 
     def fit(self, fit: list[FloatArray], val: list[FloatArray]) -> None:
         cfg = self.config
-        # Process-wide torch settings: a run is one process (CLI), so setting them here is safe and keeps
-        # every knob that changes results inside this detector's config.
-        torch.set_num_threads(cfg.threads)
-        torch.use_deterministic_algorithms(True)
-        torch.manual_seed(self.seed)
+        set_reproducible(cfg.threads, self.seed)
         x, y = self._pairs(fit, cfg.train_stride)
         vx, vy = self._pairs(val, cfg.train_stride)
-        gen = torch.Generator().manual_seed(self.seed)
-        opt = torch.optim.Adam(self.net.parameters(), lr=cfg.learning_rate)
-        best = float("inf")
-        best_state = {k: v.clone() for k, v in self.net.state_dict().items()}
-        stale = 0
-        for epoch in range(cfg.epochs):
-            self.net.train()
-            order = torch.randperm(x.shape[0], generator=gen)
-            for i in range(0, x.shape[0], cfg.batch_size):
-                idx = order[i : i + cfg.batch_size]
-                opt.zero_grad()
-                loss = nn.functional.mse_loss(self.net(x[idx]), y[idx])
-                loss.backward()
-                opt.step()
-            train_loss, val_loss = self._loss(x, y), self._loss(vx, vy)
-            self.history.append({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss})
-            log.info("epoch=%d train_loss=%.5f val_loss=%.5f", epoch, train_loss, val_loss)
-            if val_loss < best:
-                best, stale = val_loss, 0
-                best_state = {k: v.clone() for k, v in self.net.state_dict().items()}
-            else:
-                stale += 1
-                if stale >= cfg.patience:
-                    break
-        self.net.load_state_dict(best_state)
+
+        def batch_loss(idx: torch.Tensor) -> torch.Tensor:
+            return nn.functional.mse_loss(self.net(x[idx]), y[idx])
+
+        self.history = fit_early_stopping(
+            self.net, cfg, self.seed, x.shape[0], batch_loss, lambda: (self._loss(x, y), self._loss(vx, vy))
+        )
         self.scale = per_tag_scale([self.residual(v) for v in val])
 
     def residual(self, values: FloatArray) -> FloatArray:

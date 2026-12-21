@@ -24,7 +24,7 @@ def describe(rule: Rule) -> str:
             return f">= {m} of [{', '.join(layers)}] > {k:.2f}xanchor within {w} s, and one firing now"
 
 
-def _ci(x: dict[str, Any], fmt: str = "{:.2f}") -> str:
+def format_ci(x: dict[str, Any], fmt: str = "{:.2f}") -> str:
     if x["value"] is None:
         return "-"
     if x["lo"] is None:
@@ -42,8 +42,8 @@ def pile_table(pile: dict[str, dict[str, Any]]) -> list[str]:
         auroc = "-" if s["auroc"] is None else f"{s['auroc']:.3f}"
         p90 = "-" if s["p90_ttd_s"] is None else f"{s['p90_ttd_s']:.0f}"
         lines.append(
-            f"| {name} | {_ci(s['etapr_f1'], '{:.3f}')} | {s['events_caught']}/{s['events']} "
-            f"| {_ci(s['false_alarms_per_day'])} | {_ci(s['median_ttd_s'], '{:.0f}')} | {p90} "
+            f"| {name} | {format_ci(s['etapr_f1'], '{:.3f}')} | {s['events_caught']}/{s['events']} "
+            f"| {format_ci(s['false_alarms_per_day'])} | {format_ci(s['median_ttd_s'], '{:.0f}')} | {p90} "
             f"| {s['post_attack_false_alarms']} | {auroc} |"
         )
     return lines
@@ -73,7 +73,8 @@ def paired_table(rows: dict[str, dict[str, Any]]) -> list[str]:
     ]
     for name, r in rows.items():
         lines.append(
-            f"| {name} | {_ci(r['etapr_f1'], '{:+.3f}')} | {_ci(r['false_alarms_per_day'], '{:+.2f}')} "
+            f"| {name} | {format_ci(r['etapr_f1'], '{:+.3f}')} "
+            f"| {format_ci(r['false_alarms_per_day'], '{:+.2f}')} "
             f"| {r['events_caught']:+d} | {r['verdict']} |"
         )
     return lines

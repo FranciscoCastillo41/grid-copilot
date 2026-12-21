@@ -35,6 +35,7 @@ from grid_copilot.tools import StaticAlertsReader, Toolbox
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from grid_evals.copilot_golden import GoldenCase, GoldenSet, load_golden
+from grid_evals.plan import file_sha256
 
 CLASSES = ("sensor_fault", "process_upset", "possible_cyberattack", "unknown")
 DIMENSIONS = ("clarity", "actionability", "correctness")
@@ -340,10 +341,6 @@ def run_suite(
     return results, records
 
 
-def _file_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def reports_sha256(reports: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(reports, sort_keys=True).encode()).hexdigest()
 
@@ -368,7 +365,7 @@ def write_report(
         "protocol": "ADR 0019",
         "started_at": started.isoformat(),
         **meta,
-        "golden": {"path": str(golden_path), "sha256": _file_sha256(golden_path)},
+        "golden": {"path": str(golden_path), "sha256": file_sha256(golden_path)},
         "eval_reports_sha256": reports_sha256(reports),
         "summary": summary,
         "judge": judge_summary(results) if judged else None,
@@ -429,7 +426,7 @@ def calibrate_run(
     compare. Never re-runs the copilot, so the judge and the person grade the same text."""
     report = json.loads((run_dir / "report.json").read_text())
     # The judge must see the tool results the run and its label sheet saw, so the inputs must not have moved.
-    if _file_sha256(golden_path) != report["golden"]["sha256"]:
+    if file_sha256(golden_path) != report["golden"]["sha256"]:
         raise LabelError(f"{golden_path} is not the golden set this run used")
     if reports_sha256(reports) != report["eval_reports_sha256"]:
         raise LabelError("the eval reports differ from the ones this run used")

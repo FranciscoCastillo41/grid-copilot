@@ -42,6 +42,8 @@ clarity  # evals/src/grid_evals/copilot_suite.py JudgeScore
 actionability  # evals/src/grid_evals/copilot_suite.py JudgeScore
 correctness  # evals/src/grid_evals/copilot_suite.py JudgeScore
 rationale  # evals/src/grid_evals/copilot_suite.py JudgeScore
+git_sha  # model/src/grid_model/train.py GitState and evals/src/grid_evals/plan.py Frozen
+git_dirty  # model/src/grid_model/train.py GitState
 
 # unittest.TestCase subclasses: unittest.main() discovers them by type, so nothing names them.
 ColourMaths  # scripts/test_check_frontend.py
