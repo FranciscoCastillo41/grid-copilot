@@ -1,6 +1,6 @@
 # 0022 · One uv workspace for the Python packages, and what they do not share
 
-**Status:** Proposed (2026-12-21)
+**Status:** Accepted (2026-12-21, accepted as proposed under the project's standing rule)
 
 **Context:** `contracts/python`, `model`, `evals`, `copilot` and `business` were five separate uv projects, each with
 its own `uv.lock` and `.venv`. Francisco asked whether sharing more would cut code and improve performance. Measured

@@ -66,5 +66,4 @@ Consumes `sensor_frame.v1` (via its manifest). Produces `pca_scorer.v1` (`grid_m
   flips one of them is invisible to every detector.
 - Validation is the tail of `train3`; it holds no attacks, so the threshold controls false alarms but is not
   tuned for recall.
-- Not done yet from the Phase 2 Definition of Done: ONNX export + parity test, model card, Rust/Python
-  windowing golden test (needs `serve/infer`), MLflow tracking, CI smoke-train (CI is not running).
+- No ONNX export, model card or experiment tracker yet; see [`docs/ROADMAP.md`](../docs/ROADMAP.md).

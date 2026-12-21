@@ -43,6 +43,5 @@ the lock together.
 
 - eTaPR parity with the actual reference code (not just the port) needs `tests/golden/etapr_reference.json`:
   generate it with `tests/golden/make_etapr_golden.py` (instructions inside); the test reading it skips until then.
-- Not done from the Phase 3 DoD: `eval_report.v1` contract in `contracts/`, data ablations (4 variants), CI
-  regression gate with `evals/baselines/`, plots.
+- No `eval_report.v1` contract, ablations or CI regression gate yet; see [`docs/ROADMAP.md`](../docs/ROADMAP.md).
 - 23.05 label files carry no per-process columns, so the exam has no per-process breakdown.

@@ -45,7 +45,7 @@ the champion. The clean test is HAI 22.04 (below).
 - This mirrors the published ensemble result (Wolsing et al. 2023): simple votes over mixed detectors are noisy,
   and the gains in the literature came from weights tuned on the test data, which this protocol forbids.
 
-## Still to run, on the Mac (one command each)
+## Runs on the Mac (one command each)
 
 | Command | What | Status |
 |---|---|---|

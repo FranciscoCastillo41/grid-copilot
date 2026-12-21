@@ -50,7 +50,7 @@ regression rather than waved away. On real files the CLI is faster at every size
 
 - **Per-core target (≥ 1M rows/s) not met.** The parse stage does ~450k rows/s per core
   (600 rows in 1.32 ms). End to end, gzip decompression on one thread (~0.7 s of the 1.28 s)
-  is now the floor; see roadmap item 3 in `README.md`.
+  is now the floor; see `docs/ROADMAP.md`.
 - **Memory:** 291 MiB peak, up from 152 MiB, because chunks (capped at 4 per thread) and a full
   row group are in flight at once. That is 1.2× the 250 MiB uncompressed input (budget 2×), and
   4.9× less than polars.

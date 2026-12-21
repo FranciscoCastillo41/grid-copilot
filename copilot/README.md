@@ -128,7 +128,7 @@ model's; `just eval-copilot-redteam --config copilot/configs/anthropic.yaml` run
 - No raw sensor window yet (ADR 0018): evidence is the alert's top tags with readings and normal bands.
 - OpenTelemetry span export is deferred (needs the OTel SDK); runs are joined by `trace_id` in the JSONL log.
 - No MCP server yet: the tool registry is plain Python, so wrapping it is a follow-up.
-- Prompt caching is requested but today's prompts are likely below the minimum cacheable size; check
+- Prompt caching is requested, but today's prompts are likely below the minimum cacheable size; check
   `cache_read_tokens` in the run log.
 - Explanations are per incident: grouping during alarm bursts, shift-handover summaries and logging whether
   operators accepted each explanation are follow-ups (ADR 0019 item 10).

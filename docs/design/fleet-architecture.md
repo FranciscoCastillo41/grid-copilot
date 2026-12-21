@@ -29,18 +29,19 @@ It is the same physical testbed, but not the same plant as the detector sees it.
 only **59 tags are shared** between the two releases: 23.05 adds 27 and drops 20 (turbine vibration channels
 were replaced, boiler block tags removed, seven DCS controller outputs added). The maintainers also made the
 attacks **about four times harder to detect** from 22.04 on, and normal training data fell from 352 h to 249 h.
-The full analysis, with sources, is in the recalibration thread's note
-`docs/why-21.03-and-23.05-differ.md` (PR 9).
+The full analysis, with sources, is in
+[`docs/why-21.03-and-23.05-differ.md`](../why-21.03-and-23.05-differ.md).
 
 That is what a real fleet looks like: every plant has a different tag list, different operating points, and its
 instrumentation changes over time. Three lessons drive this design:
 
 1. **A model frozen on one site will not transfer as is.** Each site needs its own calibration, and a recalibration
    whenever its instrumentation or control logic changes. Phase 4 already serves a per-site champion (ADR 0011,
-   item 9); ADR 0012 (PR 9) measures how much per-site calibration recovers and how many labels it needs.
+   item 9); ADR 0012 measured what moving the alarm line per site recovers: fewer false
+   alarms, but fewer attacks caught too (at best 9 of 52, against 13 in the exam).
 2. **Recalibration is needed but not sufficient.** On 23.05 the raw scores separate attack from normal less well
-   (AUROC 0.64–0.77 in the exam report), so a better line alone cannot close the gap. Better detectors (the
-   layered detector, ADR 0013) plug into the same bundle format.
+   (AUROC 0.64–0.77 in the exam report), so a better line alone cannot close the gap. A better detector
+   would plug into the same bundle format; the layered one (ADR 0013, 0015) did not beat PCA.
 3. **Tag lists drift.** Anything that is shared across sites (plant-type templates, physics pairs, the copilot's
    knowledge of what a tag means) must go through a mapping to a canonical asset model, not raw tag names.
 
@@ -115,7 +116,7 @@ A bundle puts every site-specific file behind **one manifest hash** and adds pro
 | File | Today | In the bundle |
 |---|---|---|
 | Scorer artifact | `pca_scorer.v1` JSON, sha256-pinned | Same; later an ONNX `model_artifact.v1` for neural layers |
-| Alarm rule and line | frozen params (`evals/frozen/*.json`, per-site `evals/sites/*.json` in PR 9) | Same schema |
+| Alarm rule and line | frozen params (`evals/frozen/*.json`, per-site `evals/sites/*.json`) | Same schema |
 | Tag map | none | `tag_map.v1`: site tag → canonical asset id, unit, expected range |
 | Incident engine settings | alert service config | debounce, hysteresis, merge gap, maintenance windows |
 | Provenance | run ids in the params file | data window, template and parent bundle, eval run id, approvers, signature |
@@ -161,8 +162,8 @@ model shows that saves 37–64% at fleet scale). It runs:
 - **Collector** (proposed): a read-only OPC UA subscription or historian query that emits 1 Hz rows. It holds a
   read-only account; it has no write client.
 - **Rust ingest** (exists, batch today): validation, gap and duplicate checks, `sensor_frame.v1` rows. A streaming
-  mode (`hai-replay` on the Phase 1 roadmap) is the step from files to a live feed.
-- **Go alert service** (PR 10): scoring, incident engine, SQLite audit log, outbox routing, `alerts_api.v1`.
+  mode (`hai-replay` on the [roadmap](../ROADMAP.md)) is the step from files to a live feed.
+- **Go alert service** (exists): scoring, incident engine, SQLite audit log, outbox routing, `alerts_api.v1`.
   One binary, no runtime, 17 MB.
 - **Uplink agent** (proposed): tails the alert service's event log and its own health counters, batches them and
   sends them outbound. It keeps a cursor, so after an outage it resumes where it left off; the log is the buffer.
@@ -194,14 +195,13 @@ Contracts are the only way components talk (`contracts/README.md`). Existing one
 | Contract | Status | Producer → consumer | Flows on |
 |---|---|---|---|
 | `sensor_frame.v1` | merged (ADR 0008) | ingest → alert service, model, evals | edge, in process / Parquet |
-| `pca_scorer.v1` | PR 10 (ADR 0011) | `model/` exporter → alert service | inside the bundle |
-| `alert.v1` | PR 10 | alert service → webhooks, SSE, uplink | edge → local routes, edge → fleet |
-| `alerts_api.v1` | PR 10 (OpenAPI 3.1) | alert service → dashboard, copilot | edge API; fleet API is the same shape |
-| frozen / site params | merged (`evals/frozen/`); per-site in PR 9 | evals → alert service | inside the bundle |
+| `pca_scorer.v1` | merged (ADR 0011) | `model/` exporter → alert service | inside the bundle |
+| `alert.v1` | merged (ADR 0011, 0018) | alert service → webhooks, SSE, uplink | edge → local routes, edge → fleet |
+| `alerts_api.v1` | merged (OpenAPI 3.1; verdicts since 1.1, ADR 0018) | alert service → dashboard, copilot | edge API; fleet API is the same shape |
+| frozen / site params | merged (`evals/frozen/`, `evals/sites/`) | evals → alert service | inside the bundle |
 | `site_bundle.v1` | proposed | calibration pipeline → registry → edge verifier | model plane |
 | `tag_map.v1` | proposed | onboarding tool → bundle; read by templates and copilot | inside the bundle |
 | `fleet_uplink.v1` | proposed | uplink agent → uplink receiver | telemetry plane |
-| `alerts_api.v1` 1.1 (verdict on ack) | proposed, additive | console → alert service → uplink | edge |
 
 `fleet_uplink.v1` carries three record types, all small: incident events (the `alert.v1` events already in the
 log, with evidence trimmed to the top tags), **health** (per minute: frames in, gaps, shed frames, NaN tags,
@@ -283,8 +283,8 @@ stateDiagram-v2
 - **Watch drift.** Per site: false alarms per day against budget (from verdicts), fraction of seconds above the
   site anchor (1/day by construction on the fit window, so a rise means the plant moved), the top shifted tags,
   and any missing, new or renamed tag (tag-schema hash differs from the bundle's tag map).
-- **Operator verdicts as labels.** The ack gains a verdict: `real`, `false_alarm`, `maintenance`, `unsure`
-  (`alerts_api.v1` 1.1, additive). Verdicts flow up with the incident and become the site's label history.
+- **Operator verdicts as labels.** An incident takes a verdict: `real`, `false_alarm`, `unsure`
+  (`alerts_api.v1` 1.1, ADR 0018). Verdicts flow up with the incident and become the site's label history.
 - **Recalibration proposals, never automatic.** The drift monitor opens a proposal with its evidence; the pipeline
   builds a candidate; the eval gate and a human decide. Normal windows used for refitting exclude every second
   near an incident not marked `false_alarm`, so an attack cannot be learned as normal by a refit.
@@ -306,7 +306,7 @@ Either way the bundle and its eval report are identical, so the registry and app
 
 ## 7. Scaling numbers
 
-**Measured (Phase 4, `serve/BENCHMARKS.md` in PR 10):** one alert-service process on a 4 vCPU cloud VM, synthetic
+**Measured (Phase 4, `serve/BENCHMARKS.md`):** one alert-service process on a 4 vCPU cloud VM, synthetic
 plants built on the fixture-fitted PCA. To be re-run on the Mac before they are quoted in `business/`.
 
 | Load | Sensor → alert visible | Memory |
@@ -338,18 +338,18 @@ built around a false-alarm budget per site.
 
 | Failure | Effect | Handling | Exists today? |
 |---|---|---|---|
-| WAN or fleet layer down | No uplink, no new bundles | Alarm plane is edge-only and unaffected; uplink resumes from its log cursor | Alarm plane yes (PR 10); uplink proposed |
+| WAN or fleet layer down | No uplink, no new bundles | Alarm plane is edge-only and unaffected; uplink resumes from its log cursor | Alarm plane yes; uplink proposed |
 | Historian or collector down | No frames | A gap clears an open incident (`stream_gap`); health record and a local "no data" alert | `stream_gap` yes; no-data alert proposed |
 | Tag dropped or renamed | NaN inputs, possible silent blind spot | `hold_on_nan` keeps state; tag-schema hash change raises drift flag and a degraded-mode alert | `hold_on_nan` yes; schema check proposed |
 | Bad bundle (over-fit, wrong site) | False alarms or misses | Eval gate, knife-edge guard, canary stage, site id check, one-step rollback | Hash pins yes; rest proposed |
-| Tampered or corrupted bundle | Wrong model served | Signature and per-file sha256 checked before activation; service refuses a hash mismatch | Hash refusal yes (PR 10); signature proposed |
+| Tampered or corrupted bundle | Wrong model served | Signature and per-file sha256 checked before activation; service refuses a hash mismatch | Hash refusal yes; signature proposed |
 | Signing key compromised | Attacker can sign bundles | Keys in an HSM, two approvers, key rotation with `key_id`, edge trusts a pinned key list | Proposed |
 | Attack during the learning period | Attack learned as normal | Template physics pairs and invariants run during shadow; review the learning window; refit only on verdict-cleared windows | Proposed (physics layer: ADR 0013) |
 | Slow drift absorbs a stealthy attack | Misses | Recalibration is never automatic; drift layer (ADR 0013) tracks slow residual shifts; proposals show what changed | Proposed |
-| Edge crash or power loss | Lost or duplicate alarms | Events, outbox and checkpoint commit in one transaction; deterministic incident ids; chaos-tested | Yes (PR 10) |
-| Paging endpoint hangs | Delayed pages | Per-route workers, retry with backoff and idempotency key | Yes (PR 10) |
+| Edge crash or power loss | Lost or duplicate alarms | Events, outbox and checkpoint commit in one transaction; deterministic incident ids; chaos-tested | Yes |
+| Paging endpoint hangs | Delayed pages | Per-route workers, retry with backoff and idempotency key | Yes |
 | Fleet-wide alarm storm (common update, weather) | Operator overload | Per-site grouping and debounce; fleet dashboard groups by cause; maintenance suppression | Per-site yes; fleet grouping proposed |
-| Copilot or its model down | No explanation | Alerts still delivered; explanation is advisory with a safe fallback message | Proposed (Phase 5) |
+| Copilot or its model down | No explanation | Alerts still delivered; explanation is advisory with a safe fallback message | Yes (ADR 0019) |
 | Clock skew between sites | Misordered fleet timeline | Engine runs on frame timestamps; collector stamps source time; NTP/PTP required at the edge | Frame-time engine yes |
 
 ## 9. Security and audit
@@ -368,10 +368,10 @@ built around a false-alarm budget per site.
   CIP-013 supply-chain controls; raw data staying on site and incident data handled as BES Cyber System
   Information support CIP-011. ([NERC Reliability Standards](https://www.nerc.com/pa/Stand/Pages/ReliabilityStandards.aspx))
 - **Audit chain.** Every incident event carries the bundle id, scorer sha256, params sha256 and alarm line (the
-  hashes and line already today, PR 10). The bundle id resolves in the registry to its eval run id, fit data window,
+  hashes and line already today). The bundle id resolves in the registry to its eval run id, fit data window,
   template, parent bundle and approvers. So for any page an auditor can answer: which model, fitted on which data,
   passing which evaluation, approved by whom, when.
-- **Append-only everywhere.** The edge log is append-only (store triggers, PR 10); the registry never edits a
+- **Append-only everywhere.** The edge log is append-only (store triggers); the registry never edits a
   bundle; verdicts are new events, not edits.
 - **Secrets.** API tokens stored only as sha256 (exists); signing keys in an HSM; no secrets in bundles or logs.
 
@@ -382,18 +382,17 @@ built around a false-alarm budget per site.
 | `sensor_frame.v1`, Rust ingest (batch), validation, dataset version in every artifact | Exists | `ingest/`, `contracts/`, ADR 0008 |
 | PCA, CNN detectors; frozen alarm rule and params hash | Exists | `model/`, `evals/frozen/`, ADR 0006, 0009 |
 | Eval harness with eTaPR, bootstrap CIs, knife-edge guard | Exists | `evals/`, ADR 0009 |
-| Go alert service: incident engine, SQLite audit log, outbox, `alerts_api.v1`, read/ack scopes | In review | PR 10, ADR 0011 |
-| Per-site champion with hash pins, `model_changed` retire, model per plant in `/readyz` | In review | PR 10, ADR 0011 item 9 |
-| Load results: 1,000 plants at p99 8.87 ms | In review | PR 10, `serve/BENCHMARKS.md` |
-| Per-site recalibration study and per-site params files | In review | PR 9, ADR 0012 |
-| Layered detector (subsystem, physics, drift layers) | In progress | ADR 0013 (its own thread) |
-| Streaming collector and ingest (`hai-replay`, OPC UA) | Proposed | Phase 1 roadmap |
+| Go alert service: incident engine, SQLite audit log, outbox, `alerts_api.v1`, scoped tokens, operator verdicts | Exists | `serve/alerts/`, ADR 0011, 0018 |
+| Per-site champion with hash pins, `model_changed` retire, model per plant in `/readyz` | Exists | ADR 0011 item 9 |
+| Load results: 1,000 plants at p99 8.87 ms | Exists | `serve/BENCHMARKS.md` |
+| Per-site recalibration study and per-site params files | Exists | `evals/sites/`, ADR 0012 |
+| Layered detector (subsystem, physics, drift layers) | Exists, not served: it did not beat PCA | ADR 0013, 0015 |
+| Streaming collector and ingest (`hai-replay`, OPC UA) | Proposed | [roadmap](../ROADMAP.md) |
 | `site_bundle.v1`, bundle verifier, signing | Proposed | this design |
 | `tag_map.v1`, canonical asset model, plant-type templates | Proposed | this design |
 | Uplink agent and `fleet_uplink.v1` | Proposed | this design |
 | Model registry, calibration pipeline as a service, eval gate | Proposed | this design (pipeline grows from ADR 0012) |
 | Drift monitor, recalibration proposals | Proposed | this design |
-| Operator verdict on ack (`alerts_api.v1` 1.1) | Proposed | this design |
 | Fleet dashboard, cross-site copilot | Proposed | Dashboard and Phase 5 standards |
 
 ## 11. Build order
@@ -404,7 +403,7 @@ Each step is useful on its own and lands with its own ADR, contract and tests:
    bundle manifest; stamp the bundle id on events. Small, and everything after builds on it.
 2. **Calibration CLI.** Turn the ADR 0012 study into `calibrate --site --window` that writes a candidate bundle and
    an eval report. Run it on 23.05 to produce the first two real site bundles.
-3. **Shadow mode and operator verdicts.** Routing off per plant; verdict on ack.
+3. **Shadow mode.** Routing off per plant (operator verdicts already exist, ADR 0018).
 4. **Uplink agent and fleet store**, then the **drift monitor**.
 5. **Registry with approvals and signing.**
 6. **Tag map and templates**, then the **fleet dashboard** and the **cross-site copilot**.

@@ -18,7 +18,8 @@ Built in six phases plus an operator dashboard. Each phase consumes the previous
 The Python packages are one uv workspace (ADR 0022): one `uv.lock` and one `.venv` at the root; add a dependency to the
 package that imports it.
 
-Shared: `contracts/` (schemas between phases, source of truth), `docs/adr/` (decisions),
+Shared: `contracts/` (schemas between phases, source of truth), `docs/STATUS.md` (where things stand),
+`docs/ROADMAP.md` (the only list of what is next and open), `docs/adr/` (decisions),
 `docs/standards/00-cross-cutting.md` (rules for every phase).
 
 ## Commands
