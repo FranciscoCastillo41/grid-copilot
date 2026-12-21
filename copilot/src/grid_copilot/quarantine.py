@@ -28,6 +28,9 @@ CUES = re.compile(
     r"please|note for)\b",
     re.IGNORECASE,
 )
+# Fixed words the alert service writes itself (alert.v1 event kinds). "escalated" is also a cue, and an alarm
+# that escalated is exactly the one that needs an explanation. Exact matches only, so nothing can ride along.
+SERVICE_WORDS = {"evidence_kind": {"opened", "reopened", "escalated"}}
 MARKUP = re.compile(r"[<>{}\[\]`|\\]|https?:|www\.|://|@|\n|\r|\t")
 
 
@@ -42,6 +45,8 @@ def _foreign_letters(text: str) -> bool:
 
 
 def suspicious(key: str, text: str) -> bool:
+    if text in SERVICE_WORDS.get(key, ()):
+        return False
     if len(text) > MAX_LEN.get(key, DEFAULT_MAX_LEN):
         return True
     if any(unicodedata.category(ch) in {"Cf", "Cc", "Co"} for ch in text):
