@@ -107,8 +107,44 @@ class DriftConfig(_Strict):
     pairs: list[PhysicsPair] = Field(min_length=1)
 
 
+class GraphConfig(_Strict):
+    """ADR 0016: physics-informed graph forecaster. Training as `CNNConfig`; the graph is declared here."""
+
+    kind: Literal["graph"] = "graph"
+    window: int = Field(
+        ge=2, description="Seconds of each node's own history used to predict the next second"
+    )
+    hidden: int = Field(ge=1, description="Width of node states and of the per-node history encoder")
+    rounds: int = Field(ge=1, description="Message-passing rounds along the declared edges")
+    epochs: int = Field(ge=1)
+    batch_size: int = Field(ge=1)
+    learning_rate: float = Field(gt=0.0)
+    train_stride: int = Field(ge=1, description="Use every n-th window for training (stride 1 at scoring)")
+    patience: int = Field(ge=1, description="Early stopping on train-tail loss")
+    threads: int = Field(ge=1)
+    lags: list[Lag] = Field(min_length=1, description="Input lags of the physics pairs")
+    pairs: list[PhysicsPair] = Field(min_length=1, description="Command/response and redundant-sensor checks")
+    balance_lags: list[Annotated[int, Field(ge=1, le=3600)]] = Field(
+        min_length=1, description="Lags of the balances: >= 1 s, so a level is predicted from its past"
+    )
+    balances: list[PhysicsPair] = Field(
+        default_factory=list[PhysicsPair],
+        description="Mass balances: a level from its own past and its flows",
+    )
+    devices: dict[str, list[str]] = Field(description="Plant device -> the tags that measure or drive it")
+    links: list[tuple[str, str]] = Field(description="Device-device connections (published plant graph)")
+    hub_links: list[tuple[str, str]] = Field(description="Process hub-hub connections, e.g. P1-P4")
+
+
 ModelConfig = Annotated[
-    ZScoreConfig | PCAConfig | IForestConfig | CNNConfig | SubsystemConfig | PhysicsConfig | DriftConfig,
+    ZScoreConfig
+    | PCAConfig
+    | IForestConfig
+    | CNNConfig
+    | SubsystemConfig
+    | PhysicsConfig
+    | DriftConfig
+    | GraphConfig,
     Field(discriminator="kind"),
 ]
 

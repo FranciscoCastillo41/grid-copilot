@@ -1,0 +1,19 @@
+# ADR 0016: the physics-informed graph detector. Same piles, grid and rule as ADR 0013; PCA copied verbatim.
+# Held-out 21.03 is read for the third time (ADR 0013 and 0015 read it), after freezing, and is labelled so.
+name: hai-21.03-graph
+dataset_version: "21.03"
+data_root: data/processed/hai/21.03
+detectors:
+  pca: model/configs/pca.yaml
+  graph: model/configs/graph.yaml
+candidate: graph
+reference_frozen: evals/frozen/hai-21.03.json
+validation_splits: [test2, test4]
+heldout_splits: [test1, test3, test5]
+bootstrap_resamples: 2000
+grid:
+  k_min: 0.25
+  k_max: 8.0
+  k_steps: 64
+protocol: "ADR 0016"
+heldout_label: "heldout (third look)"

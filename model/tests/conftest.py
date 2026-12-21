@@ -204,6 +204,25 @@ def model_section(kind: str) -> dict[str, Any]:
             "lags": PHYSICS_LAGS,
             "pairs": PHYSICS_PAIRS,
         },
+        "graph": {
+            "kind": "graph",
+            "window": 8,
+            "hidden": 8,
+            "rounds": 2,
+            "epochs": 3,
+            "batch_size": 64,
+            "learning_rate": 0.01,
+            "train_stride": 4,
+            "patience": 2,
+            "threads": 1,
+            "lags": PHYSICS_LAGS,
+            "pairs": PHYSICS_PAIRS,
+            "balance_lags": [1, 5],
+            "balances": [{"target": "P1_C", "inputs": ["P1_C", "P1_A"]}],
+            "devices": {"A": ["P1_A", "P1_B"], "C": ["P1_C"]},
+            "links": [["A", "C"]],
+            "hub_links": [],
+        },
     }
     return sections[kind]
 

@@ -148,3 +148,18 @@ layered-post-exam:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     test -d data/processed/hai/23.05/test1 || { echo "ingest HAI 23.05 first (see just final-exam)"; exit 1; }
     cd evals && uv run evals exam configs/hai-23.05-layered-post-exam.yaml
+
+# ADR 0016: choose the graph detector's line on 21.03 validation, freeze, read held-out once (third look) vs PCA.
+eval-graph:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    cd evals && uv run evals graph configs/hai-21.03-graph.yaml
+
+# ADR 0016 item 5: the graph detector's final exam on HAI 20.07 (never read by this project), run ONCE and only
+# after Francisco says go. Fetches 20.07 (plain git), ingests it, retrains pca and graph, applies the committed
+# frozen parameters, reads exam labels once. Refuses to run on a dirty tree or a second time.
+graph-exam:
+    test -f evals/configs/hai-20.07-graph-exam.yaml || { echo "no exam plan: run just eval-graph and commit its frozen file first"; exit 1; }
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the exam records the git SHA"; exit 1; }
+    scripts/fetch-hai.sh 20.07
+    cd ingest && cargo run --release -q -p hai-cli -- ingest --input ../data/raw/hai/hai-20.07 --out ../data/processed/hai --dataset-version 20.07
+    cd evals && uv run evals exam configs/hai-20.07-graph-exam.yaml

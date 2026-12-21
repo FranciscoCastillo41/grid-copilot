@@ -1,0 +1,121 @@
+# ADR 0016: physics-informed graph forecaster. Hyperparameters are fixed in the ADR, identical across versions.
+name: graph
+seed: 7
+dataset_version: "21.03"
+data:
+  root: data/processed/hai/21.03
+  train_splits: [train1, train2, train3]
+  test_splits: [test1, test2, test3, test4, test5]
+  val_fraction: 0.15
+  purge_seconds: 60
+scoring:
+  smooth_seconds: 10
+  target_false_alarms_per_day: 1.0
+model:
+  kind: graph
+  window: 60
+  hidden: 32
+  rounds: 3
+  epochs: 20
+  batch_size: 256
+  learning_rate: 0.001
+  train_stride: 10
+  patience: 3
+  threads: 4
+  # Physics checks: ADR 0013's pairs and lags, with each flow paired with the valve the published graph pipes it to.
+  lags: [0, 1, 2, 3, 5, 10, 20, 30]
+  pairs:
+    # Valve position follows its demand (positioner response).
+    - {target: P1_FCV01Z, inputs: [P1_FCV01D]}
+    - {target: P1_FCV02Z, inputs: [P1_FCV02D]}
+    - {target: P1_FCV03Z, inputs: [P1_FCV03D]}
+    - {target: P1_LCV01Z, inputs: [P1_LCV01D]}
+    - {target: P1_PCV01Z, inputs: [P1_PCV01D]}
+    - {target: P1_PCV02Z, inputs: [P1_PCV02D]}
+    # Redundant measurement: converted flow vs raw flow transmitter.
+    - {target: P1_FT01Z, inputs: [P1_FT01]}
+    - {target: P1_FT02Z, inputs: [P1_FT02]}
+    - {target: P1_FT03Z, inputs: [P1_FT03]}
+    # Process response: flow follows the position of the valve on its line (published graph links).
+    - {target: P1_FT01, inputs: [P1_PCV01Z]}
+    - {target: P1_FT02, inputs: [P1_FCV01Z]}
+    - {target: P1_FT03, inputs: [P1_FCV03Z]}
+  # Mass balance of the return water tank TK03: level from its own past, inlet flow FT01 and outlet flow FT03.
+  balance_lags: [1, 2, 3, 5, 10, 20, 30]
+  balances:
+    - {target: P1_LIT01, inputs: [P1_LIT01, P1_FT01, P1_FT03]}
+  # Boiler devices (ids of the published graph) and the tags that measure or drive them.
+  devices:
+    FCV01: [P1_FCV01D, P1_FCV01Z]
+    FCV02: [P1_FCV02D, P1_FCV02Z]
+    FCV03: [P1_FCV03D, P1_FCV03Z]
+    LCV01: [P1_LCV01D, P1_LCV01Z]
+    PCV01: [P1_PCV01D, P1_PCV01Z]
+    PCV02: [P1_PCV02D, P1_PCV02Z]
+    FT01: [P1_FT01, P1_FT01Z]
+    FT02: [P1_FT02, P1_FT02Z]
+    FT03: [P1_FT03, P1_FT03Z]
+    LIT01: [P1_LIT01]
+    PIT01: [P1_PIT01]
+    PIT02: [P1_PIT02]
+    TIT01: [P1_TIT01]
+    TIT02: [P1_TIT02]
+    PP01A: [P1_PP01AD, P1_PP01AR]
+    PP01B: [P1_PP01BD, P1_PP01BR]
+    PP02: [P1_PP02D, P1_PP02R]
+  # Piping of the boiler: the 67 directed links of graph/boiler/phy_boiler.json in icsdataset/hai (CC BY-SA 4.0),
+  # as 47 undirected device pairs. Devices without a tag here (tanks, heat exchanger, switches) are hidden nodes.
+  links:
+    - [COND01, PP04]
+    - [COND01, TK01]
+    - [FCV01, FT02]
+    - [FCV01, HEX01S]
+    - [FCV01, PIT02]
+    - [FCV01, PP02]
+    - [FCV02, PP02]
+    - [FCV02, TK02]
+    - [FCV03, FT03]
+    - [FCV03, TK01]
+    - [FCV03, TK03]
+    - [FT01, PCV01]
+    - [HEX01S, HEX01T]
+    - [HEX01S, TK02]
+    - [HEX01T, PCV01]
+    - [HEX01T, PP01A]
+    - [HEX01T, PP01B]
+    - [HEX01T, TIT01]
+    - [HT01, TK02]
+    - [LCV01, PCV01]
+    - [LCV01, TK03]
+    - [LIT01, TK03]
+    - [LSH01, TK01]
+    - [LSH02, TK02]
+    - [LSH03, TK03]
+    - [LSH04, TK04]
+    - [LSL01, TK01]
+    - [LSL02, TK02]
+    - [LSL04, TK04]
+    - [PCV01, PIT01]
+    - [PCV02, PP01A]
+    - [PCV02, PP01B]
+    - [PCV02, TK01]
+    - [PP01A, TK01]
+    - [PP01B, TK01]
+    - [PP02, TK02]
+    - [PP04, TK01]
+    - [PWIT03, TK02]
+    - [SOL01, TK01]
+    - [SOL02, TK02]
+    - [SOL03, TK01]
+    - [SOL04, TK02]
+    - [TIT02, TK02]
+    - [TK01, TK04]
+    - [TK01, TWIT03]
+    - [TK03, TWIT04]
+    - [TK04, TWIT05]
+  # The HIL simulation (P4) couples the boiler, turbine and water treatment; tags without a process prefix too.
+  hub_links:
+    - [P1, P4]
+    - [P2, P4]
+    - [P3, P4]
+    - [other, P4]
