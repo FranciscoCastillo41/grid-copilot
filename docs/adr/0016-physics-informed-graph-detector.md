@@ -42,7 +42,8 @@ files, and per-process labels (`attack_P1..P3`). Only its header line was read, 
    - *Hidden nodes* (learned state, no input): one per device of the published boiler graph, and one hub per
      process (P1 boiler, P2 turbine, P3 water treatment, P4 HIL, plus `other` for tags without a `Pn_` prefix).
    - *Edges (undirected, plus self-loops):* tag ↔ its device (a declared map, e.g. `FCV01: [P1_FCV01D, P1_FCV01Z]`);
-     device ↔ device for each published link; physics node ↔ each tag of its relation; tag ↔ its process hub;
+     device ↔ device for each published link; physics node ↔ each tag of its relation; tag and physics node ↔ its
+     process hub;
      P1, P2, P3 and `other` hubs ↔ the P4 hub (HAI's HIL model is what couples the processes). P2, P3 and P4 have no
      published graph, so their tags meet only through their hub. The device map and links live in the config.
    - *Network:* each observed node's last 60 s (its own series only) go through a shared MLP (60 → 32 → 32, ReLU),
@@ -77,6 +78,17 @@ files, and per-process labels (`attack_P1..P3`). Only its header line was read, 
    spends the last clean HAI release. The headline is the frozen champion with `graph` beside PCA, whatever the result.
 6. **22.04 is not used** to develop or choose anything here. A later 22.04 run of the frozen model may be reported
    only as "post-exam: 22.04 results were seen for another model", never as a clean test.
+
+**Amendments** (each listed so the record stays honest):
+- *Before any result* (commit `ec51267`, 4 minutes after this ADR was first committed, before the first training
+  run started): flows paired with the valve on their line per the published graph rather than by number; physics
+  nodes scored on their own residual instead of being forecast (a synthetic unit test showed a one-second forecast
+  copies a stuck valve after its first second); loss over the tags; parameter count about 20k.
+- *Reach of the graph, stated before any result* (code review, no change to the model): every P1 tag is joined to
+  the P1 hub, so any two boiler tags are two hops apart; inside P1 the published piping adds detail, but it is not
+  the only route. With 3 rounds, a P2, P3 or `other` tag (4 hops: tag → hub → P4 hub → hub → tag) never reaches a
+  P1 tag's forecast; only the P4 tags (3 hops) reach the other processes. So the processes are close to
+  independent forecasters that share the P4 coupling, not one coupled plant.
 
 **Alternatives considered:**
 - *Physics loss (penalise forecasts that break the balance):* needs the balance's true coefficients; HAI publishes

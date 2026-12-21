@@ -1,13 +1,13 @@
 """Physics-informed graph forecaster (ADR 0016).
 
-Every node is a sensor tag, a physics check, a plant device or a process hub. A node may only exchange
-information with the nodes it is physically connected to: a tag with its device, a device with the devices it
-is piped to (the HAI authors' published boiler graph), a physics check with the tags of its relation, a tag
-with its process hub, and the hubs through the HIL hub. Each observed node (tags and physics checks)
-summarises its own last `window` seconds, the nodes pass messages along the edges, and each tag forecasts its
-next value. A tag's evidence is its forecast error; a physics check's evidence is its own residual, which
-should be 0. Score = the worst node's evidence in units of its normal spread; the process holding that node is
-where the alarm points.
+Every node is a sensor tag, a physics check, a plant device or a process hub. A node exchanges information
+only along declared edges: a tag with its device, a device with the devices it is piped to (the HAI authors'
+published boiler graph), a physics check with the tags of its relation, every tag and check with its process
+hub, and the hubs through the HIL hub. With `rounds` message passes, information travels `rounds` edges.
+Each observed node (tags and physics checks) summarises its own last `window` seconds, the nodes pass
+messages along the edges, and each tag forecasts its next value. A tag's evidence is its forecast error; a
+physics check's evidence is its own residual, which should be 0. Score = the worst node's evidence in units of
+its normal spread; the process holding that node is where the alarm points.
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ class PlantGraph:
     observed: int
     process: list[str]  # process of each observed node
     adjacency: BoolArray  # (nodes, nodes), symmetric, with self-loops
+    device_tags_absent: list[str]  # declared device tags missing or constant here
 
     def processes(self) -> list[str]:
         return sorted(set(self.process))
@@ -65,10 +66,13 @@ def build_graph(tags: list[str], relations: list[PhysicsPair], config: GraphConf
     def connect(a: str, b: str) -> None:
         adjacency[index[a], index[b]] = adjacency[index[b], index[a]] = True
 
+    absent: list[str] = []
     for device, device_tags in config.devices.items():
         for t in device_tags:
             if t in index:
                 connect(t, f"device:{device}")
+            else:
+                absent.append(t)
     for a, b in config.links:
         connect(f"device:{a}", f"device:{b}")
     for name, p in zip(physics, relations, strict=True):
@@ -78,7 +82,7 @@ def build_graph(tags: list[str], relations: list[PhysicsPair], config: GraphConf
         connect(name, f"hub:{proc}")
     for a, b in config.hub_links:
         connect(f"hub:{a}", f"hub:{b}")
-    return PlantGraph(nodes, len(tags) + len(physics), process, adjacency)
+    return PlantGraph(nodes, len(tags) + len(physics), process, adjacency, absent)
 
 
 class GraphForecaster(nn.Module):
@@ -270,6 +274,7 @@ class GraphDetector:
             "edges": int((a.sum() - a.shape[0]) // 2),
             "physics_nodes": [relation_name(p) for p in self.relations],
             "relations_skipped": self.skipped,
+            "device_tags_absent": self.graph.device_tags_absent,
             "parameters": sum(p.numel() for p in self.net.parameters()),
             "epochs_run": len(self.history),
             "history": self.history,

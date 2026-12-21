@@ -114,8 +114,9 @@ def render_markdown(report: dict[str, Any], choices: dict[str, Choice]) -> str:
             "",
             f"## Localisation of {name} (reported, never selected on)",
             "",
-            "Caught events whose first alarm second points at one of the event's labelled processes, "
-            "beside always naming the most-attacked process.",
+            "Caught events (any alarm second inside the labelled event, as in the pile table) whose first "
+            "alarm second points at one of the event's labelled processes, beside always naming the process "
+            "most often attacked among those events (picked on the same pile, so slightly optimistic).",
             "",
             "| Pile | Caught events | Right process | Always naming the most-attacked |",
             "|---|---|---|---|",

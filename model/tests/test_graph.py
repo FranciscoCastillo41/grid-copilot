@@ -83,6 +83,7 @@ def test_graph_has_exactly_the_declared_edges() -> None:
     assert (g.adjacency == g.adjacency.T).all()
     assert g.adjacency.diagonal().all()
     assert "device:PP01" in i  # its tag is absent: kept as a hidden node, no edge to a tag
+    assert g.device_tags_absent == ["P1_PP01D"]
     assert not g.adjacency[i["device:PP01"]].sum() - 1
 
 

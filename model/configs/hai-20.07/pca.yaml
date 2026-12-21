@@ -1,0 +1,15 @@
+name: pca
+seed: 7
+dataset_version: "20.07"
+data:
+  root: data/processed/hai/20.07
+  train_splits: [train1, train2]
+  test_splits: [test1, test2]
+  val_fraction: 0.15
+  purge_seconds: 60
+scoring:
+  smooth_seconds: 10
+  target_false_alarms_per_day: 1.0
+model:
+  kind: pca
+  explained_variance: 0.99
