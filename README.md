@@ -1,6 +1,9 @@
-# Grid Monitoring Copilot — starter
+# Grid Monitoring Copilot
 
-Drop this folder in as the root of a new repo. It contains the project's Claude Code setup and engineering standards; the code for each phase gets added as you go.
+Detects equipment faults and cyberattacks in power-plant sensor data (the HAI industrial control dataset), raises
+live alerts, and will explain each alert to an operator in plain English. Built in phases: a Rust ingest pipeline
+(`ingest/`), anomaly detectors (`model/`), honest evaluation (`evals/`), and a Go alert service (`serve/alerts`).
+Where each phase stands: [`docs/STATUS.md`](docs/STATUS.md). Decisions: [`docs/adr/`](docs/adr/).
 
 ## What's here
 
@@ -20,7 +23,7 @@ justfile  .github/workflows/   One command gate (`just check`) used by you, Clau
 
 ## Prerequisites
 
-`just`, `jq` (hooks), Rust (rustup), `uv`, Go, Node + pnpm, Docker. Optional: `cargo-nextest`, `cargo-deny`, `golangci-lint`, `govulncheck`, `buf`.
+`just`, `jq` (hooks), Rust (rustup), `uv`, Go, Node + pnpm, Docker. Optional: `cargo-nextest`, `cargo-deny`, `cargo-machete`, `golangci-lint`, `govulncheck`, `buf`.
 
 ## Personal overrides
 

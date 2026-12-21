@@ -15,7 +15,6 @@ path = "src/main.rs"
 hai-schema.workspace = true
 hai-ingest.workspace = true
 anyhow.workspace = true
-tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [lints]
