@@ -1,0 +1,358 @@
+"""The copilot for one incident: a plain-code state machine (ADR 0019).
+
+GATHER (code: get_alert, get_plant_status) -> TRIAGE (1 model call) -> INVESTIGATE (1 model call plans
+extra read-only tool calls, code runs them) -> EXPLAIN (1 model call, at most 1 repair) -> VALIDATE. At most
+8 tool calls and 4 model calls, one deadline. Any failure ends in the fallback: a template built from the
+alert alone, cause unknown, always valid and grounded.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Literal, TypeVar, cast
+
+from pydantic import BaseModel, JsonValue, ValidationError
+
+from grid_copilot.config import Budget, ModelProfile
+from grid_copilot.explanation import (
+    Draft,
+    Explanation,
+    Generator,
+    GeneratorModels,
+    Plan,
+    ToolCall,
+    Triage,
+    wire_schema,
+)
+from grid_copilot.grounding import check_draft
+from grid_copilot.llm import LLM, LLMError, Usage, cost_usd
+from grid_copilot.prompting import Prompts, data_block
+from grid_copilot.tools import AlertsReader, Toolbox, ToolError, ToolResult, process_of
+
+COPILOT_VERSION = "0.1.0"
+Role = Literal["triage", "investigator", "explainer"]
+M = TypeVar("M", bound=BaseModel)
+
+
+class DeadlineExceededError(Exception):
+    pass
+
+
+class RejectedError(Exception):
+    """The explainer's answer failed validation twice."""
+
+
+class ModelCallLog(BaseModel):
+    role: Role
+    model: str
+    ok: bool
+    latency_ms: float
+    usage: Usage
+    cost_usd: float
+    error: str | None = None
+
+
+class ToolCallLog(BaseModel):
+    id: str
+    tool: str
+    args: dict[str, JsonValue]
+    ok: bool
+    latency_ms: float
+    error: str | None = None
+
+
+class RunRecord(BaseModel):
+    """One JSONL line per incident run (agents standard "Logging and cost")."""
+
+    incident_id: str
+    trace_id: str | None
+    plant: str | None
+    outcome: Literal["explained", "fallback", "no_alert"]
+    fallback_reason: str | None
+    copilot_version: str
+    prompt_sha256: str
+    models: dict[str, str]
+    triage: Triage | None
+    tool_calls: list[ToolCallLog]
+    model_calls: list[ModelCallLog]
+    validation_problems: list[list[str]]
+    explanation: dict[str, Any] | None
+    cost_usd: float
+    latency_ms: float
+    publish_status: int | None = None
+    publish_error: str | None = None
+
+
+@dataclass(frozen=True)
+class Agent:
+    llm: LLM
+    profile: ModelProfile
+
+
+@dataclass
+class Copilot:
+    reader: AlertsReader
+    agents: Mapping[Role, Agent]
+    prompts: Prompts
+    budget: Budget
+    eval_reports: Mapping[str, Mapping[str, Any]]
+    clock: Callable[[], float] = time.monotonic
+
+    def explain(self, incident_id: str) -> RunRecord:
+        run = _Run(self, incident_id)
+        return run.go()
+
+
+class _Run:
+    def __init__(self, cp: Copilot, incident_id: str) -> None:
+        self.cp = cp
+        self.incident_id = incident_id
+        self.start = cp.clock()
+        self.deadline = self.start + cp.budget.deadline_s
+        self.tb = Toolbox(cp.reader, cp.eval_reports, cp.budget.max_tool_calls)
+        self.model_calls: list[ModelCallLog] = []
+        self.problems: list[list[str]] = []
+        self.triage: Triage | None = None
+
+    def go(self) -> RunRecord:
+        alert = self.tb.call("get_alert", {"incident_id": self.incident_id})
+        if not alert.ok or not isinstance(alert.data, dict):
+            return self._record("no_alert", None, None, f"get_alert failed: {alert.error}")
+        trace_id = _trace_id(self.tb)
+        if trace_id is None:
+            return self._record("no_alert", None, None, "the explained event carries no trace_id")
+        reason: str | None = None
+        explanation: Explanation
+        try:
+            self._tool("get_plant_status", {})
+            draft = self._pipeline()
+            explanation = self._assemble(draft, trace_id)
+        except (LLMError, ToolError, DeadlineExceededError, RejectedError, ValidationError) as e:
+            reason = f"{type(e).__name__}: {e}"[:300]
+            explanation = fallback(self.tb, trace_id, self.cp.prompts.sha256, self._models(), reason)
+        return self._record("explained" if reason is None else "fallback", explanation, trace_id, reason)
+
+    def _pipeline(self) -> Draft:
+        self.triage = self._ask("triage", Triage, self._blocks())
+        plan = self._ask(
+            "investigator", Plan, [*self._blocks(), data_block("triage", self.triage.model_dump())]
+        )
+        planned: list[tuple[str, dict[str, JsonValue]]] = []
+        for call in plan.calls:
+            args: dict[str, JsonValue] = (
+                {"process": call.process} if call.tool == "get_eval_stats" else {"tags": list(call.tags)}
+            )
+            if (call.tool, args) not in planned:  # a repeated call would only spend the budget
+                planned.append((call.tool, args))
+        for tool, args in planned:
+            if len(self.tb.results) >= self.cp.budget.max_tool_calls:
+                break
+            self._tool(tool, args)
+        user = [*self._blocks(), data_block("triage", self.triage.model_dump())]
+        try:
+            first = self._ask("explainer", Draft, user)
+        except ValidationError as e:
+            problems = [f"schema: {err['loc']}: {err['msg']}" for err in e.errors()]
+        else:
+            problems = check_draft(first, self.tb.results)
+            if not problems:
+                return first
+        self.problems.append(problems)
+        # The problems quote the model's own output, which may echo injected input: they go back as data.
+        draft = self._ask(
+            "explainer", Draft, [*user, self.cp.prompts.repair, data_block("validator", problems)]
+        )
+        problems = check_draft(draft, self.tb.results)
+        if problems:
+            self.problems.append(problems)
+            raise RejectedError("; ".join(problems)[:250])
+        return draft
+
+    def _blocks(self) -> list[str]:
+        return [
+            data_block(r.id, {"tool": r.tool, "args": r.args, "result": r.data})
+            for r in self.tb.results
+            if r.ok
+        ]
+
+    def _tool(self, tool: str, args: dict[str, JsonValue]) -> ToolResult:
+        self._check_deadline()
+        return self.tb.call(tool, args)
+
+    def _check_deadline(self) -> float:
+        left = self.deadline - self.cp.clock()
+        if left <= 0:
+            raise DeadlineExceededError(f"incident deadline of {self.cp.budget.deadline_s} s passed")
+        return left
+
+    def _ask(self, role: Role, model: type[M], user_parts: list[str]) -> M:
+        left = self._check_deadline()
+        agent = self.cp.agents[role]
+        timeout = min(agent.profile.timeout_s, left)
+        start = self.cp.clock()
+        try:
+            out = agent.llm.complete(
+                self.cp.prompts.system_for(role), "\n\n".join(user_parts), wire_schema(model), timeout
+            )
+        except LLMError as e:
+            self._log_call(role, agent, False, start, Usage(), str(e))
+            raise
+        self._log_call(role, agent, True, start, out.usage, None)
+        return model.model_validate_json(out.text)
+
+    def _log_call(
+        self, role: Role, agent: Agent, ok: bool, start: float, usage: Usage, err: str | None
+    ) -> None:
+        self.model_calls.append(
+            ModelCallLog(
+                role=role,
+                model=agent.llm.model,
+                ok=ok,
+                latency_ms=1000 * (self.cp.clock() - start),
+                usage=usage,
+                cost_usd=cost_usd(usage, agent.profile.prices),
+                error=err,
+            )
+        )
+
+    def _models(self) -> GeneratorModels:
+        used = {c.role for c in self.model_calls}
+        return GeneratorModels(
+            **{role: a.llm.model for role, a in self.cp.agents.items() if role in used}  # pyright: ignore[reportArgumentType]
+        )
+
+    def _assemble(self, draft: Draft, trace_id: str) -> Explanation:
+        alert = _alert_data(self.tb)
+        return Explanation(
+            **draft.model_dump(by_alias=True),
+            incident_id=alert["incident_id"],
+            trace_id=trace_id,
+            plant=alert["plant"],
+            tool_calls=_tool_calls(self.tb.results),
+            generator=Generator(
+                kind="llm",
+                copilot_version=COPILOT_VERSION,
+                prompt_sha256=self.cp.prompts.sha256,
+                models=self._models(),
+            ),
+        )
+
+    def _record(
+        self,
+        outcome: Literal["explained", "fallback", "no_alert"],
+        explanation: Explanation | None,
+        trace_id: str | None,
+        reason: str | None,
+    ) -> RunRecord:
+        plant = self.tb.loaded_incident.get("plant") if self.tb.loaded_incident else None
+        return RunRecord(
+            incident_id=self.incident_id,
+            trace_id=trace_id,
+            plant=plant,
+            outcome=outcome,
+            fallback_reason=reason,
+            copilot_version=COPILOT_VERSION,
+            prompt_sha256=self.cp.prompts.sha256,
+            models={role: a.llm.model for role, a in self.cp.agents.items()},
+            triage=self.triage,
+            tool_calls=[
+                ToolCallLog(
+                    id=r.id, tool=r.tool, args=r.args, ok=r.ok, latency_ms=r.latency_ms, error=r.error
+                )
+                for r in self.tb.results
+            ],
+            model_calls=self.model_calls,
+            validation_problems=self.problems,
+            explanation=explanation.to_json() if explanation else None,
+            cost_usd=sum(c.cost_usd for c in self.model_calls),
+            latency_ms=1000 * (self.cp.clock() - self.start),
+        )
+
+
+def _alert_data(tb: Toolbox) -> dict[str, Any]:
+    first = tb.results[0]
+    if first.tool != "get_alert" or not isinstance(first.data, dict):
+        raise ToolError("get_alert did not run first")
+    return cast(dict[str, Any], first.data)
+
+
+def _trace_id(tb: Toolbox) -> str | None:
+    """The trace_id of the alert event being explained (the newest with evidence)."""
+    alert = _alert_data(tb)
+    for ev in reversed(tb.incident().get("events") or []):
+        e = ev.get("event", {})
+        if e.get("kind") == alert["evidence_kind"] and e.get("ts_ms") == alert["evidence_ts_ms"]:
+            trace_id = e.get("trace_id")
+            return trace_id if isinstance(trace_id, str) else None
+    return None
+
+
+def _tool_calls(results: list[ToolResult]) -> list[ToolCall]:
+    return [ToolCall(id=r.id, tool=r.tool, args=r.args, ok=r.ok) for r in results]  # pyright: ignore[reportArgumentType]
+
+
+def _fmt(x: float) -> str:
+    return f"{x:.4f}".rstrip("0").rstrip(".")
+
+
+def fallback(
+    tb: Toolbox, trace_id: str, prompt_sha256: str, models: GeneratorModels, reason: str
+) -> Explanation:
+    """The safe message: the raw alert in words, cause unknown. Built by code, so it is always grounded."""
+    alert = _alert_data(tb)
+    top = alert["top_tags"][:3]
+    names = [t["tag"] for t in top]
+    evidence: list[dict[str, Any]] = []
+    for t in top:
+        if (
+            t.get("value") is not None
+            and t.get("normal_mean") is not None
+            and t.get("normal_std") is not None
+        ):
+            claim = (
+                f"{t['tag']} read {_fmt(t['value'])} against a normal of {_fmt(t['normal_mean'])} "
+                f"give or take {_fmt(t['normal_std'])}."
+            )
+        else:
+            claim = f"{t['tag']} was {_fmt(t['z'])} standard deviations from normal."
+        evidence.append({"claim": claim, "sources": [tb.results[0].id]})
+    processes = sorted({process_of(n) for n in names})
+    return Explanation.model_validate(
+        {
+            "summary": (
+                f"The detector raised a {alert['severity']} severity alarm on {alert['plant']}. "
+                f"The tags furthest from normal are {', '.join(names)}. "
+                "The copilot could not produce a checked explanation, so this shows the raw alert."
+            ),
+            "processes": processes,
+            "tags": names,
+            "evidence": evidence,
+            "cause": {
+                "class": "unknown",
+                "confidence": "low",
+                "reasoning": "No checked analysis is available; only the detector's evidence is shown.",
+            },
+            "priority": "high" if alert["severity"] == "high" else "medium",
+            "checks": [
+                f"Compare {name} with a local gauge or a redundant sensor, and with its trend on the HMI."
+                for name in names
+            ],
+            "rule_out": (
+                "If the listed readings agree with local gauges and their trends are back inside the normal "
+                "band, a sensor or detector glitch is the likelier cause."
+            ),
+            "incident_id": alert["incident_id"],
+            "trace_id": trace_id,
+            "plant": alert["plant"],
+            "tool_calls": [c.model_dump() for c in _tool_calls(tb.results)],
+            "generator": {
+                "kind": "fallback",
+                "copilot_version": COPILOT_VERSION,
+                "prompt_sha256": prompt_sha256,
+                "models": models.model_dump(exclude_none=True),
+                "fallback_reason": reason,
+            },
+        }
+    )

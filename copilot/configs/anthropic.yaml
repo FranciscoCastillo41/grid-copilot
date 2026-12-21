@@ -1,0 +1,37 @@
+# Hosted Claude: Haiku 5.5 triages (cheap, fast), Sonnet 5.5 investigates and explains.
+# Keys: ANTHROPIC_API_KEY, or leave api_key_env out and sign in with `ant auth login`.
+# Prices: US$ per million tokens, platform.claude.com/docs/en/about-claude/pricing, read 2026-12-21
+# (Haiku 5.5 rates are for prompts up to 100k tokens; ours are a few thousand).
+alerts:
+  base_url: http://127.0.0.1:8080
+  read_token_env: COPILOT_READ_TOKEN
+  annotate_token_env: COPILOT_ANNOTATE_TOKEN
+  timeout_s: 5
+budget:
+  max_tool_calls: 8
+  deadline_s: 30
+eval_reports:
+  - ../../evals/results/hai-21.03-validation.json
+log_path: ../../artifacts/copilot/runs.jsonl
+models:
+  triage:
+    provider: anthropic
+    model: claude-haiku-5-5
+    max_output_tokens: 1024
+    timeout_s: 10
+    effort: low
+    prices: &haiku {input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125, as_of: "2026-12-21", source: "platform.claude.com pricing"}
+  investigator:
+    provider: anthropic
+    model: claude-sonnet-5-5
+    max_output_tokens: 2048
+    timeout_s: 15
+    effort: low
+    prices: &sonnet {input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50, as_of: "2026-12-21", source: "platform.claude.com pricing"}
+  explainer:
+    provider: anthropic
+    model: claude-sonnet-5-5
+    max_output_tokens: 4096
+    timeout_s: 20
+    effort: medium
+    prices: *sonnet
