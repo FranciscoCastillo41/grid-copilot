@@ -13,7 +13,8 @@ on 2026-12-21 at `36f9373`:
   had already drifted (`types-pyyaml`, a dev-only stub).
 
 **Decision:**
-1. A root `pyproject.toml` declares a uv workspace with the five packages as members: one `uv.lock`, one `.venv`.
+1. A root `pyproject.toml` declares a uv workspace with the five packages as members: one `uv.lock`, one `.venv` and
+   one `.python-version` (3.12, as before; `business` had none).
    `just setup` runs `uv sync --all-packages`. Commands inside a package (`cd evals && uv run ...`) do not change.
 2. The merged lock was seeded from `evals/uv.lock`, so every runtime package keeps its exact version.
 3. Ruff's line length, target and rule set live in the root file; members `extend` it and keep only their exceptions.
