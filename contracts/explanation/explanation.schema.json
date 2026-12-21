@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/FranciscoCastillo41/grid-copilot/contracts/explanation/explanation.schema.json",
+  "title": "explanation.v1",
+  "version": "1.0.0",
+  "description": "The copilot's explanation of one incident for an operator (ADR 0019). Advisory only: it suggests checks, never control actions. Posted to the alert service as the explanation of an `explained` alert.v1 event.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "incident_id", "trace_id", "plant", "summary", "processes", "tags", "evidence", "cause",
+    "priority", "checks", "rule_out", "tool_calls", "generator"
+  ],
+  "properties": {
+    "schema": { "const": "explanation.v1" },
+    "incident_id": { "type": "string", "pattern": "^[0-9a-f]{24}$", "description": "alert.v1 incident_id" },
+    "trace_id": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "trace_id of the alert event explained" },
+    "plant": { "type": "string", "minLength": 1 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 600, "description": "At most three sentences, plain words." },
+    "processes": {
+      "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true,
+      "items": { "enum": ["P1 boiler", "P2 turbine", "P3 water treatment", "P4 HIL power simulation", "unknown"] }
+    },
+    "tags": {
+      "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "description": "Sensor tags the explanation is about."
+    },
+    "evidence": {
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["claim", "sources"],
+        "properties": {
+          "claim": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "sources": {
+            "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^T[0-9]+$" },
+            "description": "ids of tool_calls whose results support the claim; every number in the claim is in one of them"
+          }
+        }
+      }
+    },
+    "cause": {
+      "type": "object", "additionalProperties": false, "required": ["class", "confidence", "reasoning"],
+      "properties": {
+        "class": { "enum": ["sensor_fault", "process_upset", "possible_cyberattack", "unknown"] },
+        "confidence": { "enum": ["low", "medium", "high"] },
+        "reasoning": { "type": "string", "minLength": 1, "maxLength": 400 }
+      }
+    },
+    "priority": { "enum": ["high", "medium", "low"] },
+    "checks": {
+      "type": "array", "minItems": 1, "maxItems": 5,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "description": "What the operator can check. Never a control action."
+    },
+    "rule_out": { "type": "string", "minLength": 1, "maxLength": 400, "description": "What would rule the cause out, or the data that would resolve an unknown." },
+    "tool_calls": {
+      "type": "array", "minItems": 1, "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "tool", "args", "ok"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^T[0-9]+$" },
+          "tool": { "enum": ["get_alert", "get_plant_status", "get_tag_metadata", "get_similar_incidents", "get_eval_stats"] },
+          "args": { "type": "object" },
+          "ok": { "type": "boolean" }
+        }
+      }
+    },
+    "generator": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "copilot_version", "prompt_sha256", "models"],
+      "properties": {
+        "kind": { "enum": ["llm", "fallback"] },
+        "copilot_version": { "type": "string", "minLength": 1 },
+        "prompt_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "models": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "triage": { "type": "string" },
+            "investigator": { "type": "string" },
+            "explainer": { "type": "string" }
+          }
+        },
+        "fallback_reason": { "type": "string", "maxLength": 300 }
+      }
+    }
+  }
+}

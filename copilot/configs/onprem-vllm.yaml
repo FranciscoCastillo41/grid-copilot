@@ -1,0 +1,25 @@
+# On-prem open model behind an OpenAI-compatible server (vLLM, SGLang, Ollama or llama.cpp), e.g.
+#   vllm serve deepseek-ai/<model> --served-model-name deepseek-onprem --port 8000
+# Nothing leaves the site. Per-token price is 0: the cost is the GPU server, counted in the cost model.
+# json_mode "schema" uses the server's guided decoding (response_format json_schema).
+alerts:
+  base_url: http://127.0.0.1:8080
+  read_token_env: COPILOT_READ_TOKEN
+  annotate_token_env: COPILOT_ANNOTATE_TOKEN
+budget:
+  max_tool_calls: 8
+  deadline_s: 30
+eval_reports:
+  - ../../evals/results/hai-21.03-validation.json
+log_path: ../../artifacts/copilot/runs.jsonl
+models:
+  triage: &onprem
+    provider: openai_compatible
+    base_url: http://127.0.0.1:8000/v1
+    model: deepseek-onprem
+    max_output_tokens: 2048
+    timeout_s: 20
+    json_mode: schema
+    prices: {input: 0, output: 0, cache_read: 0, cache_write: 0, as_of: "2026-12-21", source: "on-prem hardware; see the cost model"}
+  investigator: *onprem
+  explainer: *onprem
