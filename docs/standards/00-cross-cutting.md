@@ -1,6 +1,7 @@
 # 00 · Cross-cutting engineering standards
 
 These apply to every phase and to the dashboard. Phase standards add to them; they never relax them.
+Budgets in the standards are starting targets; change one only with an ADR that shows the measurement.
 
 ## 1. Principles
 
@@ -16,7 +17,7 @@ These apply to every phase and to the dashboard. Phase standards add to them; th
 - **Conventional Commits** with component scopes: `feat(ingest): ...`, `fix(alerts): ...`.
 - PRs under ~400 changed lines. Each PR description has: what and why, how verified (real command output), benchmark/eval deltas, risks and rollback, ADR links.
 - **ADRs** (`docs/adr/NNNN-*.md`) for: contract changes, new dependencies with real weight, model architecture, metric choices, anything you would have to explain in an interview.
-- `docs/STATUS.md` holds current phase, gate results and open items (≤25 lines, loaded at session start).
+- `docs/STATUS.md` says where things stand (≤25 lines, loaded at session start). `docs/ROADMAP.md` is the only list of what is next and what is open: finished items are deleted from it, and no other doc keeps a to-do list. A design spec may keep its own build order if the roadmap links to it.
 
 ## 3. Contracts (`contracts/`)
 
@@ -90,7 +91,7 @@ How Claude (or any agent) works in this repo:
 3. **Tests are the spec.** Bug fixes start with a failing test. Agents never weaken tests, thresholds, lint rules or baselines.
 4. **Honest reporting.** "Done" means `/verify` passed and the output was shown. Unrun checks are reported as unrun.
 5. **Guardrails are code.** Hooks block destructive commands, raw-data edits and lockfile edits; permissions require approval for pushes, new deps and contract edits.
-6. **Decisions are written down.** ADRs and `STATUS.md`, not chat history.
+6. **Decisions are written down.** ADRs, `STATUS.md` and `ROADMAP.md`, not chat history.
 
 ## 11. Global Definition of Done (every PR)
 
@@ -98,5 +99,5 @@ How Claude (or any agent) works in this repo:
 - [ ] Tests added/updated; a bug fix has a test that failed before the fix
 - [ ] No contract change, or ADR + version bump + all consumers updated
 - [ ] Benchmarks/evals run if a hot path or model/prompt changed, deltas in the PR
-- [ ] README/STATUS updated if behaviour or commands changed
+- [ ] README/STATUS updated if behaviour or commands changed; finished items deleted from ROADMAP
 - [ ] `code-reviewer` subagent run; blockers resolved

@@ -61,7 +61,7 @@ pub fn render(dataset_version: &str, manifests: &[Manifest]) -> String {
 
     out.push_str(
         "\nOut-of-range checks need per-tag ranges in `contracts/`, which do not exist yet \
-         (see the roadmap in `ingest/README.md`).\n",
+         (see `docs/ROADMAP.md`).\n",
     );
     for m in manifests
         .iter()
