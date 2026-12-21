@@ -1,0 +1,87 @@
+import type { components } from '@/gen/alerts-api';
+import { formatDuration } from './time';
+
+type Schemas = components['schemas'];
+type Incident = Schemas['Incident'];
+type Reading = NonNullable<Schemas['Evidence']['top_tags']>[number];
+
+/** What happened, in one or two sentences, from the alert's own numbers. */
+export function whatHappened(incident: Incident, now: number | null): string {
+  const times = (incident.peak_score / incident.line).toFixed(1);
+  const peak = `The anomaly score peaked at ${incident.peak_score.toFixed(2)}, ${times} times its alarm line of ${incident.line.toFixed(2)}.`;
+  const until = incident.end_ts_ms ?? now;
+  if (until === null) return peak;
+  const lasted = formatDuration(until - incident.start_ts_ms);
+  const reopened =
+    incident.reopens > 0
+      ? ` It has come back ${incident.reopens} ${incident.reopens === 1 ? 'time' : 'times'}.`
+      : '';
+  const ending: Record<NonNullable<Incident['end_reason']>, string> = {
+    below_line: `It was in alarm for ${lasted}, then went back below the line.`,
+    stream_gap: `It was in alarm for ${lasted}, then the data stopped. Nobody knows whether it recovered.`,
+    model_changed: `It was in alarm for ${lasted}, then closed because the detector was replaced.`,
+  };
+  const state = incident.end_reason ? ending[incident.end_reason] : 'It is still in alarm.';
+  return `${peak} ${state}${reopened}`;
+}
+
+/** Half-width of the normal band drawn for a tag, in its training standard deviations. */
+const NORMAL_BAND_SIGMAS = 2;
+
+export type Deviation = { sigmas: number; low: number; high: number; inBand: boolean };
+
+/** Where a reading sits against its own normal band; null when the alert carries no reading or band (before 1.1). */
+export function deviation({
+  value,
+  normal_mean,
+  normal_std,
+}: Reading): (Deviation & { value: number }) | null {
+  if (value === undefined || normal_mean === undefined || !normal_std) return null;
+  const sigmas = (value - normal_mean) / normal_std;
+  const half = NORMAL_BAND_SIGMAS * normal_std;
+  return {
+    value,
+    sigmas,
+    low: normal_mean - half,
+    high: normal_mean + half,
+    inBand: Math.abs(sigmas) <= NORMAL_BAND_SIGMAS,
+  };
+}
+
+export type Verdict = NonNullable<Incident['verdict']>;
+export const verdicts: Record<Verdict, string> = {
+  real: 'Real alarm',
+  false_alarm: 'False alarm',
+  unsure: 'Not sure',
+};
+export const isVerdict = (value: unknown): value is Verdict =>
+  Object.keys(verdicts).some((verdict) => verdict === value);
+
+/** One log event as a line of history. */
+export function describeEvent({ event }: Schemas['StoredEvent']): string {
+  const who = event.operator ?? 'an operator';
+  const verdict = event.verdict ? `, verdict: ${verdicts[event.verdict].toLowerCase()}` : '';
+  const reasons = {
+    below_line: 'score back below the line',
+    stream_gap: 'data stopped',
+    model_changed: 'detector replaced',
+  } as const;
+  switch (event.kind) {
+    case 'opened':
+      return `Opened, ${event.severity}`;
+    case 'reopened':
+      return `Came back, ${event.severity}`;
+    case 'escalated':
+      return 'Escalated to high';
+    case 'cleared':
+      return `Cleared: ${event.reason ? reasons[event.reason] : 'reason not given'}`;
+    case 'acknowledged':
+      return `Acknowledged by ${who}${verdict}`;
+    case 'verdict':
+      return `Verdict by ${who}: ${event.verdict ? verdicts[event.verdict].toLowerCase() : 'none'}`;
+    case 'resolved':
+      return `Resolved by ${who}${verdict}`;
+    case 'explained':
+      return 'Explained by the copilot';
+  }
+}

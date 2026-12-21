@@ -1,0 +1,110 @@
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--density-row-feed);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Only the pointer eases in. Selection is instant both ways, so a held J never leaves a trail. */
+.row:hover {
+  background: var(--bg-hover);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.row[aria-current="true"] {
+  background: var(--bg-selected);
+  transition: none;
+}
+
+.row[aria-current="true"]::after {
+  position: absolute;
+  inset: var(--space-1-5) 0 var(--space-1-5) auto;
+  width: var(--stroke-bar);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  content: "";
+}
+
+.row:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+.grouped {
+  padding-left: var(--space-6);
+}
+
+/* The severity bar: only while nobody has acknowledged. */
+.isNew::before {
+  position: absolute;
+  inset: var(--space-1-5) auto var(--space-1-5) 0;
+  width: var(--stroke-bar);
+  border-radius: var(--radius-full);
+  background: var(--severity);
+  content: "";
+}
+
+.p1 {
+  --severity: var(--alarm-p1);
+}
+
+.p2 {
+  --severity: var(--alarm-p2);
+}
+
+.lines {
+  flex: 1;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.title,
+.place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  font-family: var(--font-family-mono);
+  font-size: var(--type-small-size);
+}
+
+.place,
+.time {
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.place {
+  color: var(--text-secondary);
+}
+
+/* A stale mark sits on the line of text without making it taller. */
+.place > [role="img"] {
+  vertical-align: text-bottom;
+}
+
+.time {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.isNew .title {
+  font-weight: var(--font-weight-medium);
+}

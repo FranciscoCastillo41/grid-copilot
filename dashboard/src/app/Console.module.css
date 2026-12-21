@@ -1,0 +1,54 @@
+.console {
+  display: grid;
+  grid-template-columns: var(--density-pane-nav-collapsed) minmax(0, 1fr);
+  gap: var(--space-2);
+  height: 100dvh;
+  padding: var(--space-2);
+  transition: grid-template-columns var(--motion-duration-slow) var(--motion-ease-out);
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: var(--density-pane-feed) minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.panes > * {
+  min-height: 0;
+}
+
+/* The panes are one surface: a hairline tells them apart, not two cards. */
+.panes > * + * + * {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.unfolded {
+  grid-template-columns: var(--density-pane-nav) minmax(0, 1fr);
+}
+
+/* Too narrow for panes side by side: stack them, hide nothing (DESIGN.md 4.1). */
+@media (width < 1280px) {
+  .console {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 80dvh;
+    grid-auto-rows: auto;
+    overflow: visible;
+  }
+
+  .overview {
+    height: 80dvh;
+  }
+
+  .panes > * + * + * {
+    border-top: 1px solid var(--border-subtle);
+    border-left: 0;
+  }
+}

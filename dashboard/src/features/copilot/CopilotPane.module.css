@@ -1,0 +1,117 @@
+.body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-1) var(--space-4) var(--space-6);
+  overflow-y: auto;
+}
+
+.waiting {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.messages {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.heading {
+  margin: 0 0 var(--space-1);
+  color: var(--text-secondary);
+  font: var(--font-weight-medium) var(--type-small-size) / var(--type-small-line) var(--font-family-sans);
+}
+
+.cause {
+  margin: 0;
+  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--font-family-sans);
+}
+
+.confidence {
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-regular);
+}
+
+.prose {
+  max-width: 72ch;
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-prose-size);
+  line-height: var(--type-prose-line);
+  text-wrap: pretty;
+}
+
+.quiet {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source {
+  color: var(--text-tertiary);
+  font-size: var(--type-small-size);
+}
+
+.check {
+  display: flex;
+  min-height: var(--density-control-sm);
+  gap: var(--space-2);
+}
+
+.check input {
+  flex: none;
+  width: var(--density-icon-sm);
+  height: var(--density-icon-sm);
+  margin: calc((var(--type-base-line) - var(--density-icon-sm)) / 2) 0;
+  accent-color: var(--accent);
+}
+
+.step {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.earlier {
+  display: block;
+  width: calc(100% + 2 * var(--space-2));
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.earlier:hover {
+  background: var(--bg-hover);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.earlier:active {
+  background: var(--bg-selected);
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.tags {
+  font-family: var(--font-family-mono);
+  font-size: var(--type-small-size);
+}

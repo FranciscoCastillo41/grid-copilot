@@ -1,0 +1,173 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import type { Scenario } from '../../mocks/handlers';
+import { open } from '../open';
+
+type Screen = {
+  name: string;
+  scenario: Scenario;
+  url?: string;
+  ready: string;
+  act?: (page: Page) => Promise<void>;
+};
+
+const FIRST = '/?incident=000000000000000000000069';
+const STALE = '/?incident=000000000000000000000067';
+const PENDING = '/?incident=000000000000000000000068';
+const CLEARED = '/?incident=000000000000000000000066';
+const screens: readonly Screen[] = [
+  { name: 'incident', scenario: 'shift', url: FIRST, ready: 'Opened, low' },
+  { name: 'plants', scenario: 'shift', ready: 'Data ended' },
+  { name: 'burst', scenario: 'flood', ready: 'Boiler: 10 alarms' },
+  { name: 'one-plant', scenario: 'shift', url: '/?plant=hai-02', ready: 'Show all' },
+  { name: 'empty', scenario: 'empty', ready: 'No active alarms.' },
+  { name: 'loading', scenario: 'loading', ready: 'Alarms' },
+  { name: 'stale', scenario: 'stale', ready: 'STALE' },
+  { name: 'error', scenario: 'error', ready: 'Plants could not be loaded' },
+  { name: 'incidents-down', scenario: 'incidents-down', ready: 'Alarms could not be loaded' },
+  {
+    name: 'stale-incident',
+    scenario: 'stale',
+    url: STALE,
+    ready: 'Since 21 Dec 2026, 14:26:56, plant time.',
+  },
+  { name: 'cleared', scenario: 'shift', url: CLEARED, ready: 'Escalated to high' },
+  {
+    name: 'folded',
+    scenario: 'stale',
+    url: FIRST,
+    ready: 'Opened, low',
+    act: (page) => page.keyboard.press('['),
+  },
+  {
+    name: 'burst-open',
+    scenario: 'flood',
+    ready: 'Boiler: 10 alarms',
+    act: async (page) => {
+      await page.getByRole('button', { name: /Boiler: 10 alarms/ }).click();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    name: 'operator',
+    scenario: 'shift',
+    ready: 'Data ended',
+    act: (page) => page.getByRole('button', { name: 'Operator: Francisco' }).click(),
+  },
+  {
+    name: 'ack-refused',
+    scenario: 'ack-refused',
+    url: FIRST,
+    ready: 'Opened, low',
+    act: async (page) => {
+      await page.keyboard.press('a');
+      await page.getByText('not acknowledged').waitFor();
+    },
+  },
+  {
+    name: 'palette',
+    scenario: 'shift',
+    ready: 'Data ended',
+    act: async (page) => {
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('boil');
+    },
+  },
+  { name: 'resolved', scenario: 'shift', url: '/?view=resolved', ready: 'lasted 90 s' },
+  {
+    name: 'cyberattack',
+    scenario: 'shift',
+    url: STALE,
+    ready: 'Read the reservoir level at the site glass.',
+  },
+  { name: 'pending', scenario: 'shift', url: PENDING, ready: 'Opened, low' },
+  { name: 'unreadable', scenario: 'copilot-down', url: PENDING, ready: 'Opened, low' },
+  { name: 'copilot-down', scenario: 'copilot-down', url: FIRST, ready: 'No checked answer' },
+  {
+    name: 'verdict',
+    scenario: 'shift',
+    url: FIRST,
+    ready: 'Opened, low',
+    act: async (page) => {
+      await page.keyboard.press('v');
+      await page.getByText('What was this alarm?').waitFor();
+    },
+  },
+  {
+    name: 'resolve',
+    scenario: 'shift',
+    url: CLEARED,
+    ready: 'Escalated to high',
+    act: async (page) => {
+      await page.keyboard.press('r');
+      await page.getByLabel('Log entry').waitFor();
+    },
+  },
+  {
+    name: 'field-message',
+    scenario: 'shift',
+    url: FIRST,
+    ready: 'Look for a matching rise in the P1_LIT01 trend.',
+    act: async (page) => {
+      await page.keyboard.press('c');
+      await page.getByLabel('Field message, not sent').waitFor();
+    },
+  },
+  {
+    name: 'security-pack',
+    scenario: 'shift',
+    url: STALE,
+    ready: 'Read the reservoir level at the site glass.',
+    act: async (page) => {
+      await page.keyboard.press('s');
+      await page.getByLabel('OT security pack, not sent').waitFor();
+    },
+  },
+  { name: 'help', scenario: 'shift', ready: 'Data ended', act: (page) => page.keyboard.press('?') },
+];
+
+for (const theme of ['light', 'dark'] as const) {
+  test.describe(theme, () => {
+    test.use({ colorScheme: theme });
+    for (const { name, scenario, url, ready, act } of screens) {
+      test(`${name} looks right and has no accessibility violations`, async ({ page }) => {
+        await open(page, scenario, url);
+        // Queries retry with backoff before a panel gives up, so the error screen takes a few seconds.
+        await expect(page.getByText(ready, { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+        await act?.(page);
+        await page.evaluate(() => document.fonts.ready);
+        await expect(page).toHaveScreenshot(`${name}-${theme}.png`, {
+          // The retry countdown is real time.
+          mask: [page.getByText(/^Since .*Retrying/)],
+          maxDiffPixels: 20,
+        });
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+          .analyze();
+        expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((n) => n.html).join('\n')}`)).toEqual(
+          [],
+        );
+      });
+    }
+  });
+}
+
+test.describe('narrow', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  test('at the smallest supported width the navigation folds and the panes stay side by side', async ({
+    page,
+  }) => {
+    await open(page, 'shift', FIRST);
+    await expect(page.getByText('Opened, low')).toBeVisible();
+    await expect(page).toHaveScreenshot('incident-1280.png', { maxDiffPixels: 20 });
+  });
+});
+
+test.describe('below the supported width', () => {
+  test.use({ viewport: { width: 1024, height: 800 } });
+  test('the panes stack and nothing is hidden', async ({ page }) => {
+    await open(page, 'shift', FIRST);
+    await expect(page.getByText('Opened, low')).toBeVisible();
+    await expect(page).toHaveScreenshot('incident-1024.png', { maxDiffPixels: 20, fullPage: true });
+  });
+});
