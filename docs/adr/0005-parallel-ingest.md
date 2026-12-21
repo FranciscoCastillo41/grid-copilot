@@ -1,6 +1,6 @@
 # 0005 · Parallel ingest with std threads, ordered output, fast float path
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-21, accepted as proposed under the project's standing rule)
 
 **Context:** Ingest v1 ran on one thread at ~170k rows/s on HAI train3 (2.8 s), slower than polars on 4 cores (1.7 s). Profiling train3: gzip 0.7 s, CSV + float parsing 1.3 s, Parquet encoding 0.7 s, validation 0.01 s. Two constraints: output must stay byte-identical (idempotence is in the standard) and validation needs rows in file order (it compares each timestamp with the previous one).
 

@@ -61,7 +61,7 @@ const screens: readonly Screen[] = [
     ready: 'Opened, low',
     act: async (page) => {
       await page.keyboard.press('a');
-      await page.getByText('not acknowledged').waitFor();
+      await page.getByText('P1_FT03: not acknowledged.').waitFor();
     },
   },
   {

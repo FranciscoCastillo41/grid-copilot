@@ -23,8 +23,8 @@ were scored once in aggregate in Phase 2 (fixed thresholds, nothing tuned on the
 about six times the false-alarm rate and three times the detection time it showed on 21.03. Every candidate drops
 the same way (best F1 0.221, PCA and blend tied; AUROC 0.64–0.77), so the gap is the dataset shift (86 tags against
 79, different attacks), not one detector. The likely weak link is the anchor-relative alarm line chosen on 21.03, as it was
-the one thing not re-fit on 23.05. This is the number to quote, and the reason Phase 4 needs per-site
-recalibration on labelled data from that site.
+the one thing not re-fit on 23.05. This is the number to quote. (The ADR 0012 study [below](#hai-2305-recalibrated-not-the-exam)
+later tested that suspect: re-fitting the line cut false alarms but did not raise F1, so the line is not the main cause.)
 
 ## All candidates on held-out 21.03
 

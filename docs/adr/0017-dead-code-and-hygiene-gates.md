@@ -1,6 +1,6 @@
 # 0017 · Dead-code and repo-hygiene gates in `just check`
 
-**Status:** Proposed (2026-12-21)
+**Status:** Accepted (2026-12-21, accepted as proposed under the project's standing rule)
 
 **Context:** The repository grows phase by phase, often from parallel agent sessions. Formatters, linters, type
 checkers and tests catch wrong code, but nothing caught code, dependencies or scripts that were simply no longer
