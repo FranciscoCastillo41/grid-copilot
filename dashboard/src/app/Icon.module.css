@@ -1,7 +1,8 @@
 .icon {
   flex: none;
-  width: var(--density-icon-md);
-  height: var(--density-icon-md);
+  width: var(--density-icon-sm);
+  height: var(--density-icon-sm);
+  margin: calc((var(--density-glyph-alarm) - var(--density-icon-sm)) / 2);
   fill: none;
   stroke: currentcolor;
   stroke-width: var(--stroke-line);

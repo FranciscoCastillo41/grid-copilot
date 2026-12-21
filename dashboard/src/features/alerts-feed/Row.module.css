@@ -21,7 +21,15 @@
 
 .row[aria-current="true"] {
   background: var(--bg-selected);
-  box-shadow: inset calc(-1 * var(--stroke-bar)) 0 var(--accent);
+}
+
+.row[aria-current="true"]::after {
+  position: absolute;
+  inset: var(--space-1-5) 0 var(--space-1-5) auto;
+  width: var(--stroke-bar);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  content: "";
 }
 
 .row:focus-visible {
@@ -57,6 +65,7 @@
 
 .line {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
 }
@@ -74,8 +83,7 @@
 }
 
 .place,
-.time,
-.state {
+.time {
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
 }
@@ -84,20 +92,14 @@
   color: var(--text-secondary);
 }
 
-.time,
-.state {
+/* A stale mark sits on the line of text without making it taller. */
+.place > [role="img"] {
+  vertical-align: text-bottom;
+}
+
+.time {
   flex: none;
   color: var(--text-tertiary);
-}
-
-.state {
-  font-size: var(--type-micro-size);
-  font-weight: var(--type-micro-weight);
-  text-transform: uppercase;
-}
-
-.isNew .state {
-  color: var(--text-primary);
 }
 
 .isNew .title {

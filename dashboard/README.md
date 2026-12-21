@@ -35,9 +35,9 @@ Consumes `alerts_api.v1` and `alert.v1`. Types are generated (`just gen`); every
 
 | | Budget | Measured (mock data, cloud container, 2026-12-21) |
 |---|---|---|
-| Initial JS, gzip | 250 KB | 183 KB |
+| Initial JS, gzip | 250 KB | 186 KB |
 | Largest paint, CPU slowed 4× | 1.5 s | 0.6 s |
-| Select, acknowledge, open palette | 100 ms | 15 to 30 ms |
+| Select, acknowledge, open palette | 100 ms | 30 to 60 ms |
 | Longest task scrolling 5,000 alarms | 50 ms | none over 50 ms |
 
 ## Known limits

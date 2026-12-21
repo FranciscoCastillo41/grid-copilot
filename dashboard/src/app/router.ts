@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, type RouterHistory } from '@tanstack/react-router';
 import { isSectionKey } from '@/lib/feed';
-import { Console, type Search } from './Console';
+import { Console } from './Console';
+import type { Search } from './usePlace';
 
 const rootRoute = createRootRoute();
 

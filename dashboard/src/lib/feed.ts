@@ -34,24 +34,33 @@ export const isBurst = (recent: number): boolean => recent > BURST_COUNT;
 type Group = { key: string; incidents: readonly Incident[] };
 
 /**
- * Alarms on one plant and process, each opened within 10 minutes of the one before. `sorted` is in feed order, and
- * the groups come out in the order of their first alarm, so a high one is never buried under a low one.
+ * Which burst each alarm belongs to: same plant and process, each opened within 10 minutes of the one before. Worked
+ * out before the list is split into sections, so acknowledging an alarm does not rename the group it leaves.
  */
-function groupBurst(section: SectionKey, sorted: readonly Incident[]): Group[] {
-  const groupOf = new Map<string, string>();
-  const latest = new Map<string, { key: string; opened: number }>();
-  for (const incident of [...sorted].sort((a, b) => a.opened_ts_ms - b.opened_ts_ms)) {
-    const place = `${section}/${incident.plant}/${processName(topTag(incident))}`;
+function bursts(incidents: readonly Incident[]): Map<string, string> {
+  const burstOf = new Map<string, string>();
+  const latest = new Map<string, { burst: string; opened: number }>();
+  for (const incident of [...incidents].sort((a, b) => a.opened_ts_ms - b.opened_ts_ms)) {
+    const place = `${incident.plant}/${processName(topTag(incident))}`;
     const last = latest.get(place);
     const joins = last !== undefined && incident.opened_ts_ms - last.opened <= BURST_WINDOW_MS;
-    const key = joins ? last.key : `${place}/${incident.id}`;
-    groupOf.set(incident.id, key);
-    latest.set(place, { key, opened: incident.opened_ts_ms });
+    const burst = joins ? last.burst : incident.id;
+    burstOf.set(incident.id, burst);
+    latest.set(place, { burst, opened: incident.opened_ts_ms });
   }
-  return [...Map.groupBy(sorted, (incident) => groupOf.get(incident.id) ?? incident.id)].map(
-    ([key, incidents]) => ({ key, incidents }),
-  );
+  return burstOf;
 }
+
+/** `sorted` is in feed order, and groups come out in the order of their first alarm: a high one is never buried. */
+const groupSection = (
+  section: SectionKey,
+  sorted: readonly Incident[],
+  burstOf: ReadonlyMap<string, string>,
+): Group[] =>
+  [...Map.groupBy(sorted, ({ id }) => `${section}/${burstOf.get(id) ?? id}`)].map(([key, incidents]) => ({
+    key,
+    incidents,
+  }));
 
 const alertRow = (incident: Incident, grouped: boolean): FeedRow => ({
   type: 'alert',
@@ -78,12 +87,13 @@ export function buildFeed(
   incidents: readonly Incident[],
   options: { burst: boolean; expanded: ReadonlySet<string>; selected: string | null },
 ): FeedRow[] {
+  const burstOf = bursts(options.burst ? incidents : []);
   return SECTIONS.flatMap((section): FeedRow[] => {
     const members = incidents.filter((i) => i.status === section).sort(byPriorityThenNewest);
     if (members.length === 0) return [];
     const header: FeedRow = { type: 'section', key: section, count: members.length };
     if (!options.burst) return [header, ...members.map((incident) => alertRow(incident, false))];
-    return [header, ...groupBurst(section, members).flatMap((group) => groupRows(group, options))];
+    return [header, ...groupSection(section, members, burstOf).flatMap((group) => groupRows(group, options))];
   });
 }
 

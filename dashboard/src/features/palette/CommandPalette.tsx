@@ -1,23 +1,30 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { type KeyboardEvent, useId, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { fuzzyScore } from '@/lib/fuzzy';
 import { Kbd } from '@/ui/Kbd';
 import styles from './CommandPalette.module.css';
 
+const GROUPS = ['Actions', 'Go to', 'Alarms', 'Plants'] as const;
+const PER_GROUP = 12;
+
 export type PaletteItem = {
   id: string;
-  group: 'Actions' | 'Alarms' | 'Plants';
+  group: (typeof GROUPS)[number];
   label: string;
+  /** An alarm's priority. */
+  mark?: ReactNode;
   /** Quiet text after the label: plant, state. */
   detail?: string;
   keys?: string;
   run: () => void;
 };
 
-type Props = { items: readonly PaletteItem[]; onClose: () => void };
-
-const GROUPS = ['Actions', 'Alarms', 'Plants'] as const;
-const PER_GROUP = 8;
+type Props = {
+  items: readonly PaletteItem[];
+  onClose: () => void;
+  /** Puts the focus back where it was before the palette opened. */
+  returnFocus: () => void;
+};
 
 function search(items: readonly PaletteItem[], query: string): PaletteItem[] {
   const scored = items.flatMap((item) => {
@@ -34,17 +41,19 @@ function search(items: readonly PaletteItem[], query: string): PaletteItem[] {
 }
 
 /** Every command in the console, by name (DESIGN.md 8.6). Mounted only while open. */
-export function CommandPalette({ items, onClose }: Props) {
+export function CommandPalette({ items, onClose, returnFocus }: Props) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listId = useId();
   const found = search(items, query);
   const optionId = (index: number) => `${listId}-${index}`;
 
+  // The command runs once the palette has given the focus back, so one that moves the focus has the last word.
+  const chosen = useRef<PaletteItem | null>(null);
   const run = (item: PaletteItem | undefined) => {
     if (!item) return;
+    chosen.current = item;
     onClose();
-    item.run();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -63,7 +72,15 @@ export function CommandPalette({ items, onClose }: Props) {
     <Dialog.Root open onOpenChange={onClose}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.scrim} />
-        <Dialog.Content className={styles.palette} aria-describedby={undefined}>
+        <Dialog.Content
+          className={styles.palette}
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            returnFocus();
+            chosen.current?.run();
+          }}
+        >
           <Dialog.Title className="visually-hidden">Command palette</Dialog.Title>
           <input
             className={styles.input}
@@ -98,6 +115,7 @@ export function CommandPalette({ items, onClose }: Props) {
                   onClick={() => run(item)}
                   onPointerMove={() => setActive(index)}
                 >
+                  {item.mark}
                   <span>{item.label}</span>
                   <span className={styles.detail}>{item.detail}</span>
                   {item.keys ? <Kbd keys={item.keys} /> : null}

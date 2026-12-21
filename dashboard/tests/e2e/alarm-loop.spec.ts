@@ -5,7 +5,7 @@ test('a detected attack appears by itself, is acknowledged from the keyboard, an
   request,
 }) => {
   await page.goto('/');
-  // Nothing polls the feed: this row can only come from the live stream.
+  // Nothing polls the feed: a row is either there when the page opens or comes from the live stream.
   const alarm = page.getByRole('region', { name: 'Alarms' }).getByRole('button', { name: /New$/ }).first();
   await expect(alarm).toBeVisible({ timeout: 60_000 });
 

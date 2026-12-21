@@ -46,7 +46,8 @@ test('selecting, acknowledging and opening the palette each answer within 100 ms
   await expect(page.getByText('Data ended')).toBeVisible();
   const times = {
     select: await keyToFrame(page, 'j', '[aria-current="true"]'),
-    acknowledge: await keyToFrame(page, 'a', 'h2 + p + p:not(:empty)'),
+    // An acknowledged alarm has no button.
+    acknowledge: await keyToFrame(page, 'a', 'section[aria-label="Incident"] header:not(:has(button))'),
     palette: await keyToFrame(page, 'k', '[role="combobox"]'),
   };
   for (const [name, ms] of Object.entries(times)) {

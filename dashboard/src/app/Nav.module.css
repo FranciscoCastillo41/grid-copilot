@@ -30,6 +30,20 @@
 .item[aria-current="page"] {
   background: var(--bg-selected);
   color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.item svg[aria-hidden] {
+  color: var(--text-tertiary);
+}
+
+.item[aria-current="page"] svg[aria-hidden] {
+  color: inherit;
+}
+
+/* Shortcuts show when they are about to be useful, not all the time. */
+.hint {
+  visibility: hidden;
 }
 
 .label {
@@ -49,6 +63,16 @@
   padding: 0 var(--space-2);
   color: var(--text-tertiary);
   font: var(--type-micro-weight) var(--type-micro-size) / var(--type-micro-line) var(--font-family-sans);
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--density-control-md);
+  margin: 0;
+  padding: 0 var(--space-2);
+  color: var(--text-secondary);
 }
 
 .plants {
@@ -73,12 +97,21 @@
   clip-path: inset(50%);
 }
 
-.folded .item > [role="img"] {
-  position: absolute;
-  right: 0;
-  scale: 0.75;
+.folded .item:has(> [role="img"]) {
+  justify-content: center;
+  gap: var(--space-1);
+  padding: 0;
+}
+
+.folded .note {
+  justify-content: center;
 }
 
 .folded .plants {
   margin-top: var(--space-5);
+}
+
+.item:hover .hint,
+.item:focus-visible .hint {
+  visibility: visible;
 }

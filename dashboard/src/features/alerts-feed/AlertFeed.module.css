@@ -1,13 +1,21 @@
 .filter {
   flex: none;
   height: var(--density-control-md);
-  margin: 0 var(--space-3) var(--space-2);
+  margin: 0 var(--space-2) var(--space-1);
   padding: 0 var(--space-2);
-  border: 1px solid var(--border-control);
+  border: 0;
   border-radius: var(--radius-md);
-  background: var(--bg-raised);
+  background: none;
   color: var(--text-primary);
   font: inherit;
+}
+
+.filter:hover {
+  background: var(--bg-hover);
+}
+
+.filter:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
 }
 
 .filter::placeholder {
@@ -21,6 +29,6 @@
   align-items: center;
   justify-content: space-between;
   margin: 0;
-  padding: 0 var(--space-1) 0 var(--space-3);
+  padding: 0 var(--space-2) 0 var(--space-4);
   color: var(--text-secondary);
 }

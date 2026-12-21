@@ -9,5 +9,5 @@ export function formatValue(value: number): string {
 export function formatSigma(sigma: number): string {
   const sign = sigma < 0 ? '−' : '+';
   const size = Math.abs(sigma);
-  return `${sign}${size >= 100 ? '>99' : size.toFixed(1)} σ`;
+  return size >= 100 ? `>${sign}99 σ` : `${sign}${size.toFixed(1)} σ`;
 }

@@ -1,9 +1,9 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useLayoutEffect, useRef } from 'react';
 import type { components } from '@/gen/alerts-api';
-import { density } from '@/gen/tokens';
 import { type FeedRow, rowIncident } from '@/lib/feed';
 import { topTag } from '@/lib/incidents';
+import { heightOf, scrollShift } from '@/lib/scroll';
 import { AlertRow } from './AlertRow';
 import styles from './FeedList.module.css';
 import { GroupRow } from './GroupRow';
@@ -12,58 +12,37 @@ type Tag = components['schemas']['Tag'];
 type Props = {
   rows: readonly FeedRow[];
   selected: string | null;
+  followFocus: RefObject<boolean>;
   clocks: ReadonlyMap<string, number>;
+  stalePlants: ReadonlySet<string>;
   tags: ReadonlyMap<string, ReadonlyMap<string, Tag>>;
   onSelect: (id: string) => void;
-  onToggleGroup: (key: string) => void;
+  onToggleGroup: (group: Extract<FeedRow, { type: 'group' }>) => void;
 };
 
 const SECTION_NAMES = { open: 'New', acknowledged: 'Acknowledged', cleared: 'Cleared' } as const;
-const heightOf = (row: FeedRow | undefined) =>
-  row?.type === 'section' ? density['row.compact'] : density['row.feed'];
-
-type Place = { top: number; section: string };
-
-/** Where each row sits, by key. */
-function places(rows: readonly FeedRow[]): Map<string, Place> {
-  let top = 0;
-  let section = '';
-  return new Map(
-    rows.map((row) => {
-      if (row.type === 'section') section = row.key;
-      const place = { top, section };
-      top += heightOf(row);
-      return [row.key, place];
-    }),
-  );
-}
-
-/**
- * How far to scroll so that the row the operator is looking at stays still when others land above it: the row
- * under the pointer, else the first one in view. A row that changed section was moved on purpose and is not followed.
- */
-function scrollShift(
-  before: readonly FeedRow[],
-  after: readonly FeedRow[],
-  scrollTop: number,
-  pointed: string | null,
-): number {
-  const [was, is] = [places(before), places(after)];
-  const inView = [...was].filter(([, place]) => place.top >= scrollTop).map(([key]) => key);
-  const candidates = pointed === null ? (scrollTop === 0 ? [] : inView) : [pointed, ...inView];
-  for (const key of candidates) {
-    const [old, current] = [was.get(key), is.get(key)];
-    if (old && current && old.section === current.section) return current.top - old.top;
-  }
-  return 0;
-}
+/** Unacknowledged alarms in these rows. */
+const countNew = (rows: readonly FeedRow[]) =>
+  rows
+    .flatMap((row) =>
+      row.type === 'alert' ? [row.incident] : row.type === 'group' && !row.expanded ? row.incidents : [],
+    )
+    .filter((incident) => incident.status === 'open').length;
 
 /** The feed's rows, virtualised: 5,000 alarms scroll like 50. */
-export function FeedList({ rows, selected, clocks, tags, onSelect, onToggleGroup }: Props) {
+export function FeedList({
+  rows,
+  selected,
+  followFocus,
+  clocks,
+  stalePlants,
+  tags,
+  onSelect,
+  onToggleGroup,
+}: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const pointed = useRef<string | null>(null);
   const previous = useRef(rows);
-  const [above, setAbove] = useState(false);
   const list = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -84,12 +63,23 @@ export function FeedList({ rows, selected, clocks, tags, onSelect, onToggleGroup
     if (selectedIndex !== -1) list.scrollToIndex(selectedIndex, { align: 'auto' });
   }, [selected]);
 
+  // Runs when a row becomes the selected one, or is first drawn as it after a long jump.
+  const takeFocus = useCallback(
+    (row: HTMLLIElement | null) => {
+      if (!row || !followFocus.current) return;
+      followFocus.current = false;
+      row.querySelector('button')?.focus({ preventScroll: true });
+    },
+    [followFocus],
+  );
+  const firstInView = list.range?.startIndex ?? 0;
+  const newAbove = countNew(rows.slice(0, firstInView));
+
   return (
     <div className={styles.frame}>
       <div
         ref={scroller}
         className={styles.scroller}
-        onScroll={(event) => setAbove(event.currentTarget.scrollTop > density['row.feed'])}
         onPointerOver={(event) => {
           const row = event.target instanceof Element ? event.target.closest('[data-key]') : null;
           pointed.current = row?.getAttribute('data-key') ?? null;
@@ -106,6 +96,7 @@ export function FeedList({ rows, selected, clocks, tags, onSelect, onToggleGroup
               <li
                 key={item.key}
                 data-key={row.key}
+                ref={rowIncident(row)?.id === selected ? takeFocus : undefined}
                 className={styles.item}
                 style={{ transform: `translateY(${item.start}px)` }}
               >
@@ -118,7 +109,7 @@ export function FeedList({ rows, selected, clocks, tags, onSelect, onToggleGroup
                     incidents={row.incidents}
                     expanded={row.expanded}
                     selected={rowIncident(row)?.id === selected}
-                    onToggle={() => onToggleGroup(row.key)}
+                    onToggle={() => onToggleGroup(row)}
                   />
                 ) : (
                   <AlertRow
@@ -126,6 +117,7 @@ export function FeedList({ rows, selected, clocks, tags, onSelect, onToggleGroup
                     description={
                       tags.get(row.incident.plant)?.get(topTag(row.incident) ?? '')?.description ?? null
                     }
+                    stale={stalePlants.has(row.incident.plant)}
                     now={clocks.get(row.incident.plant) ?? null}
                     selected={row.incident.id === selected}
                     grouped={row.grouped}
@@ -137,9 +129,9 @@ export function FeedList({ rows, selected, clocks, tags, onSelect, onToggleGroup
           })}
         </ul>
       </div>
-      {above ? (
+      {firstInView > 1 ? (
         <button type="button" className={styles.top} onClick={() => list.scrollToOffset(0)}>
-          Back to the newest
+          {newAbove > 0 ? `${newAbove} new above` : 'Back to top'}
         </button>
       ) : null}
     </div>

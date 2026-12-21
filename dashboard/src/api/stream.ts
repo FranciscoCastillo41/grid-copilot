@@ -1,6 +1,6 @@
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { backoffMs, createSseParser } from '@/lib/sse';
-import { send } from './client';
+import { newRequestId, send } from './client';
 import { type ActiveIncidents, activeIncidentsQuery, incidentQuery, putActive } from './incidents';
 import { keys } from './keys';
 import { alertSchema } from './schemas';
@@ -10,6 +10,8 @@ export type StreamState =
 
 /** The service sends a keep-alive every 15 s. Two missed ones mean a dead connection that still looks open. */
 const SILENCE_MS = 35_000;
+/** A connection this old was a good one; a shorter one still counts as a failed attempt. */
+const HEALTHY_MS = 30_000;
 
 /** Whether live events are arriving. Written only by `followStream`. */
 export const streamQuery = queryOptions({
@@ -70,6 +72,7 @@ const wait = (ms: number, signal: AbortSignal) =>
  */
 export async function followStream(client: QueryClient, signal: AbortSignal): Promise<void> {
   let attempt = 0;
+  let lastHeard = Date.now();
   let downSince: number | null = null;
   const set = (state: StreamState) => client.setQueryData<StreamState>(keys.stream, state);
 
@@ -78,7 +81,9 @@ export async function followStream(client: QueryClient, signal: AbortSignal): Pr
     const stop = () => connection.abort();
     signal.addEventListener('abort', stop, { once: true });
     let silence = setTimeout(stop, SILENCE_MS);
+    let connectedAt = Number.POSITIVE_INFINITY;
     const alive = () => {
+      lastHeard = Date.now();
       clearTimeout(silence);
       silence = setTimeout(stop, SILENCE_MS);
     };
@@ -87,14 +92,18 @@ export async function followStream(client: QueryClient, signal: AbortSignal): Pr
         ...activeIncidentsQuery,
         staleTime: downSince === null ? 60_000 : 0,
       });
-      const { response } = await send(
+      const response = await send(
         `/stream?after=${list.head}`,
+        newRequestId(),
         { Accept: 'text/event-stream' },
         { signal: connection.signal },
       );
+      // Histories read before the drop miss what happened during it, and the stream will not replay that.
+      if (downSince !== null) void client.invalidateQueries({ queryKey: keys.incidentHistories });
       set({ kind: 'live' });
+      connectedAt = Date.now();
+      lastHeard = connectedAt;
       downSince = null;
-      attempt = 0;
       if (response.body) await readEvents(client, response.body, alive);
     } catch (error) {
       if (!signal.aborted && !connection.signal.aborted) console.error('alert stream dropped', error);
@@ -104,7 +113,8 @@ export async function followStream(client: QueryClient, signal: AbortSignal): Pr
       signal.removeEventListener('abort', stop);
     }
     if (signal.aborted) return;
-    downSince ??= Date.now();
+    downSince ??= lastHeard;
+    if (Date.now() - connectedAt >= HEALTHY_MS) attempt = 0;
     const delay = backoffMs(attempt, Math.random());
     attempt += 1;
     set({ kind: 'down', since: downSince, retryAt: Date.now() + delay });

@@ -8,7 +8,12 @@ import { incidentPageSchema, incidentSchema } from './schemas';
 type Incident = components['schemas']['Incident'];
 
 /** `head`: the newest log position the list is known to include; the live stream resumes after it. */
-export type ActiveIncidents = { incidents: readonly Incident[]; head: number };
+export type ActiveIncidents = {
+  incidents: readonly Incident[];
+  head: number;
+  /** There are more cleared alarms than the console reads. */
+  moreCleared: boolean;
+};
 
 const PAGE = 1000;
 /** Alarms still going are read to the last page: an old one must never fall off the end. Cleared ones are not. */
@@ -43,11 +48,15 @@ async function readActive(signal: AbortSignal): Promise<ActiveIncidents> {
   }
   return {
     incidents: [...latest.values()],
+    moreCleared: cleared.next_cursor !== null,
     head: Math.max(0, ...newest.incidents.map((incident) => incident.last_seq)),
   };
 }
 
-/** Every incident not yet resolved. The stream keeps it current; nothing polls it. */
+/**
+ * Every incident not yet resolved. The stream keeps it current. Only `followStream` may read it again: it then
+ * resumes from the new `head`, while a refetch beside a live stream could overwrite an alarm that just arrived.
+ */
 export const activeIncidentsQuery = queryOptions({
   queryKey: keys.active,
   queryFn: ({ signal }) => readActive(signal),
@@ -62,10 +71,15 @@ export const incidentQuery = (id: string) =>
     staleTime: Number.POSITIVE_INFINITY,
   });
 
-/** Puts one incident into the active list: replaced in place, added if new, dropped once resolved. */
+/**
+ * Puts one incident into the active list: replaced, added if new, dropped once resolved. An older reading than the
+ * one already there is ignored, so answers that arrive out of order cannot undo each other.
+ */
 export function putActive(client: QueryClient, incident: Incident): void {
   client.setQueryData<ActiveIncidents>(keys.active, (list) => {
     if (!list) return list;
+    const known = list.incidents.find((i) => i.id === incident.id);
+    if (known && known.last_seq > incident.last_seq) return list;
     const others = list.incidents.filter((i) => i.id !== incident.id);
     return { ...list, incidents: isActive(incident) ? [...others, incident] : others };
   });

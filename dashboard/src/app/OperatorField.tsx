@@ -18,8 +18,8 @@ export function OperatorField({ operator, folded, open, onOpenChange, onSaved }:
     const name = String(form.get('operator') ?? '').trim();
     if (name === '') return;
     setPreferences({ operator: name });
-    onOpenChange(false);
     onSaved(name);
+    onOpenChange(false);
   };
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>

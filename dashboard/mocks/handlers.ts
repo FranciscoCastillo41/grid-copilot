@@ -1,6 +1,6 @@
 import { HttpResponse, http } from 'msw/http';
 import type { components } from '@/gen/alerts-api';
-import { flood, logged, many, NOW, plant, shift, tags } from './data';
+import { flood, logged, many, NOW, plant, resolved, shift, tags } from './data';
 
 type Schemas = components['schemas'];
 type Incident = Schemas['Incident'];
@@ -11,6 +11,7 @@ export const scenarios = [
   'empty',
   'loading',
   'error',
+  'incidents-down',
   'stale',
   'ack-refused',
   'many',
@@ -26,7 +27,7 @@ const problem = (status: number, code: Schemas['Problem']['code'], detail: strin
 const incidentsOf = (scenario: Scenario): Incident[] => {
   if (scenario === 'flood') return flood();
   if (scenario === 'many') return many(5000);
-  return scenario === 'empty' ? [] : shift();
+  return scenario === 'empty' ? [] : [...shift(), resolved()];
 };
 
 /** A small in-memory alert service that follows alerts_api.v1: enough to act on alarms and watch the stream. */
@@ -51,7 +52,9 @@ export function createHandlers(scenario: Scenario, origin = '') {
   return [
     http.get(`${api}/incidents`, async ({ request }) => {
       if (scenario === 'loading') await new Promise(() => {});
-      if (scenario === 'error') return problem(500, 'store_error', 'the incident store is unavailable');
+      if (scenario === 'error' || scenario === 'incidents-down') {
+        return problem(500, 'store_error', 'the incident store is unavailable');
+      }
       const status = new URL(request.url).searchParams.get('status');
       const found = [...incidents.values()]
         .filter((i) => status === null || i.status === status)

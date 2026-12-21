@@ -1,7 +1,7 @@
 .list {
   flex: none;
   margin: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border-top: 1px solid var(--border-strong);
   list-style: none;
 }

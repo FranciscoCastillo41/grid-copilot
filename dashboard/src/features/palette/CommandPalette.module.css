@@ -30,13 +30,17 @@
 
 .input {
   flex: none;
-  padding: var(--space-4);
+  margin: var(--space-2) var(--space-2) 0;
+  padding: var(--space-2);
   border: 0;
-  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   background: none;
   color: var(--text-primary);
   font: var(--type-title-size) / var(--type-title-line) var(--font-family-sans);
-  outline: none;
+}
+
+.input:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
 }
 
 .input::placeholder {
@@ -55,6 +59,7 @@
 }
 
 .option {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -66,7 +71,16 @@
 
 .option[aria-selected="true"] {
   background: var(--bg-selected);
-  box-shadow: inset var(--stroke-bar) 0 var(--accent);
+}
+
+/* The one Enter would run: never told apart by its background alone. */
+.option[aria-selected="true"]::before {
+  position: absolute;
+  inset: var(--space-1-5) auto var(--space-1-5) 0;
+  width: var(--stroke-bar);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  content: "";
 }
 
 .detail {

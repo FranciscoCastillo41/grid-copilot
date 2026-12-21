@@ -1,20 +1,22 @@
+import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { isSectionKey, type SectionKey } from '@/lib/feed';
-import { plantFreshness } from '@/lib/freshness';
 import { alarmKey } from '@/lib/incidents';
 import type { Command } from '@/lib/shortcuts';
 import { shortcuts } from '@/lib/shortcuts';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
-import { useNow } from '@/ui/useNow';
 import styles from './Nav.module.css';
 import { NavItem } from './NavItem';
 
 type Schemas = components['schemas'];
 type Props = {
-  plants: readonly Schemas['Plant'][];
-  answeredAt: number;
-  incidents: readonly Schemas['Incident'][];
+  plants: UseQueryResult<Schemas['Plant'][]>;
+  stalePlants: ReadonlySet<string>;
+  /** Undefined until the list has been read: then no count is shown, because "0" would be a claim. */
+  incidents: readonly Schemas['Incident'][] | undefined;
+  /** The list holds only the newest cleared alarms. */
+  moreCleared: boolean;
   view: SectionKey | null;
   plant: string | null;
   folded: boolean;
@@ -33,9 +35,8 @@ const VIEWS = [
 
 /** The sidebar: alarm views with counts, every plant with its worst alarm and data health, who is on shift. */
 export function Nav(props: Props) {
-  const { plants, answeredAt, incidents, view, plant: chosen, folded, handlers, onView, onPlant } = props;
-  const now = useNow();
-  const active = incidents.filter((i) => isSectionKey(i.status));
+  const { plants, stalePlants, incidents, moreCleared, view, plant: chosen, folded, handlers } = props;
+  const active = incidents?.filter((i) => isSectionKey(i.status));
   return (
     <nav className={`${styles.nav} ${folded ? styles.folded : ''}`} aria-label="Console">
       <NavItem icon="search" label="Search" shortcut={shortcuts.palette.keys} onClick={handlers.palette} />
@@ -47,40 +48,47 @@ export function Nav(props: Props) {
       />
       <h2 className={styles.heading}>Alarms</h2>
       {VIEWS.map(({ view: target, label, icon }) => {
-        const count = target === null ? active.length : active.filter((i) => i.status === target).length;
+        const count = target === null ? active?.length : active?.filter((i) => i.status === target).length;
+        const more = moreCleared && (target === null || target === 'cleared') ? '+' : '';
         return (
           <NavItem
             key={label}
             icon={icon}
             label={label}
             current={chosen === null && view === target}
-            onClick={() => onView(target)}
+            onClick={() => props.onView(target)}
           >
-            <span className={styles.count}>{count}</span>
+            {count === undefined ? null : (
+              <span className={styles.count}>
+                {count}
+                {more}
+              </span>
+            )}
           </NavItem>
         );
       })}
       <h2 className={styles.heading}>Plants</h2>
+      {plants.data ? null : (
+        <p className={styles.note}>
+          {plants.isError ? <AlarmGlyph alarm="stale" /> : null}
+          <span className={styles.label}>{plants.isError ? 'Not loaded' : 'Loading'}</span>
+        </p>
+      )}
       <ul className={styles.plants}>
-        {plants.map((plant) => {
-          const going = active.filter((i) => i.plant === plant.id && i.status !== 'cleared');
+        {plants.data?.map((plant) => {
+          const going = active?.filter((i) => i.plant === plant.id && i.status !== 'cleared') ?? [];
           const worst = going.find((i) => i.severity === 'high') ?? going[0];
-          const stale = plantFreshness(plant, answeredAt, now).kind === 'stale';
           return (
             <li key={plant.id}>
               <NavItem
                 icon="plant"
+                mark={worst ? <AlarmGlyph alarm={alarmKey(worst.severity)} /> : undefined}
                 label={plant.id}
                 current={chosen === plant.id}
-                onClick={() => onPlant(plant.id)}
+                onClick={() => props.onPlant(plant.id)}
               >
-                {stale ? <AlarmGlyph alarm="stale" /> : null}
-                {worst ? (
-                  <>
-                    <AlarmGlyph alarm={alarmKey(worst.severity)} />
-                    <span className={styles.count}>{going.length}</span>
-                  </>
-                ) : null}
+                {stalePlants.has(plant.id) ? <AlarmGlyph alarm="stale" /> : null}
+                {going.length > 0 ? <span className={styles.count}>{going.length}</span> : null}
               </NavItem>
             </li>
           );

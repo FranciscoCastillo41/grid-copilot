@@ -12,6 +12,8 @@ type Screen = {
 };
 
 const FIRST = '/?incident=000000000000000000000069';
+const STALE = '/?incident=000000000000000000000067';
+const CLEARED = '/?incident=000000000000000000000066';
 const screens: readonly Screen[] = [
   { name: 'incident', scenario: 'shift', url: FIRST, ready: 'Opened, low' },
   { name: 'plants', scenario: 'shift', ready: 'Data ended' },
@@ -20,7 +22,37 @@ const screens: readonly Screen[] = [
   { name: 'empty', scenario: 'empty', ready: 'No active alarms.' },
   { name: 'loading', scenario: 'loading', ready: 'Alarms' },
   { name: 'stale', scenario: 'stale', ready: 'STALE' },
-  { name: 'error', scenario: 'error', ready: 'Alarms could not be loaded' },
+  { name: 'error', scenario: 'error', ready: 'Plants could not be loaded' },
+  { name: 'incidents-down', scenario: 'incidents-down', ready: 'Alarms could not be loaded' },
+  {
+    name: 'stale-incident',
+    scenario: 'stale',
+    url: STALE,
+    ready: 'Since 21 Dec 2026, 14:26:56, plant time.',
+  },
+  { name: 'cleared', scenario: 'shift', url: CLEARED, ready: 'Escalated to high' },
+  {
+    name: 'folded',
+    scenario: 'stale',
+    url: FIRST,
+    ready: 'Opened, low',
+    act: (page) => page.keyboard.press('['),
+  },
+  {
+    name: 'burst-open',
+    scenario: 'flood',
+    ready: 'Boiler: 10 alarms',
+    act: async (page) => {
+      await page.getByRole('button', { name: /Boiler: 10 alarms/ }).click();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    name: 'operator',
+    scenario: 'shift',
+    ready: 'Data ended',
+    act: (page) => page.getByRole('button', { name: 'Operator: Francisco' }).click(),
+  },
   {
     name: 'ack-refused',
     scenario: 'ack-refused',
@@ -55,8 +87,8 @@ for (const theme of ['light', 'dark'] as const) {
         await page.evaluate(() => document.fonts.ready);
         await expect(page).toHaveScreenshot(`${name}-${theme}.png`, {
           // The retry countdown is real time.
-          mask: [page.getByText(/^Since /)],
-          maxDiffPixelRatio: 0.002,
+          mask: [page.getByText(/^Since .*Retrying/)],
+          maxDiffPixels: 20,
         });
         const { violations } = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
@@ -76,6 +108,15 @@ test.describe('narrow', () => {
   }) => {
     await open(page, 'shift', FIRST);
     await expect(page.getByText('Opened, low')).toBeVisible();
-    await expect(page).toHaveScreenshot('incident-1280.png', { maxDiffPixelRatio: 0.002 });
+    await expect(page).toHaveScreenshot('incident-1280.png', { maxDiffPixels: 20 });
+  });
+});
+
+test.describe('below the supported width', () => {
+  test.use({ viewport: { width: 1024, height: 800 } });
+  test('the panes stack and nothing is hidden', async ({ page }) => {
+    await open(page, 'shift', FIRST);
+    await expect(page.getByText('Opened, low')).toBeVisible();
+    await expect(page).toHaveScreenshot('incident-1024.png', { maxDiffPixels: 20, fullPage: true });
   });
 });

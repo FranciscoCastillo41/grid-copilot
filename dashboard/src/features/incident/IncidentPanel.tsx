@@ -1,9 +1,9 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { whatHappened } from '@/lib/describe';
 import { alarmKey, processName, topTag } from '@/lib/incidents';
 import { shortcuts } from '@/lib/shortcuts';
-import { formatDateTime } from '@/lib/time';
+import { formatDuration, formatMoment } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
 import { Button } from '@/ui/Button';
 import { Message } from '@/ui/Message';
@@ -15,8 +15,10 @@ type Schemas = components['schemas'];
 type Props = {
   incident: Schemas['Incident'];
   tags: ReadonlyMap<string, Schemas['Tag']> | undefined;
-  /** The plant's own time, or null while unknown. */
+  /** The plant's own time, or null while unknown or frozen: nothing may be counted from it then. */
   now: number | null;
+  /** Said above everything else when what follows may be out of date. */
+  warning: ReactNode;
   headingRef: Ref<HTMLHeadingElement>;
   onAcknowledge: () => void;
 };
@@ -24,7 +26,7 @@ type Props = {
 const PRIORITY = { high: 'HIGH', low: 'LOW' } as const;
 const states = (incident: Schemas['Incident']) =>
   ({
-    open: 'New, nobody has acknowledged it',
+    open: 'Not acknowledged',
     acknowledged: `Acknowledged by ${incident.acknowledged_by ?? 'an operator'}`,
     cleared: incident.acknowledged
       ? `Cleared, acknowledged by ${incident.acknowledged_by ?? 'an operator'}`
@@ -33,9 +35,11 @@ const states = (incident: Schemas['Incident']) =>
   })[incident.status];
 
 /** One incident: what happened, where, and what has been done about it (DESIGN.md 8.3). */
-export function IncidentPanel({ incident, tags, now, headingRef, onAcknowledge }: Props) {
+export function IncidentPanel({ incident, tags, now, warning, headingRef, onAcknowledge }: Props) {
   const tag = topTag(incident);
-  const readings = incident.evidence?.top_tags ?? [];
+  const { evidence } = incident;
+  const readings = evidence?.top_tags ?? [];
+  const until = incident.end_ts_ms ?? now;
   return (
     <section className={styles.panel} aria-label="Incident">
       <header className={styles.header}>
@@ -48,19 +52,21 @@ export function IncidentPanel({ incident, tags, now, headingRef, onAcknowledge }
           <p className={styles.meta}>
             {incident.plant} · {processName(tag)} · since{' '}
             <time dateTime={new Date(incident.start_ts_ms).toISOString()}>
-              {formatDateTime(incident.start_ts_ms)}
+              {formatMoment(incident.start_ts_ms, now)}
             </time>
+            {until === null
+              ? ''
+              : ` (${incident.end_reason === undefined ? '' : 'lasted '}${formatDuration(until - incident.start_ts_ms)})`}
           </p>
           <p className={styles.meta}>{states(incident)}</p>
         </div>
-        <Button
-          shortcut={shortcuts.acknowledge.keys}
-          disabled={incident.acknowledged || incident.status !== 'open'}
-          onClick={onAcknowledge}
-        >
-          Acknowledge
-        </Button>
+        {incident.status === 'open' ? (
+          <Button shortcut={shortcuts.acknowledge.keys} onClick={onAcknowledge}>
+            Acknowledge
+          </Button>
+        ) : null}
       </header>
+      {warning}
       <div className={styles.body}>
         <section>
           <h3 className={styles.heading}>What happened</h3>
@@ -68,15 +74,19 @@ export function IncidentPanel({ incident, tags, now, headingRef, onAcknowledge }
         </section>
         <section>
           <h3 className={styles.heading}>Where</h3>
-          {readings.length > 0 ? (
-            <TagReadings readings={readings} tags={tags} />
+          {evidence && readings.length > 0 ? (
+            <TagReadings
+              readings={readings}
+              at={evidence.from_ts_ms + (evidence.scores.length - 1) * 1000}
+              tags={tags}
+            />
           ) : (
             <Message>The detector had no score at that second, so no tag stands out.</Message>
           )}
         </section>
         <section>
           <h3 className={styles.heading}>History</h3>
-          <History id={incident.id} />
+          <History id={incident.id} now={now} />
         </section>
       </div>
     </section>

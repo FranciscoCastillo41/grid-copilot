@@ -30,7 +30,7 @@ and published studies, because the ISA and EEMUA standards themselves are paywal
 | **5 Log** | Write it down | **Verdict** and **Resolve**, with the log entry already drafted from the facts; the operator edits it and it is stored in the append-only incident log | `V`, `R` | ≤ 10 s |
 | **6 Hand over** | What does the next shift need to know? | **Handover**: still in alarm, waiting to be resolved, suspected cyber, data problems, what was closed | `G` `H` | One page, copied or printed |
 
-Fleet (`G` `F`) is the step before the loop: which plant needs me, and is its data arriving?
+The overview (`G` `O`) is the step before the loop: which plant needs me, and is its data arriving?
 
 ## 3. Screens
 
@@ -39,7 +39,7 @@ Fleet (`G` `F`) is the step before the loop: which plant needs me, and is its da
 ```
 ┌ nav ───┬ alarm feed ───────────┬ incident ────────────────────────┬ copilot ──────────────┐
 │ Alarms │ New 2                 │ [1] HIGH  P1_FT03 …     A  V  R  │ Likely sensor fault   │
-│ Fleet  │ ▌[1] P1_FT03 Return…  │ What happened (one sentence)     │ medium confidence     │
+│ Overv… │ ▌[1] P1_FT03 Return…  │ What happened (one sentence)     │ medium confidence     │
 │ Hand…  │ ▌[2] P2_VT01 Turbi…   │ Where: tag  value  ▁▁█▁  +7.5 σ  │ Evidence              │
 │        │ Acknowledged 1        │ Trend: score against its line    │ Seen before: 14 Dec … │
 │ plants │  [1] P1_LIT01 …       │ History                          │ Checks 1 2 3          │
@@ -87,9 +87,9 @@ shift needs them: data problems, still in alarm, cleared but not resolved, suspe
 outgoing operator adds notes and ticks a short checklist, then copies or prints it. The alert API has no place to
 store a handover, so the page says plainly that the notes stay on this computer until copied.
 
-### 3.4 Fleet (`/fleet`)
+### 3.4 Overview (no incident selected)
 
-One card per plant: alarms by priority, data freshness, alarm line, and whether anything is in alarm. No actions.
+One line per plant: alarms by priority, data freshness, alarm line, and whether anything is in alarm. No actions.
 
 ## 4. Speed
 
@@ -121,6 +121,7 @@ actions are stamped by the server in wall-clock time and shown as such.
 | Gap | Now | Next |
 |---|---|---|
 | No tag history: an alarm carries each top tag's reading at that second, and 60 s of score | Show those readings and the score trend; never draw a tag trend that was not measured | A read-only history window (contract 1.2, own ADR and PR), then tag trends and the plant mimic |
+| No time zone per plant | Times are in the browser's time zone | Add it to `/plants` with the next contract change |
 | No place to store a handover | Copy or print | Only if it proves useful |
 | No message delivery to the field or OT security | Prepare the text; a person sends it | Out of scope: the console is advisory |
 
@@ -130,4 +131,4 @@ actions are stamped by the server in wall-clock time and shown as such.
 2. Incident, copilot, similar incidents, acknowledge, verdict, resolve, field message and OT security pack.
 3. History window in the alert service (contract 1.2, ADR).
 4. Live trends, tag view and plant mimic.
-5. Handover, fleet, end-to-end and performance tests against the real service, screenshots and recording.
+5. Handover, overview, end-to-end and performance tests against the real service, screenshots and recording.

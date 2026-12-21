@@ -21,9 +21,16 @@ const hex = (bytes: number) =>
 
 type Options = { body?: unknown; signal?: AbortSignal | undefined };
 
-/** Sends one request with a fresh W3C trace id; a refusal becomes an ApiError with the service's own reason. */
-export async function send(path: string, headers: Record<string, string>, options: Options) {
-  const requestId = hex(16);
+/** A W3C trace id for one request, sent as `traceparent` and shown to the operator if it fails. */
+export const newRequestId = (): string => hex(16);
+
+/** Sends one request; a refusal becomes an ApiError with the service's own reason. */
+export async function send(
+  path: string,
+  requestId: string,
+  headers: Record<string, string>,
+  options: Options,
+): Promise<Response> {
   const { body, signal } = options;
   try {
     const response = await fetch(`/api${path}`, {
@@ -32,8 +39,11 @@ export async function send(path: string, headers: Record<string, string>, option
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(signal ? { signal } : {}),
     });
-    if (response.ok) return { response, requestId };
+    if (response.ok) return response;
     const problem = problemSchema.safeParse(await response.json().catch(() => null));
+    if (problem.success && problem.data.code === 'forbidden') {
+      throw new ApiError('This console is not allowed to do that', problem.data.code, requestId);
+    }
     if (problem.success) throw new ApiError(problem.data.detail, problem.data.code, requestId);
     throw new ApiError(`The alert service answered ${response.status}`, 'http_error', requestId);
   } catch (error) {
@@ -47,12 +57,13 @@ export async function request<T>(path: string, schema: z.ZodType<T>, options: Op
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   const headers = options.body === undefined ? {} : { 'Content-Type': 'application/json' };
-  const { response, requestId } = await send(path, headers, { ...options, signal }).catch(
-    (error: unknown) => {
-      if (timeout.aborted) throw new ApiError('The alert service did not answer within 10 s', 'timeout', '');
-      throw error;
-    },
-  );
+  const requestId = newRequestId();
+  const response = await send(path, requestId, headers, { ...options, signal }).catch((error: unknown) => {
+    if (timeout.aborted) {
+      throw new ApiError('The alert service did not answer within 10 s', 'timeout', requestId);
+    }
+    throw error;
+  });
   const parsed = schema.safeParse(await response.json().catch(() => null));
   if (parsed.success) return parsed.data;
   const where = parsed.error.issues[0]?.path.join('.') ?? '';

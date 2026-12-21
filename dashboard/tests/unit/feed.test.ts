@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { density } from '@/gen/tokens';
 import {
   buildFeed,
   type FeedRow,
@@ -8,6 +9,7 @@ import {
   nextNew,
   recentCount,
 } from '@/lib/feed';
+import { scrollShift } from '@/lib/scroll';
 import { flood, incident, NOW, shift } from '../../mocks/data';
 
 const clocks = new Map([
@@ -75,6 +77,25 @@ describe('recentCount', () => {
     expect(isBurst(recentCount(flood(), clocks))).toBe(true);
     expect(isBurst(recentCount(shift(), clocks))).toBe(false);
     expect(recentCount(flood(), new Map([['hai-01', NOW + 3_600_000]]))).toBe(0);
+  });
+});
+
+describe('scrollShift', () => {
+  const before = buildFeed(shift(), calm);
+  const extra = incident({
+    id: 1,
+    status: 'open',
+    severity: 'high',
+    openedMinutesAgo: 0,
+    peak: 9,
+    readings: [],
+  });
+  const after = buildFeed([...shift(), extra], calm);
+
+  it('keeps the row under the pointer still when an alarm lands above it, and stays at the top otherwise', () => {
+    const pointed = before[2]?.key ?? null;
+    expect(scrollShift(before, after, 0, pointed)).toBe(density['row.feed']);
+    expect(scrollShift(before, after, 0, null)).toBe(0);
   });
 });
 

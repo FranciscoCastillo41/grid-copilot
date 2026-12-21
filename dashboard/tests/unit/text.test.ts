@@ -31,7 +31,7 @@ it('shows readings at a precision an operator can use', () => {
     '4.21',
     '-0.50',
   ]);
-  expect([8.18, -0.4, 4000].map(formatSigma)).toEqual(['+8.2 σ', '−0.4 σ', '+>99 σ']);
+  expect([8.18, -0.4, 4000].map(formatSigma)).toEqual(['+8.2 σ', '−0.4 σ', '>+99 σ']);
 });
 
 describe('deviation', () => {
@@ -57,7 +57,7 @@ describe('whatHappened', () => {
 
   it('uses the alert numbers and the plant clock', () => {
     expect(whatHappened(open, NOW)).toBe(
-      'The anomaly score peaked at 8.42, 2.9 times its alarm line of 2.95. It has been in alarm for 2 min.',
+      'The anomaly score peaked at 8.42, 2.9 times its alarm line of 2.95. It is still in alarm.',
     );
     expect(whatHappened(open, null)).toBe(
       'The anomaly score peaked at 8.42, 2.9 times its alarm line of 2.95.',
@@ -87,6 +87,7 @@ it('writes the log in words', () => {
   });
   expect(done.events?.map(describeEvent)).toEqual([
     'Opened, low',
+    'Escalated to high',
     'Acknowledged by Dana',
     'Cleared: score back below the line',
   ]);

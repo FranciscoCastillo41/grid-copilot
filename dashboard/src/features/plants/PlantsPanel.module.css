@@ -1,6 +1,8 @@
 .table {
-  width: calc(100% - 2 * var(--space-3));
-  margin: 0 var(--space-3);
+  width: calc(100% - 2 * var(--space-4));
+  margin: 0 var(--space-4);
+  /* Fixed: columns must not move when an alarm arrives. */
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
 }

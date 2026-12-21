@@ -20,5 +20,9 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** Something derived from the wall clock; the component renders again only when the answer changes. */
+export const useNowSelect = <T extends string | number | boolean>(select: (now: number) => T): T =>
+  useSyncExternalStore(subscribe, () => select(now));
+
 /** Wall-clock time, one tick a second shared by the whole page. For freshness only: alarm ages use plant time. */
-export const useNow = (): number => useSyncExternalStore(subscribe, () => now);
+export const useNow = (): number => useNowSelect((at) => at);

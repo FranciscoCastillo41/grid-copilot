@@ -3,8 +3,6 @@
   flex-direction: column;
   min-width: 0;
   height: 100%;
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
 }
 
 .header {
@@ -13,7 +11,7 @@
   align-items: start;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-1-5) var(--space-4) var(--space-4);
 }
 
 .titles {
@@ -26,7 +24,8 @@
   align-items: center;
   gap: var(--space-1) var(--space-2);
   margin: 0;
-  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--font-family-sans);
+  font:
+    var(--type-heading-weight) var(--type-heading-size) / var(--type-heading-line) var(--font-family-display);
 }
 
 .priority {
@@ -46,7 +45,7 @@
 
 .body {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-6);
   align-content: start;
   flex: 1;
   min-height: 0;
@@ -55,8 +54,9 @@
 }
 
 .heading {
-  margin: 0 0 var(--space-2);
-  font: var(--type-title-weight) var(--type-title-size) / var(--type-title-line) var(--font-family-sans);
+  margin: 0 0 var(--space-1);
+  color: var(--text-secondary);
+  font: var(--font-weight-medium) var(--type-small-size) / var(--type-small-line) var(--font-family-sans);
 }
 
 .prose {

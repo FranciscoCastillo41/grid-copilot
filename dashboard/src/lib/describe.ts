@@ -21,7 +21,7 @@ export function whatHappened(incident: Incident, now: number | null): string {
     stream_gap: `It was in alarm for ${lasted}, then the data stopped. Nobody knows whether it recovered.`,
     model_changed: `It was in alarm for ${lasted}, then closed because the detector was replaced.`,
   };
-  const state = incident.end_reason ? ending[incident.end_reason] : `It has been in alarm for ${lasted}.`;
+  const state = incident.end_reason ? ending[incident.end_reason] : 'It is still in alarm.';
   return `${peak} ${state}${reopened}`;
 }
 

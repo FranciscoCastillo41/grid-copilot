@@ -15,7 +15,8 @@ import styles from './PlantsPanel.module.css';
 type Schemas = components['schemas'];
 type Props = {
   plants: UseQueryResult<Schemas['Plant'][]>;
-  incidents: readonly Schemas['Incident'][];
+  /** Undefined until the list has been read. */
+  incidents: readonly Schemas['Incident'][] | undefined;
 };
 
 /** Every plant at a glance: alarms still going, by priority, and whether its data is arriving. */
@@ -35,7 +36,7 @@ export function PlantsPanel({ plants, incidents }: Props) {
       </Panel>
     );
   }
-  const inAlarm = incidents.filter((i) => i.status === 'open' || i.status === 'acknowledged');
+  const inAlarm = incidents?.filter((i) => i.status === 'open' || i.status === 'acknowledged');
   return (
     <Panel title="Plants">
       {plants.isError ? (
@@ -55,7 +56,7 @@ export function PlantsPanel({ plants, incidents }: Props) {
           </thead>
           <tbody>
             {plants.data.map((plant) => {
-              const own = inAlarm.filter((i) => i.plant === plant.id);
+              const own = (inAlarm ?? []).filter((i) => i.plant === plant.id);
               const high = own.filter((i) => i.severity === 'high').length;
               const low = own.length - high;
               return (
@@ -73,7 +74,7 @@ export function PlantsPanel({ plants, incidents }: Props) {
                           <AlarmGlyph alarm="p2" /> {low} low
                         </span>
                       ) : null}
-                      {own.length === 0 ? 'None' : null}
+                      {inAlarm === undefined ? 'Unknown' : own.length === 0 ? 'None' : null}
                     </span>
                   </td>
                   <td>

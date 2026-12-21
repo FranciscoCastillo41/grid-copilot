@@ -12,6 +12,11 @@
   font-weight: var(--font-weight-semibold);
 }
 
+/* The triangle is narrow where the mark sits: a smaller mark keeps clear of its sides. */
+.glyph .triangle {
+  font-size: calc(0.8 * var(--type-micro-size));
+}
+
 .p1 {
   fill: var(--alarm-p1);
 }

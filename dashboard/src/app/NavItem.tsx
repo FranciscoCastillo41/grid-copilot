@@ -9,12 +9,14 @@ type Props = {
   onClick: () => void;
   current?: boolean;
   shortcut?: string;
-  /** Right-hand side: a count, an alarm mark. */
+  /** An alarm mark, in place of the icon. */
+  mark?: ReactNode;
+  /** Right-hand side: a count, a stale mark. */
   children?: ReactNode;
 };
 
 /** One line of the sidebar. Folded, only the icon shows; the label stays as its tooltip and accessible name. */
-export function NavItem({ icon, label, onClick, current = false, shortcut, children }: Props) {
+export function NavItem({ icon, label, onClick, current = false, shortcut, mark, children }: Props) {
   return (
     <button
       type="button"
@@ -23,7 +25,7 @@ export function NavItem({ icon, label, onClick, current = false, shortcut, child
       onClick={onClick}
       {...(current ? { 'aria-current': 'page' as const } : {})}
     >
-      <Icon name={icon} />
+      {mark ?? <Icon name={icon} />}
       <span className={styles.label}>{label}</span>{' '}
       {shortcut ? (
         <span className={styles.hint} aria-hidden="true">

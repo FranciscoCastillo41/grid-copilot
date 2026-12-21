@@ -26,5 +26,9 @@ const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', y
 /** 24-hour local time with seconds: "13:21:42". */
 export const formatClock = (ts: number): string => clock.format(ts);
 
+/** The clock time, with the date in front when `ts` is not on the same day as `reference`. */
+export const formatMoment = (ts: number, reference: number | null): string =>
+  reference !== null && day.format(ts) === day.format(reference) ? formatClock(ts) : formatDateTime(ts);
+
 /** "13 Sept 2020, 13:21:42". */
 export const formatDateTime = (ts: number): string => `${day.format(ts)}, ${clock.format(ts)}`;

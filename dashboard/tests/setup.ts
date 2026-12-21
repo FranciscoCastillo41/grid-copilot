@@ -9,6 +9,7 @@ Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true
 window.matchMedia = (media) =>
   Object.assign(new EventTarget(), { matches: true, media }) as unknown as MediaQueryList;
 Element.prototype.scrollTo = () => {};
+window.scrollTo = () => {};
 Element.prototype.scrollIntoView = () => {};
 
 afterEach(() => {

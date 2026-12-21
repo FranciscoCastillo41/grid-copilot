@@ -15,7 +15,7 @@ const NAMES = {
 
 const SHAPES = {
   square: <rect x="1" y="1" width="14" height="14" rx="2" />,
-  triangle: <path d="M8 1 15.5 15H.5Z" />,
+  triangle: <path d="M8 0 16 16H0Z" />,
   'dashed-circle': <circle cx="8" cy="8" r="7" strokeDasharray="2.5 1.5" />,
 } as const;
 
@@ -30,7 +30,7 @@ export function AlarmGlyph({ alarm, cleared = false }: Props) {
       aria-label={cleared ? `${NAMES[alarm]}, cleared` : NAMES[alarm]}
     >
       {SHAPES[shape]}
-      <text x="8" y={shape === 'triangle' ? 13 : 12} textAnchor="middle">
+      <text x="8" y={shape === 'triangle' ? 14 : 12} textAnchor="middle" className={styles[shape]}>
         {mark}
       </text>
     </svg>

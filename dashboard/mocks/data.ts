@@ -118,17 +118,19 @@ export function incident(spec: Spec): Incident {
       ),
       top_tags: spec.readings,
     },
-    last_seq: seq + 2,
+    last_seq: seq + 3,
     resolved: spec.status === 'resolved',
     explanations: 0,
     ...(cleared ? { end_ts_ms: end, end_reason: 'below_line' as const } : {}),
     ...(spec.acknowledgedBy === undefined ? {} : { acknowledged_by: spec.acknowledgedBy }),
   };
   const events = [logged(base, 'opened', seq, opened, { severity: 'low' })];
+  // As in the service: every alarm opens low, and becomes high when its score keeps climbing.
+  if (spec.severity === 'high') events.push(logged(base, 'escalated', seq + 1, opened + 20_000));
   if (spec.acknowledgedBy !== undefined) {
-    events.push(logged(base, 'acknowledged', seq + 1, opened + MINUTE, { operator: spec.acknowledgedBy }));
+    events.push(logged(base, 'acknowledged', seq + 2, opened + MINUTE, { operator: spec.acknowledgedBy }));
   }
-  if (cleared) events.push(logged(base, 'cleared', seq + 2, end, { reason: 'below_line' }));
+  if (cleared) events.push(logged(base, 'cleared', seq + 3, end, { reason: 'below_line' }));
   return { ...base, events };
 }
 
@@ -171,6 +173,20 @@ export const shift = (): Incident[] => [
     readings: speed,
   }),
 ];
+
+/** From the day before: not in the feed, but a link to it still works. */
+export const resolved = (): Incident => ({
+  ...incident({
+    id: 100,
+    status: 'resolved',
+    severity: 'high',
+    openedMinutesAgo: 1700,
+    peak: 6.2,
+    readings: flow,
+    acknowledgedBy: 'Dana',
+  }),
+  resolved_by: 'Dana',
+});
 
 /** An alarm flood: 14 alarms in 10 minutes, most of them from one boiler. */
 export const flood = (): Incident[] => [

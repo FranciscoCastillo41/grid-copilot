@@ -4,7 +4,9 @@ import { activeIncidentsQuery } from '@/api/incidents';
 import { plantsQuery, tagsQuery } from '@/api/plants';
 import type { components } from '@/gen/alerts-api';
 import { buildFeed, isBurst, matchesFilter, recentCount, type SectionKey } from '@/lib/feed';
+import { plantFreshness } from '@/lib/freshness';
 import { plantClocks } from '@/lib/incidents';
+import { useNowSelect } from '@/ui/useNow';
 
 type Incident = components['schemas']['Incident'];
 type Tag = components['schemas']['Tag'];
@@ -33,6 +35,13 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
       ),
   });
   const incidents = active.data?.incidents;
+  const staleIds = useNowSelect((now) =>
+    (plants.data ?? [])
+      .filter((plant) => plantFreshness(plant, plants.dataUpdatedAt, now).kind === 'stale')
+      .map((plant) => plant.id)
+      .join('\n'),
+  );
+  const stalePlants = useMemo<ReadonlySet<string>>(() => new Set(staleIds.split('\n')), [staleIds]);
   const clocks = useMemo(() => plantClocks(plants.data ?? []), [plants.data]);
   const recent = useMemo(() => recentCount(incidents ?? [], clocks), [incidents, clocks]);
   const burst = isBurst(recent);
@@ -53,8 +62,11 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
 
   return {
     active,
-    incidents: incidents ?? [],
+    /** Undefined until the list has been read once: unknown is not the same as none. */
+    incidents,
+    moreCleared: active.data?.moreCleared ?? false,
     plants,
+    stalePlants,
     clocks,
     tags,
     rows,
