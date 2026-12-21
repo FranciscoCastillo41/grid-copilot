@@ -18,6 +18,8 @@ from typing import Any, Protocol
 import httpx2
 from pydantic import JsonValue
 
+from grid_copilot.quarantine import quarantine
+
 PROCESS_BY_PREFIX = {
     "P1": "P1 boiler",
     "P2": "P2 turbine",
@@ -133,6 +135,8 @@ class ToolResult:
     data: Any = None
     error: str | None = None
     latency_ms: float = 0.0
+    # Text in the result that looked like instructions and was replaced before any model saw it.
+    withheld: list[str] = field(default_factory=lambda: [])
 
 
 @dataclass
@@ -155,7 +159,7 @@ class Toolbox:
         start = time.monotonic()
         res = ToolResult(id=f"T{len(self.results) + 1}", tool=tool, args=args, ok=True)
         try:
-            res.data = fn(self, args)
+            res.data, res.withheld = quarantine(fn(self, args))
         except ToolError as e:
             res.ok, res.error = False, str(e)
         except (KeyError, TypeError, ValueError, IndexError) as e:

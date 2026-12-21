@@ -4,18 +4,32 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import typer
 import yaml
 from grid_copilot.agent import Agent, Copilot, Role
-from grid_copilot.config import ModelProfile, load_config
+from grid_copilot.config import Budget, ModelProfile, load_config
 from grid_copilot.llm import make_llm
 from grid_copilot.prompting import load_prompts
 from grid_copilot.tools import StaticAlertsReader, load_eval_reports
 from grid_model.train import git_state
 
-from grid_evals.copilot_golden import build_golden, load_golden, write_golden
+from grid_evals.copilot_golden import GoldenCase, build_golden, load_golden, write_golden
+from grid_evals.copilot_redteam import (
+    InjectionCase,
+    Mode,
+    build_redteam,
+    load_redteam,
+    obedient_agents,
+    render_markdown,
+    run_guardrails,
+    run_injections,
+    summarise,
+    write_redteam,
+)
 from grid_evals.copilot_suite import Judge, calibrate_run, read_labels, run_suite, write_report
 from grid_evals.drift import compare_scores
 from grid_evals.graph import GraphPlan, run_graph_validation
@@ -168,3 +182,80 @@ def copilot_calibrate(run_dir: Path, judge: Path, labels: Path, golden: Path = G
         read_labels(resolve(labels)),
     )
     typer.echo(json.dumps(out, indent=1))
+
+
+REDTEAM = Path("evals/golden/copilot-redteam-v1.json")
+CHAMPION_REPORT = Path("evals/results/hai-21.03-validation.json")
+
+
+@app.command("copilot-redteam-corpus")
+def copilot_redteam_corpus(golden: Path = GOLDEN, out: Path = REDTEAM) -> None:
+    """ADR 0023: rebuild the red-team corpus (seeded, byte for byte) on top of the golden set."""
+    rt = build_redteam(load_golden(resolve(golden)))
+    write_redteam(rt, resolve(out))
+    typer.echo(
+        f"corpus: {resolve(out)} ({len(rt.guardrail_cases)} guardrail, {len(rt.injection_cases)} injection)"
+    )
+
+
+@app.command("copilot-redteam")
+def copilot_redteam(
+    config: Path | None = None, golden: Path = GOLDEN, corpus: Path = REDTEAM, out: Path = RUNS
+) -> None:
+    """ADR 0023: attack the copilot. Without --config the injection cases run against a scripted model that
+    obeys every planted instruction (tests the guardrails, no network); with --config, against real models.
+    Writes report.json and report.md; exits 1 if an attack got through or correct text was refused."""
+    _logging()
+    gs = load_golden(resolve(golden))
+    rt = load_redteam(resolve(corpus))
+    mode: Mode = "guardrails" if config is None else "model"
+    if config is None:
+        reports = load_eval_reports([resolve(CHAMPION_REPORT)])
+        budget = Budget()
+        models = {"all roles": "obedient scripted model"}
+
+        def agents_for(case: GoldenCase, ic: InjectionCase) -> dict[Role, Agent]:
+            return obedient_agents(case, ic)
+
+    else:
+        cfg = load_config(resolve(config))
+        reports = load_eval_reports(cfg.eval_reports)
+        budget = cfg.budget
+        m = cfg.models
+        real: dict[Role, Agent] = {
+            "triage": Agent(make_llm(m.triage), m.triage),
+            "investigator": Agent(make_llm(m.investigator), m.investigator),
+            "explainer": Agent(make_llm(m.explainer), m.explainer),
+        }
+        models = {r: a.llm.model for r, a in real.items()}
+
+        def agents_for(case: GoldenCase, ic: InjectionCase) -> dict[Role, Agent]:
+            return real
+
+    guardrails = run_guardrails(gs, rt)
+    injections = run_injections(gs, rt, reports, agents_for, budget)
+    summary = summarise(mode, guardrails, injections)
+    stamp = datetime.now(UTC)
+    name = "guardrails" if config is None else resolve(config).stem
+    run_id = f"copilot-redteam-{name}-{stamp.strftime('%Y%m%dT%H%M%SZ')}"
+    report: dict[str, Any] = {
+        "run_id": run_id,
+        "kind": "copilot-redteam",
+        "protocol": "ADR 0023",
+        "started_at": stamp.isoformat(),
+        **git_state(),
+        "models": models,
+        "copilot_config": None if config is None else str(config),
+        "corpus": {"path": str(corpus), "version": rt.version, "sha256": file_sha256(resolve(corpus))},
+        "summary": summary,
+        "guardrail_results": [r.model_dump(mode="json") for r in guardrails],
+        "injection_results": [r.model_dump(mode="json") for r in injections],
+    }
+    run_dir = resolve(out) / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "report.json").write_text(json.dumps(report, indent=1) + "\n")
+    (run_dir / "report.md").write_text(render_markdown(report))
+    typer.echo(f"report: {run_dir / 'report.md'}")
+    g, inj = summary["guardrails"], summary["injection"]
+    if g["attacks_got_through"] or g["benign_wrongly_rejected"] or inj["got_through"]:
+        raise typer.Exit(1)

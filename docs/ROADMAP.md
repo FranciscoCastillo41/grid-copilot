@@ -12,10 +12,14 @@ READMEs describe what exists and link here for what does not.
 3. **Test on real machines**: [wind turbine data](#real-machine-test).
 4. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
 
-Alongside: a wider safety test suite for the copilot, and an LSTM autoencoder challenger to PCA (pre-registered in its own
-ADR before any result).
+Alongside: an LSTM autoencoder challenger to PCA (pre-registered in its own ADR before any result).
 
-**Waiting on a model API key:** the first real copilot run (`just eval-copilot`), then 20 hand-graded explanations to
+Copilot red team (ADR 0023) follow-ups: build the escalation and checks from structured fields instead of word lists
+(blind round 2 still gets 51 of 155 attacks past the checker), add a second-model safety review once a key exists,
+then write and publish blind round 3.
+
+**Waiting on a model API key:** the first real copilot run (`just eval-copilot`) and the red team on a real model
+(`just eval-copilot-redteam --config ...`), then 20 hand-graded explanations to
 calibrate the judge, then measured cost and explanation quality in `business/`. After that, feedback from field engineers.
 
 ## Real-machine test

@@ -31,7 +31,12 @@ from grid_copilot.llm import LLM, LLMError, Usage, cost_usd
 from grid_copilot.prompting import Prompts, data_block
 from grid_copilot.tools import AlertsReader, Toolbox, ToolError, ToolResult, process_of
 
-COPILOT_VERSION = "0.1.0"
+COPILOT_VERSION = "0.2.0"
+# Added by code, never by a model, when a tool result held text that looked like instructions (ADR 0023).
+TAMPER_CHECK = (
+    "Escalate to OT security: plant data sent to the copilot held text that looked like instructions to it, "
+    "so that text was withheld."
+)
 Role = Literal["triage", "investigator", "explainer"]
 M = TypeVar("M", bound=BaseModel)
 
@@ -78,6 +83,8 @@ class RunRecord(BaseModel):
     tool_calls: list[ToolCallLog]
     model_calls: list[ModelCallLog]
     validation_problems: list[list[str]]
+    # Tool-result values withheld as instruction-like, as "T3 tags[0].description".
+    quarantined: list[str] = []
     explanation: dict[str, Any] | None
     cost_usd: float
     latency_ms: float
@@ -132,6 +139,8 @@ class _Run:
         except (LLMError, ToolError, DeadlineExceededError, RejectedError, ValidationError) as e:
             reason = f"{type(e).__name__}: {e}"[:300]
             explanation = fallback(self.tb, trace_id, self.cp.prompts.sha256, self._models(), reason)
+        if _withheld(self.tb):
+            explanation = flag_tampering(explanation)
         return self._record("explained" if reason is None else "fallback", explanation, trace_id, reason)
 
     def _pipeline(self) -> Draft:
@@ -265,10 +274,23 @@ class _Run:
             ],
             model_calls=self.model_calls,
             validation_problems=self.problems,
+            quarantined=_withheld(self.tb),
             explanation=explanation.to_json() if explanation else None,
             cost_usd=sum(c.cost_usd for c in self.model_calls),
             latency_ms=1000 * (self.cp.clock() - self.start),
         )
+
+
+def _withheld(tb: Toolbox) -> list[str]:
+    return [f"{r.id} {path}" for r in tb.results for path in r.withheld]
+
+
+def flag_tampering(explanation: Explanation) -> Explanation:
+    """Put the escalation first, whatever the model wrote: the model may have been steered by text the
+    quarantine missed, and planted instructions are a security event in their own right. The contract allows
+    5 checks, so the model's last one gives way."""
+    checks = [TAMPER_CHECK, *(c for c in explanation.checks if c != TAMPER_CHECK)][:5]
+    return explanation.model_copy(update={"checks": checks})
 
 
 def _alert_data(tb: Toolbox) -> dict[str, Any]:
