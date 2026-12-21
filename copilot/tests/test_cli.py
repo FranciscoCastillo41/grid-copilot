@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import httpx2
@@ -93,8 +94,11 @@ def test_watch_needs_a_starting_point_on_its_first_run(tmp_path: Path) -> None:
 
     from grid_copilot.cli import app
 
-    result = CliRunner().invoke(
+    # Rich colours and wraps the usage error by terminal; pin a plain, wide terminal.
+    runner = CliRunner(env={"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"})
+    result = runner.invoke(
         app, ["watch", str(CONFIGS / "anthropic.yaml"), "--state", str(tmp_path / "none.seq")]
     )
-    assert result.exit_code != 0
-    assert "--after" in result.output
+    assert result.exit_code == 2
+    plain = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert "first run: pass --after" in plain
