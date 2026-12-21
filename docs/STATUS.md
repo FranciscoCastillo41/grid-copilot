@@ -8,10 +8,10 @@ session hook loads only the first 25. No part has passed its full Definition of 
 | 1 Data pipeline | Built; `hai-replay` open | `ingest/README.md`, ADR 0002–0005, 0008 |
 | 2 Models | PCA is champion; CNN, layered votes and graph detector did not beat it. No ONNX export yet | `model/README.md`, ADR 0006, 0013, 0015, 0016 |
 | 3 Evals | Harness and exams done; CI regression gate open | ADR 0009, 0012, table below |
-| 4 Serving | Go alert service built; matches Python on all five 21.03 test files; `docker compose up` run on the Mac | `serve/PARITY.md`, `serve/BENCHMARKS.md`, ADR 0011, 0018 |
+| 4 Serving | Go alert service built; matches Python on all five 21.03 test files; `docker compose up` run on the Mac; serves recent readings for charts | `serve/PARITY.md`, `serve/BENCHMARKS.md`, ADR 0011, 0018, 0024 |
 | 5 Copilot | Agent, 60-incident test set and red team built; blind red-team round: 51 of 155 attacks on the checker got through, 0 of 66 planted instructions; no real-model run yet | `copilot/README.md`, `evals/results/redteam/`, ADR 0019, 0023 |
 | 6 Business case | Generated from the eval reports; the base case loses money, break-even points named | `business/`, ADR 0021 |
-| Dashboard | Alarm feed, incident, copilot panel, similar incidents, verdict, resolve and the public replay built; sensor history next | `docs/design/operator-dashboard.md`, ADR 0020, 0023 |
+| Dashboard | Alarm feed, incident, copilot panel, similar incidents, verdict, resolve and the public replay built; trend charts next | `docs/design/operator-dashboard.md`, ADR 0020, 0023 |
 
 | PCA champion, frozen on 21.03 | Attacks caught | False alarms/day | eTaPR F1 |
 |---|---|---|---|

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/frame"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/history"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/scorer"
@@ -215,7 +216,7 @@ func TestPlantsWhileRunning(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 	cfg := Config{Model: m, ModelRef: ref, Params: incident.Parity(m.Anchor), QueueFrames: 4, Overflow: OverflowBlock,
-		CheckpointEvery: 5, WriteBatch: 1}
+		CheckpointEvery: 5, WriteBatch: 1, HistoryS: 3600}
 	for _, n := range []int{15, 400} { // 15 s ends with the attack open; the second run resumes it
 		p := New(cfg, st, nil, NewHub(nil), metrics.New(), quietLog())
 		done := make(chan struct{})
@@ -227,6 +228,7 @@ func TestPlantsWhileRunning(t *testing.T) {
 					return
 				default:
 					_ = p.Plants()
+					_ = p.History("p1").Newest()
 				}
 			}
 		})
@@ -239,6 +241,11 @@ func TestPlantsWhileRunning(t *testing.T) {
 		ps := p.Plants()
 		if ps["p1"].LastFrameTS == 0 || ps["p1"].Frames == 0 {
 			t.Fatalf("run of %d s: plant status not updated: %+v", n, ps)
+		}
+		// Every second this run scored is held, and nothing from before the restart.
+		h := p.History("p1").Read(history.Query{To: ps["p1"].LastFrameTS, MaxPoints: 2})
+		if h.Newest != ps["p1"].LastFrameTS || (h.Newest-h.Oldest)/1000+1 != ps["p1"].Frames {
+			t.Fatalf("run of %d s: history %+v for %+v", n, h, ps["p1"])
 		}
 	}
 }

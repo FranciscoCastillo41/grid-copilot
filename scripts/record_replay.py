@@ -80,7 +80,9 @@ def service_config(split: Path) -> Path:
         "routes": [],
         "tag_dictionary": str(REPO / "serve/alerts/configs/tags-hai.json"),
         "exit_when_done": False,
-        "plants": [{"id": PLANT, "source": {"kind": "parquet", "split_dir": str(split)}}],
+        "plants": [
+            {"id": PLANT, "time_zone": "Asia/Seoul", "source": {"kind": "parquet", "split_dir": str(split)}}
+        ],
     }
     path = WORK / "alerts.json"
     path.write_text(json.dumps(config, indent=1))
@@ -164,7 +166,7 @@ def record(http: httpx2.Client) -> dict[str, Any]:
     if drafts:
         raise ValueError(f"drafts for alarms that did not happen: {sorted(drafts)}")
     return {
-        "plant": {k: plant[k] for k in ("id", "model", "line")},
+        "plant": {k: plant[k] for k in ("id", "model", "line", "time_zone")},
         "tags": http.get(f"/plants/{PLANT}/tags").json()["tags"],
         "attacks": labelled,
         "incidents": incidents,

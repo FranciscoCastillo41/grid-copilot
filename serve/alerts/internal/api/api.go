@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/history"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/pipeline"
@@ -57,6 +58,7 @@ var verdicts = map[string]bool{"": true, "real": true, "false_alarm": true, "uns
 type Status interface {
 	Status() (map[string]string, bool)
 	Plants() map[string]pipeline.PlantStatus
+	History(plant string) *history.Window
 }
 
 // PlantModel is what a plant is scored with: its champion's provenance and line, and its tags.
@@ -64,6 +66,8 @@ type PlantModel struct {
 	Ref  incident.ModelRef
 	Line float64
 	Tags []TagNormal // every input tag, in frame order
+	// TimeZone is the plant's IANA time zone; "" when the config does not say.
+	TimeZone string
 }
 
 // TagNormal is one input tag and, when the model uses it, its training mean and standard deviation.
@@ -111,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /incidents/{id}/explanations", ScopeAnnotate, s.explain)
 	handle("GET /plants", ScopeRead, s.plants)
 	handle("GET /plants/{id}/tags", ScopeRead, s.tags)
+	handle("GET /plants/{id}/history", ScopeRead, s.history)
 	handle("GET /stream", ScopeRead, s.stream)
 	handle("GET /healthz", "", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -437,6 +442,7 @@ type PlantView struct {
 	LastFrameAge *float64          `json:"last_frame_age_s"` // seconds since it arrived; null before the first frame
 	Model        incident.ModelRef `json:"model"`
 	Line         float64           `json:"line"`
+	TimeZone     *string           `json:"time_zone"` // IANA name; null when not configured
 }
 
 func (s *Server) plants(w http.ResponseWriter, _ *http.Request) {
@@ -455,6 +461,9 @@ func (s *Server) plants(w http.ResponseWriter, _ *http.Request) {
 		}
 		if m, ok := s.Models[id]; ok {
 			v.Model, v.Line = m.Ref, m.Line
+			if m.TimeZone != "" {
+				v.TimeZone = &m.TimeZone
+			}
 		}
 		out = append(out, v)
 	}

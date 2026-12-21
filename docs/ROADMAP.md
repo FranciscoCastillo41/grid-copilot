@@ -8,8 +8,8 @@ READMEs describe what exists and link here for what does not.
 
 1. **Publish the public replay** (built, ADR 0023): switch on GitHub Pages, link it from the README, then replace its
    example explanations with a real model's once that run exists.
-2. **Rest of the dashboard** (steps 3–5 in the [dashboard spec](design/operator-dashboard.md#8-build-order)): sensor history in the alert service (contract 1.2, own ADR), trends,
-   plant view, shift handover, README screenshots and a 60-second recording.
+2. **Rest of the dashboard** (steps 4–5 in the [dashboard spec](design/operator-dashboard.md#8-build-order)): trends and plant view on the
+   new sensor history (ADR 0024), times in the plant's own zone, shift handover, README screenshots and a 60-second recording.
 3. **Test on real machines**: [wind turbine data](#real-machine-test).
 4. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
 

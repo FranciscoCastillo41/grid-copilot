@@ -138,7 +138,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	pl := pipeline.New(pipeline.Config{
 		Model: ch.Model, ModelRef: ch.Ref, Params: c.Engine.Params(ch.Line), QueueFrames: c.QueueFrames,
 		Overflow: c.Overflow, ShedAfter: time.Duration(c.ShedAfter), CheckpointEvery: c.CheckpointEvery,
-		TopTags: c.Engine.TopTags, WriteBatch: c.WriteBatch,
+		TopTags: c.Engine.TopTags, WriteBatch: c.WriteBatch, HistoryS: c.HistoryS,
 	}, st, route.RoutesFor(routes), hub, m, log)
 
 	tokens := make([]api.Token, 0, len(c.Auth.Tokens))
@@ -288,7 +288,7 @@ func plantModels(c *config.Config, chs map[config.Champion]*Champion) map[string
 		for i, j := range idx {
 			tags[j].Used, tags[j].Mean, tags[j].Std = true, mean[i], std[i]
 		}
-		out[p.ID] = api.PlantModel{Ref: ch.Ref, Line: ch.Line, Tags: tags}
+		out[p.ID] = api.PlantModel{Ref: ch.Ref, Line: ch.Line, Tags: tags, TimeZone: p.TimeZone}
 	}
 	return out
 }

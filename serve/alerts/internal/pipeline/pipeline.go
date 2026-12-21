@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/frame"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/history"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/scorer"
@@ -59,6 +60,7 @@ type Config struct {
 	CheckpointEvery int // frames between checkpoints when nothing happens
 	TopTags         int // tags attached as evidence
 	WriteBatch      int // commits coalesced per transaction
+	HistoryS        int // seconds of readings each plant keeps in memory for charts; 0 keeps none
 }
 
 // Store is what the pipeline needs from the store.
@@ -140,8 +142,9 @@ type PlantStatus struct {
 
 // plantLive is updated by the plant's own goroutines and read by the API.
 type plantLive struct {
-	mu sync.Mutex
-	st PlantStatus
+	mu      sync.Mutex
+	st      PlantStatus
+	history *history.Window // has its own lock
 }
 
 func (p *Pipeline) plantLive(plant string) *plantLive {
@@ -152,11 +155,14 @@ func (p *Pipeline) plantLive(plant string) *plantLive {
 	}
 	l, ok := p.live[plant]
 	if !ok {
-		l = &plantLive{}
+		l = &plantLive{history: history.New(p.cfg.HistoryS)}
 		p.live[plant] = l
 	}
 	return l
 }
+
+// History is a plant's recent readings (GET /plants/{id}/history).
+func (p *Pipeline) History(plant string) *history.Window { return p.plantLive(plant).history }
 
 // Plants reports every plant's state and freshness (GET /plants).
 func (p *Pipeline) Plants() map[string]PlantStatus {
@@ -400,6 +406,7 @@ func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 		w.m.unscored.Inc()
 	}
 	score := w.sm.Push(raw)
+	w.live.history.Append(f.TS, score, f.Values)
 	evs, suppressed := w.eng.Step(incident.Sample{TS: f.TS, Score: score, Top: top})
 	w.m.frames.Inc()
 	w.m.lag.Set(w.p.now().Sub(f.Ingested).Seconds())
