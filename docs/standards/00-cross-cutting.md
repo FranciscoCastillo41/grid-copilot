@@ -40,7 +40,7 @@ Rules: semver per contract; additive optional fields are minor, anything else is
 | Types | compiler | pyright strict | compiler + vet | tsc strict |
 | Tests | nextest + proptest | pytest + hypothesis | `go test -race` | Vitest + Playwright |
 | Supply chain | cargo-deny | pip-audit | govulncheck | pnpm audit |
-| Dead code and unused deps (`just check-hygiene`, ADR 0017) | rustc `dead_code` + cargo-machete | vulture + deptry | golangci-lint `unused` + `unparam` | n/a yet |
+| Dead code and unused deps (ADR 0017) | rustc `dead_code` + cargo-machete | vulture + deptry | golangci-lint `unused` + `unparam` (in `check-alerts`) | n/a yet |
 | Coverage floor (changed lines) | 80% | 80% | 80% | 80% |
 
 Coverage is a floor, not a goal: a test must fail if the behaviour it covers breaks.

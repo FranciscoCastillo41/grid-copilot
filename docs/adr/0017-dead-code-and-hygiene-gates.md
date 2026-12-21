@@ -24,10 +24,12 @@ and on the Mac (item 4 runs in `just check-alerts` and CI's golangci-lint step, 
 4. **Go: golangci-lint `unused`** (on by default) plus **`unparam`** added to `serve/alerts/.golangci.yml`.
 5. **Orphans: `scripts/check_orphans.py`** (standard library only) fails when a file in `scripts/` or
    `ingest/bench/` is named by no other tracked file, when a public recipe has no comment and no other recipe
-   runs it, or when the justfile names a script or config that no longer exists.
+   runs it, or when the justfile names a script or config that no longer exists (relative to the root or to a
+   directory its recipe cds into; comment lines are not checked).
 
 The Python tools run through `uvx` / `uv run --with` at pinned versions, so they enter no `pyproject.toml` or
-`uv.lock` (no new project dependency, and no lockfile churn for parallel branches). cargo-machete is installed in
+`uv.lock` (no new project dependency, and no lockfile churn for parallel branches); `uv run --locked` fails
+instead of re-locking when a lockfile is stale. cargo-machete is installed in
 CI by the existing SHA-pinned `taiki-e/install-action`; locally `cargo install cargo-machete@0.9.1 --locked`.
 
 **Alternatives considered:**
@@ -38,11 +40,13 @@ CI by the existing SHA-pinned `taiki-e/install-action`; locally `cargo install c
 - *vulture at 80+ confidence (imports and unreachable code only):* too weak; unused functions are the main risk.
 - *Coverage-based dead-code detection:* slow, and HAI-data paths are not exercised in CI.
 
-**Consequences:** a new report field on a Pydantic model that only goes to JSON trips vulture until it is added
+**Consequences:** the ADR 0015 config `hai-21.03-layered-v2.yaml` is named only in a justfile comment, so a
+rename would not be caught; acceptable for a frozen one-off config. Also, a new report field on a Pydantic model that only goes to JSON trips vulture until it is added
 to the allowlist with a reason; that friction is intended. Every new public recipe needs a comment line. The gate
 adds about 2 s locally once the tools are cached. Python tool versions are pinned in the justfile; bumping them
 is a one-line PR.
 
 **Verification:** `just check-hygiene` passes on this branch; a scratch test with an unnamed script, an
-undocumented recipe and a missing config path made `check_orphans.py` report all three. The open branch for the
+undocumented recipe and a missing config path made `check_orphans.py` report all three, and parameterised recipes (quoted defaults) are parsed. `golangci-lint run` (v2.16 built
+with go1.27.5, `unparam` included) reports 0 issues in `serve/alerts`. The open branch for the
 physics-informed graph detector (ADR 0016) also passes vulture and deptry unchanged.
