@@ -16,7 +16,7 @@ setup:
 # Generated dashboard code (never edited by hand): design tokens to CSS and TS, the API contract to types.
 gen:
     python3 -I scripts/gen_tokens.py
-    cd dashboard && pnpm run gen
+    cd dashboard && pnpm run gen:api && pnpm run gen:explanation
 
 # Format every component in place.
 fmt:
@@ -68,7 +68,7 @@ check-frontend:
 # mocked data: visual snapshots (Linux only, so a Mac runs this in the Playwright container), axe, and budgets.
 check-dashboard:
     python3 -I scripts/gen_tokens.py --check
-    cd dashboard && pnpm run gen --check
+    cd dashboard && pnpm run gen:api --check && pnpm run gen:explanation --check
     cd dashboard && pnpm run lint && pnpm exec tsc --noEmit && pnpm exec vitest run && pnpm exec knip
     cd dashboard && pnpm run build && pnpm exec size-limit
     cd dashboard && pnpm run build:mock && pnpm exec playwright test --trace off

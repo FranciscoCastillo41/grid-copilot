@@ -3,13 +3,13 @@ import { processName, topTag } from './incidents';
 
 type Incident = components['schemas']['Incident'];
 
-export type SectionKey = 'open' | 'acknowledged' | 'cleared';
+export type SectionKey = 'open' | 'acknowledged' | 'cleared' | 'resolved';
 export type FeedRow =
   | { type: 'section'; key: SectionKey; count: number }
   | { type: 'group'; key: string; incidents: readonly Incident[]; expanded: boolean }
   | { type: 'alert'; key: string; incident: Incident; grouped: boolean };
 
-const SECTIONS: readonly SectionKey[] = ['open', 'acknowledged', 'cleared'];
+const SECTIONS: readonly SectionKey[] = ['open', 'acknowledged', 'cleared', 'resolved'];
 
 export const isSectionKey = (value: unknown): value is SectionKey => SECTIONS.some((key) => key === value);
 
@@ -18,8 +18,8 @@ const BURST_COUNT = 10;
 const BURST_WINDOW_MS = 10 * 60 * 1000;
 
 const rank = (incident: Incident) => (incident.severity === 'high' ? 0 : 1);
-const byPriorityThenNewest = (a: Incident, b: Incident) =>
-  rank(a) - rank(b) || b.opened_ts_ms - a.opened_ts_ms || a.id.localeCompare(b.id);
+const byNewest = (a: Incident, b: Incident) => b.opened_ts_ms - a.opened_ts_ms || a.id.localeCompare(b.id);
+const byPriorityThenNewest = (a: Incident, b: Incident) => rank(a) - rank(b) || byNewest(a, b);
 
 /** How many alarms opened in the last 10 minutes of their plant's clock. */
 export function recentCount(incidents: readonly Incident[], clocks: ReadonlyMap<string, number>): number {
@@ -80,7 +80,8 @@ function groupRows(
 }
 
 /**
- * The feed, top to bottom: new, acknowledged, cleared; inside each, priority then newest. Empty sections vanish.
+ * The feed, top to bottom: new, acknowledged, cleared; inside each, priority then newest. Resolved ones are history,
+ * newest first. Empty sections vanish.
  * A group opens by itself when the selected alarm is inside it, except for its first one, which stands for it.
  */
 export function buildFeed(
@@ -89,7 +90,9 @@ export function buildFeed(
 ): FeedRow[] {
   const burstOf = bursts(options.burst ? incidents : []);
   return SECTIONS.flatMap((section): FeedRow[] => {
-    const members = incidents.filter((i) => i.status === section).sort(byPriorityThenNewest);
+    const members = incidents
+      .filter((i) => i.status === section)
+      .sort(section === 'resolved' ? byNewest : byPriorityThenNewest);
     if (members.length === 0) return [];
     const header: FeedRow = { type: 'section', key: section, count: members.length };
     if (!options.burst) return [header, ...members.map((incident) => alertRow(incident, false))];

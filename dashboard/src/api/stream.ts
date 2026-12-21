@@ -1,7 +1,7 @@
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { backoffMs, createSseParser } from '@/lib/sse';
 import { newRequestId, send } from './client';
-import { type ActiveIncidents, activeIncidentsQuery, incidentQuery, putActive } from './incidents';
+import { type ActiveIncidents, activeIncidentsQuery, readIncident } from './incidents';
 import { keys } from './keys';
 import { alertSchema } from './schemas';
 
@@ -12,6 +12,9 @@ export type StreamState =
 const SILENCE_MS = 35_000;
 /** A connection this old was a good one; a shorter one still counts as a failed attempt. */
 const HEALTHY_MS = 30_000;
+
+/** Events that change the resolved list or what earlier alarms say. */
+const CHANGES_PAST: ReadonlySet<string> = new Set(['resolved', 'reopened', 'verdict']);
 
 /** Whether live events are arriving. Written only by `followStream`. */
 export const streamQuery = queryOptions({
@@ -28,10 +31,7 @@ export const streamQuery = queryOptions({
 async function applyEvent(client: QueryClient, id: string, seq: number): Promise<void> {
   const known = client.getQueryData<ActiveIncidents>(keys.active)?.incidents.find((i) => i.id === id);
   if (known && known.last_seq >= seq) return;
-  let incident = await client.fetchQuery({ ...incidentQuery(id), staleTime: 0 });
-  // A read that was already in flight can predate the event: ask once more.
-  if (incident.last_seq < seq) incident = await client.fetchQuery({ ...incidentQuery(id), staleTime: 0 });
-  putActive(client, incident);
+  await readIncident(client, id, seq);
 }
 
 async function readEvents(
@@ -46,12 +46,15 @@ async function readEvents(
     if (done) return;
     alive();
     const latest = new Map<string, number>();
+    let pastChanged = false;
     for (const event of parser.push(value)) {
       const alert = alertSchema.parse(JSON.parse(event.data));
       latest.set(alert.incident_id, Number(event.id));
+      pastChanged ||= CHANGES_PAST.has(alert.kind);
     }
     // One read per incident, however many of its events came together.
     await Promise.all([...latest].map(([id, seq]) => applyEvent(client, id, seq)));
+    if (pastChanged) void client.invalidateQueries({ queryKey: keys.pastIncidents });
   }
 }
 
@@ -99,7 +102,10 @@ export async function followStream(client: QueryClient, signal: AbortSignal): Pr
         { signal: connection.signal },
       );
       // Histories read before the drop miss what happened during it, and the stream will not replay that.
-      if (downSince !== null) void client.invalidateQueries({ queryKey: keys.incidentHistories });
+      if (downSince !== null) {
+        void client.invalidateQueries({ queryKey: keys.incidentHistories });
+        void client.invalidateQueries({ queryKey: keys.pastIncidents });
+      }
       set({ kind: 'live' });
       connectedAt = Date.now();
       lastHeard = connectedAt;

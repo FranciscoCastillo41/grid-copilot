@@ -3,8 +3,12 @@ export const keys = {
   active: ['incidents', 'active'] as const,
   incidentHistories: ['incidents', 'one'] as const,
   incident: (id: string) => ['incidents', 'one', id] as const,
+  /** Incidents that are over: earlier ones like this one, and the resolved list. */
+  pastIncidents: ['incidents', 'past'] as const,
+  similar: (id: string) => ['incidents', 'past', 'similar', id] as const,
+  resolved: (plant: string | null) => ['incidents', 'past', 'resolved', plant] as const,
   plants: ['plants'] as const,
   tags: (plant: string) => ['plants', plant, 'tags'] as const,
   stream: ['stream'] as const,
-  acknowledge: ['acknowledge'] as const,
+  action: ['action'] as const,
 };

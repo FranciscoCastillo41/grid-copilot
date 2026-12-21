@@ -1,11 +1,9 @@
 import type { ReactNode, Ref } from 'react';
 import type { components } from '@/gen/alerts-api';
-import { whatHappened } from '@/lib/describe';
-import { alarmKey, processName, topTag } from '@/lib/incidents';
-import { shortcuts } from '@/lib/shortcuts';
+import { verdicts, whatHappened } from '@/lib/describe';
+import { alarmKey, processName, readingsAt, topTag } from '@/lib/incidents';
 import { formatDuration, formatMoment } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
-import { Button } from '@/ui/Button';
 import { Message } from '@/ui/Message';
 import { History } from './History';
 import styles from './IncidentPanel.module.css';
@@ -20,7 +18,7 @@ type Props = {
   /** Said above everything else when what follows may be out of date. */
   warning: ReactNode;
   headingRef: Ref<HTMLHeadingElement>;
-  onAcknowledge: () => void;
+  actions: ReactNode;
 };
 
 const PRIORITY = { high: 'HIGH', low: 'LOW' } as const;
@@ -35,10 +33,10 @@ const states = (incident: Schemas['Incident']) =>
   })[incident.status];
 
 /** One incident: what happened, where, and what has been done about it (DESIGN.md 8.3). */
-export function IncidentPanel({ incident, tags, now, warning, headingRef, onAcknowledge }: Props) {
+export function IncidentPanel({ incident, tags, now, warning, headingRef, actions }: Props) {
   const tag = topTag(incident);
-  const { evidence } = incident;
-  const readings = evidence?.top_tags ?? [];
+  const readings = incident.evidence?.top_tags ?? [];
+  const at = readingsAt(incident);
   const until = incident.end_ts_ms ?? now;
   return (
     <section className={styles.panel} aria-label="Incident">
@@ -58,13 +56,14 @@ export function IncidentPanel({ incident, tags, now, warning, headingRef, onAckn
               ? ''
               : ` (${incident.end_reason === undefined ? '' : 'lasted '}${formatDuration(until - incident.start_ts_ms)})`}
           </p>
-          <p className={styles.meta}>{states(incident)}</p>
+          <p className={styles.meta}>
+            {states(incident)}
+            {incident.verdict
+              ? ` · ${verdicts[incident.verdict]}, says ${incident.verdict_by ?? 'an operator'}`
+              : ''}
+          </p>
         </div>
-        {incident.status === 'open' ? (
-          <Button shortcut={shortcuts.acknowledge.keys} onClick={onAcknowledge}>
-            Acknowledge
-          </Button>
-        ) : null}
+        {actions}
       </header>
       {warning}
       <div className={styles.body}>
@@ -74,12 +73,8 @@ export function IncidentPanel({ incident, tags, now, warning, headingRef, onAckn
         </section>
         <section>
           <h3 className={styles.heading}>Where</h3>
-          {evidence && readings.length > 0 ? (
-            <TagReadings
-              readings={readings}
-              at={evidence.from_ts_ms + (evidence.scores.length - 1) * 1000}
-              tags={tags}
-            />
+          {at !== null && readings.length > 0 ? (
+            <TagReadings readings={readings} at={at} tags={tags} />
           ) : (
             <Message>The detector had no score at that second, so no tag stands out.</Message>
           )}

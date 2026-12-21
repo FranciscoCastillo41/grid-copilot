@@ -7,6 +7,7 @@ const PATHS = {
   open: 'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11ZM8 5v3.5M8 11h.01',
   acknowledged: 'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11ZM5.5 8.2l1.7 1.7 3.3-3.6',
   cleared: 'M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11ZM5.5 8h5',
+  resolved: 'M2.5 3h11v3h-11ZM3.5 6v7h9V6M6.5 8.5h3',
   plant: 'M2.5 13.5v-6l4 2.5V7.5l4 2.5V2.5h3v11Z',
   keyboard: 'M1.5 4h13v8h-13ZM4 6.5h.01M8 6.5h.01M12 6.5h.01M5 9.5h6',
   sidebar: 'M2 3h12v10H2ZM6 3v10',

@@ -48,12 +48,19 @@ export function deviation({
   };
 }
 
-const VERDICTS = { real: 'real', false_alarm: 'false alarm', unsure: 'unsure' } as const;
+export type Verdict = NonNullable<Incident['verdict']>;
+export const verdicts: Record<Verdict, string> = {
+  real: 'Real alarm',
+  false_alarm: 'False alarm',
+  unsure: 'Not sure',
+};
+export const isVerdict = (value: unknown): value is Verdict =>
+  Object.keys(verdicts).some((verdict) => verdict === value);
 
 /** One log event as a line of history. */
 export function describeEvent({ event }: Schemas['StoredEvent']): string {
   const who = event.operator ?? 'an operator';
-  const verdict = event.verdict ? `, verdict: ${VERDICTS[event.verdict]}` : '';
+  const verdict = event.verdict ? `, verdict: ${verdicts[event.verdict].toLowerCase()}` : '';
   const reasons = {
     below_line: 'score back below the line',
     stream_gap: 'data stopped',
@@ -71,7 +78,7 @@ export function describeEvent({ event }: Schemas['StoredEvent']): string {
     case 'acknowledged':
       return `Acknowledged by ${who}${verdict}`;
     case 'verdict':
-      return `Verdict by ${who}: ${event.verdict ? VERDICTS[event.verdict] : 'none'}`;
+      return `Verdict by ${who}: ${event.verdict ? verdicts[event.verdict].toLowerCase() : 'none'}`;
     case 'resolved':
       return `Resolved by ${who}${verdict}`;
     case 'explained':

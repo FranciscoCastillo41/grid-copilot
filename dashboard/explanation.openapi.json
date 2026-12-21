@@ -1,0 +1,11 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Wrapper so that openapi-typescript can read the explanation.v1 JSON Schema",
+    "version": "1.0.0"
+  },
+  "paths": {},
+  "components": {
+    "schemas": { "Explanation": { "$ref": "../contracts/explanation/explanation.schema.json" } }
+  }
+}

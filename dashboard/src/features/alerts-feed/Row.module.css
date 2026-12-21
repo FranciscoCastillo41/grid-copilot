@@ -15,12 +15,15 @@
   cursor: pointer;
 }
 
+/* Only the pointer eases in. Selection is instant both ways, so a held J never leaves a trail. */
 .row:hover {
   background: var(--bg-hover);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .row[aria-current="true"] {
   background: var(--bg-selected);
+  transition: none;
 }
 
 .row[aria-current="true"]::after {
