@@ -1,0 +1,12 @@
+# One uv workspace for every Python package (ADR 0022): one uv.lock and one .venv at the repo root. Each member
+# still declares its own dependencies; deptry fails on a `src/` import a package did not declare.
+[tool.uv.workspace]
+members = ["contracts/python", "model", "evals", "copilot", "business"]
+
+# Shared by every member through `extend`; a member's pyproject.toml holds only its own exceptions.
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "N", "PT", "NPY", "PD"]

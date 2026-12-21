@@ -33,11 +33,7 @@ build-backend = "hatchling.build"
 packages = ["src/grid_copilot"]
 
 [tool.ruff]
-line-length = 110
-target-version = "py312"
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "N", "PT", "NPY", "PD"]
+extend = "../pyproject.toml"
 
 [tool.pyright]
 include = ["src", "tests"]

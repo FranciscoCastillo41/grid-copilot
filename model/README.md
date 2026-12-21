@@ -30,7 +30,8 @@ All four share one pipeline (`train.py`):
 
 ```bash
 just fetch-hai && just ingest              # Phase 1 output, once
-cd model && uv sync
+uv sync --all-packages   # from the repo root: one shared environment (ADR 0022)
+cd model
 uv run grid-model train configs/pca.yaml --artifacts ../artifacts/runs
 uv run grid-model report --artifacts ../artifacts/runs   # markdown table of all runs
 uv run grid-model export-pca configs/pca.yaml --out ../artifacts/serving/hai-21.03-pca.json  # for serve/alerts

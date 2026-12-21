@@ -17,7 +17,7 @@ dependencies = [
 
 [tool.uv.sources]
 # The shared sensor_frame.v1 reader in this repo (contracts/python), not a third-party package.
-sensor-frame = { path = "../contracts/python", editable = true }
+sensor-frame = { workspace = true }
 
 [project.scripts]
 grid-model = "grid_model.cli:app"
@@ -39,11 +39,7 @@ build-backend = "hatchling.build"
 packages = ["src/grid_model"]
 
 [tool.ruff]
-line-length = 110
-target-version = "py312"
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "N", "PT", "NPY", "PD"]
+extend = "../pyproject.toml"
 
 [tool.ruff.lint.per-file-ignores]
 # X, W, N: matrix and dimension names follow the maths, not PEP 8.

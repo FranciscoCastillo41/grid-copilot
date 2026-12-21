@@ -9,7 +9,7 @@ default:
 setup:
     [ -d ingest ] && (cd ingest && cargo fetch) || true
     [ -d serve/infer ] && (cd serve/infer && cargo fetch) || true
-    for d in contracts/python model evals copilot business; do [ -d $d ] && (cd $d && uv sync) || true; done
+    uv sync --all-packages
     [ -d serve/alerts ] && (cd serve/alerts && go mod download) || true
     [ -d dashboard ] && (cd dashboard && pnpm install --frozen-lockfile) || true
 
