@@ -8,13 +8,17 @@ the same numbers (to 1e-9: BLAS summation order differs between machines, so byt
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 from pathlib import Path
 
 import numpy as np
 import pytest
+import yaml
+from typer.testing import CliRunner
 
+from grid_model.cli import app
 from grid_model.config import PCAConfig, RunConfig
 from grid_model.data import Normaliser, load_split, select, time_split, varying_tags
 from grid_model.export import (
@@ -209,4 +213,47 @@ def test_frozen_k_refuses_a_non_pca_champion(tmp_path: Path) -> None:
     path = tmp_path / "frozen.json"
     path.write_text(json.dumps(frozen))
     with pytest.raises(ValueError, match="not a single PCA"):
+        frozen_pca_k(path)
+
+
+def test_export_pca_cli_writes_a_parity_set(tmp_path: Path) -> None:
+    """The command `just alerts-parity` runs: artifact, reference and a config that pins both files."""
+    config = tmp_path / "pca.yaml"
+    config.write_text(yaml.safe_dump(_fixture_config().model_dump(mode="json")))
+    out = tmp_path / "serving" / "fixture-pca.json"
+    alerts = tmp_path / "serving" / "alerts.json"
+    frozen = GOLDEN / "frozen_params.json"
+    args = ["export-pca", str(config), "--out", str(out), "--frozen", str(frozen), "--reference", "test1"]
+    result = CliRunner().invoke(app, [*args, "--alerts-config", str(alerts)])
+    assert result.exit_code == 0, result.output
+    ref = out.with_name("fixture-pca.test1_reference.csv")
+    assert ref.read_text().startswith("timestamp_ms,score,alarm_frozen\n")
+    cfg = json.loads(alerts.read_text())
+    assert cfg["artifact"] == {"path": str(out), "sha256": hashlib.sha256(out.read_bytes()).hexdigest()}
+    assert cfg["frozen"] == {"path": str(frozen), "sha256": hashlib.sha256(frozen.read_bytes()).hexdigest()}
+    assert cfg["plants"] == [
+        {"id": "hai-test1", "source": {"kind": "parquet", "split_dir": str(FIXTURE / "test1")}}
+    ]
+    prov = json.loads(out.read_text())["provenance"]
+    assert prov["frozen_source_run_id"] == json.loads(frozen.read_text())["source_run_id"]
+
+
+def test_export_pca_cli_refuses_a_split_it_does_not_test(tmp_path: Path) -> None:
+    config = tmp_path / "pca.yaml"
+    config.write_text(yaml.safe_dump(_fixture_config().model_dump(mode="json")))
+    frozen = str(GOLDEN / "frozen_params.json")
+    out = str(tmp_path / "a.json")
+    result = CliRunner().invoke(
+        app, ["export-pca", str(config), "--out", out, "--frozen", frozen, "--reference", "train1"]
+    )
+    assert result.exit_code != 0
+    assert not (tmp_path / "a.json").exists(), "refused before fitting"
+
+
+def test_frozen_k_refuses_a_bad_k(tmp_path: Path) -> None:
+    frozen = json.loads((GOLDEN / "frozen_params.json").read_text())
+    frozen["choices"][frozen["champion"]]["rule"]["k"] = -1.0
+    path = tmp_path / "frozen.json"
+    path.write_text(json.dumps(frozen))
+    with pytest.raises(ValueError, match="positive and finite"):
         frozen_pca_k(path)

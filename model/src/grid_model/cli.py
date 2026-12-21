@@ -66,21 +66,24 @@ def export_pca(
         raise typer.BadParameter("--reference needs --frozen for the alarm line")
     if alerts_config is not None and reference is None:
         raise typer.BadParameter("--alerts-config needs --reference (the split it replays)")
-    pipeline = fit_pipeline(load_config(config))
-    sha = export.write(export.from_pipeline(pipeline), out)
+    run_config = load_config(config)
+    if reference is not None and reference not in run_config.data.test_splits:
+        raise typer.BadParameter(f"--reference {reference} is not one of {run_config.data.test_splits}")
+    k = None if frozen is None else export.frozen_pca_k(frozen)  # fail before the fit, not after it
+    pipeline = fit_pipeline(run_config)
+    sha = export.write(export.from_pipeline(pipeline, frozen), out)
     typer.echo(f"artifact {out} sha256 {sha} anchor {pipeline.threshold!r}")
-    if reference is not None and frozen is not None:
-        split = load_split(
-            pipeline.config.data.root, reference, pipeline.config.dataset_version, labels=False
-        )
-        pipeline.check_tags(split)
-        line = export.frozen_pca_k(frozen) * pipeline.threshold
-        ref_path = out.with_name(f"{out.stem}.{reference}_reference.csv")
-        export.write_reference(export.reference_rows(pipeline, split.segments, line), ref_path)
-        typer.echo(f"reference {ref_path} line {line!r}")
-        if alerts_config is not None:
-            config_json = export.alerts_config(
-                pipeline.config.dataset_version, out, sha, frozen, pipeline.config.data.root / reference
-            )
-            alerts_config.write_text(json.dumps(config_json, indent=1) + "\n")
-            typer.echo(f"alerts config {alerts_config}")
+    if reference is None or frozen is None or k is None:
+        return
+    split = load_split(pipeline.config.data.root, reference, pipeline.config.dataset_version, labels=False)
+    pipeline.check_tags(split)
+    line = k * pipeline.threshold
+    ref_path = out.with_name(f"{out.stem}.{reference}_reference.csv")
+    export.write_reference(export.reference_rows(pipeline, split.segments, line), ref_path)
+    typer.echo(f"reference {ref_path} line {line!r}")
+    if alerts_config is not None:
+        split_dir = pipeline.config.data.root / reference
+        config_json = export.alerts_config(pipeline.config.dataset_version, out, sha, frozen, split_dir)
+        alerts_config.parent.mkdir(parents=True, exist_ok=True)
+        alerts_config.write_text(json.dumps(config_json, indent=1) + "\n")
+        typer.echo(f"alerts config {alerts_config}")

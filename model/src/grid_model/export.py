@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -69,9 +70,10 @@ def write(artifact: dict[str, object], path: Path) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def from_pipeline(pipeline: FittedPipeline) -> dict[str, object]:
+def from_pipeline(pipeline: FittedPipeline, frozen: Path | None = None) -> dict[str, object]:
     """The artifact of a PCA pipeline fitted by `fit_pipeline`. The anchor is its train-tail threshold, the
-    same number Phase 3's frozen `k` multiplies (`Anchors.threshold`)."""
+    same number Phase 3's frozen `k` multiplies (`Anchors.threshold`). `frozen`, if given, is the Phase 3
+    frozen params file it will serve under; its run id goes in the provenance."""
     if not isinstance(pipeline.detector, PCADetector):
         raise ValueError(f"pca_scorer.v1 serves PCA only, not {pipeline.config.model.kind}")
     record = pipeline.record()
@@ -93,8 +95,18 @@ def from_pipeline(pipeline: FittedPipeline) -> dict[str, object]:
             "purge_seconds": pipeline.config.data.purge_seconds,
             "fit_rows": record["fit_rows"],
             "val_rows": record["val_rows"],
+            **({} if frozen is None else _frozen_provenance(frozen)),
         },
     )
+
+
+def _frozen_provenance(frozen: Path) -> dict[str, object]:
+    data = json.loads(frozen.read_text())
+    return {
+        "frozen_source_run_id": data["source_run_id"],
+        "frozen_dataset_version": data["dataset_version"],
+        "frozen_sha256": hashlib.sha256(frozen.read_bytes()).hexdigest(),
+    }
 
 
 def reference_rows(
@@ -116,33 +128,37 @@ def write_reference(rows: list[tuple[int, float, bool]], path: Path) -> None:
     path.write_text("\n".join(lines) + "\n")
 
 
-REPO = Path(__file__).resolve().parents[3]
-
-
 def alerts_config(
     dataset_version: str, artifact: Path, artifact_sha256: str, frozen: Path, split_dir: Path
 ) -> dict[str, object]:
-    """A minimal `serve/alerts` config (paths relative to the repo root, where the service runs) that pins
-    this artifact and Phase 3's frozen params and replays one split: what `alerts parity` needs."""
-
-    def rel(p: Path) -> str:
-        return str(p.resolve().relative_to(REPO))
-
+    """A minimal `serve/alerts` config that pins this artifact and Phase 3's frozen params and replays one
+    split: what `alerts parity` needs. Paths are absolute, so the service can run from any directory."""
+    split_dir = split_dir.absolute()
     return {
         "dataset_version": dataset_version,
-        "artifact": {"path": rel(artifact), "sha256": artifact_sha256},
-        "frozen": {"path": rel(frozen), "sha256": hashlib.sha256(frozen.read_bytes()).hexdigest()},
+        "artifact": {"path": str(artifact.absolute()), "sha256": artifact_sha256},
+        "frozen": {"path": str(frozen.absolute()), "sha256": hashlib.sha256(frozen.read_bytes()).hexdigest()},
         "store_path": f"data/alerts/hai-{dataset_version}.db",
         "plants": [
-            {"id": f"hai-{split_dir.name}", "source": {"kind": "parquet", "split_dir": rel(split_dir)}}
+            {
+                "id": f"hai-{split_dir.name}",
+                "source": {"kind": "parquet", "split_dir": str(split_dir.absolute())},
+            }
         ],
     }
 
 
 def frozen_pca_k(frozen: Path) -> float:
-    """`k` of a Phase 3 frozen params file whose champion is the PCA alone (all the service can serve)."""
+    """`k` of a Phase 3 frozen params file whose champion is the PCA alone (all the service can serve).
+
+    Its dataset version may differ from the model's on purpose: Phase 3 applies the k frozen on 21.03 to a
+    retrained model's own anchor on a later release (ADR 0009), so no version check here.
+    """
     data = json.loads(frozen.read_text())
     rule = data["choices"][data["champion"]]["rule"]
     if rule.get("kind") != "single" or rule.get("detector") != "pca":
         raise ValueError(f"{frozen}: champion rule {rule} is not a single PCA")
-    return float(rule["k"])
+    k = float(rule["k"])
+    if not (k > 0 and math.isfinite(k)):
+        raise ValueError(f"{frozen}: k {k} must be positive and finite")
+    return k
