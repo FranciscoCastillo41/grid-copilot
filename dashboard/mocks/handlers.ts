@@ -1,6 +1,6 @@
 import { HttpResponse, http } from 'msw/http';
 import type { components } from '@/gen/alerts-api';
-import { flood, logged, many, NOW, plant, resolved, shift, tags } from './data';
+import { copilotDown, flood, logged, many, NOW, plant, resolved, shift, tags } from './data';
 
 type Schemas = components['schemas'];
 type Incident = Schemas['Incident'];
@@ -14,6 +14,7 @@ export const scenarios = [
   'incidents-down',
   'stale',
   'ack-refused',
+  'copilot-down',
   'many',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
@@ -27,7 +28,8 @@ const problem = (status: number, code: Schemas['Problem']['code'], detail: strin
 const incidentsOf = (scenario: Scenario): Incident[] => {
   if (scenario === 'flood') return flood();
   if (scenario === 'many') return many(5000);
-  return scenario === 'empty' ? [] : [...shift(), resolved()];
+  if (scenario === 'copilot-down') return copilotDown();
+  return scenario === 'empty' ? [] : [...shift(), ...resolved()];
 };
 
 /** A small in-memory alert service that follows alerts_api.v1: enough to act on alarms and watch the stream. */
@@ -55,9 +57,12 @@ export function createHandlers(scenario: Scenario, origin = '') {
       if (scenario === 'error' || scenario === 'incidents-down') {
         return problem(500, 'store_error', 'the incident store is unavailable');
       }
-      const status = new URL(request.url).searchParams.get('status');
+      const search = new URL(request.url).searchParams;
+      const [status, plantId, until] = ['status', 'plant', 'opened_until_ms'].map((name) => search.get(name));
       const found = [...incidents.values()]
-        .filter((i) => status === null || i.status === status)
+        .filter((i) => !status || i.status === status)
+        .filter((i) => !plantId || i.plant === plantId)
+        .filter((i) => !until || i.opened_ts_ms < Number(until))
         .sort((a, b) => b.opened_ts_ms - a.opened_ts_ms)
         .map(({ events: _, ...row }) => row);
       return HttpResponse.json({ incidents: found, next_cursor: null } satisfies Schemas['IncidentPage']);
@@ -68,17 +73,33 @@ export function createHandlers(scenario: Scenario, origin = '') {
         ? HttpResponse.json(incident)
         : problem(404, 'incident_not_found', 'no incident has this id');
     }),
-    http.post<{ id: string }, Schemas['AckRequest']>(
-      `${api}/incidents/:id/ack`,
+    http.post<{ id: string; action: string }, Schemas['AckRequest']>(
+      `${api}/incidents/:id/:action`,
       async ({ params, request }) => {
         if (scenario === 'ack-refused')
           return problem(403, 'forbidden', 'this token has scope read; this needs ack');
         const incident = incidents.get(params.id);
         if (!incident) return problem(404, 'incident_not_found', 'no incident has this id');
-        const { operator } = await request.json();
+        const body = await request.json();
+        const { operator, verdict } = body;
+        if (params.action === 'resolve' && incident.end_ts_ms === undefined) {
+          return problem(409, 'incident_active', 'the incident is still in alarm');
+        }
         seq += 1;
-        const stored = logged(incident, 'acknowledged', seq, NOW, { operator });
-        append(incident, stored, { status: 'acknowledged', acknowledged: true, acknowledged_by: operator });
+        const judged = verdict ? { verdict, verdict_by: operator } : {};
+        const acknowledged = { acknowledged: true, acknowledged_by: incident.acknowledged_by ?? operator };
+        const [kind, change] = (
+          {
+            ack: ['acknowledged', { ...judged, ...acknowledged, status: 'acknowledged' }],
+            verdict: ['verdict', judged],
+            resolve: [
+              'resolved',
+              { ...judged, ...acknowledged, status: 'resolved', resolved: true, resolved_by: operator },
+            ],
+          } satisfies Record<string, [Schemas['Alert']['kind'], Partial<Incident>]>
+        )[params.action as 'ack' | 'verdict' | 'resolve'];
+        const stored = logged(incident, kind, seq, NOW, body);
+        append(incident, stored, change);
         return HttpResponse.json(stored, { status: 201 });
       },
     ),

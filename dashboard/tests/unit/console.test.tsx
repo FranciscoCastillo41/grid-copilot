@@ -1,41 +1,13 @@
-import { QueryClient } from '@tanstack/react-query';
-import { createMemoryHistory } from '@tanstack/react-router';
-import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { setupServer } from 'msw/node';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { putActive } from '@/api/incidents';
-import { App } from '@/app/App';
-import { createConsoleRouter } from '@/app/router';
 import { setPreferences } from '@/lib/preferences';
-import { NOW, shift } from '../../mocks/data';
-import { createHandlers, type Scenario } from '../../mocks/handlers';
-
-let stop = () => {};
-
-function open(scenario: Scenario, url = '/') {
-  const server = setupServer(...createHandlers(scenario, 'http://localhost:3000'));
-  server.listen({ onUnhandledFrame: 'error' });
-  stop = () => server.close();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createConsoleRouter(createMemoryHistory({ initialEntries: [url] }));
-  render(<App client={client} router={router} />);
-  return { user: userEvent.setup(), router, client };
-}
+import { shift } from '../../mocks/data';
+import { open } from './openConsole';
 
 const feed = () => screen.findByRole('region', { name: 'Alarms' });
 const row = async (name: RegExp) => within(await feed()).findByRole('button', { name });
 const FLOW = /P1_FT03.*New/;
-
-beforeEach(() => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
-  setPreferences({ operator: 'Francisco', theme: 'light', sidebar: 'auto' });
-});
-
-afterEach(() => {
-  stop();
-  vi.useRealTimers();
-});
 
 describe('the alarm loop from the keyboard', () => {
   it('J selects, A acknowledges, N goes to the next new alarm', async () => {
@@ -97,7 +69,7 @@ describe('the alarm loop from the keyboard', () => {
     await row(FLOW);
     await user.keyboard('/');
     await user.keyboard('reservoir jan');
-    expect(await screen.findByText('No active alarm matches "reservoir jan".')).toBeVisible();
+    expect(await screen.findByText('No alarm here matches "reservoir jan".')).toBeVisible();
     expect(screen.getByRole('region', { name: 'Plants' })).toBeVisible();
   });
 
@@ -284,7 +256,7 @@ describe('panel states', () => {
 
   it('a link to an incident that is no longer active opens it', async () => {
     open('shift', '/?incident=000000000000000000000064');
-    expect(await screen.findByText('Resolved by Dana')).toBeVisible();
+    expect(await screen.findByText(/^Resolved by Dana/)).toBeVisible();
     const incident = within(screen.getByRole('region', { name: 'Incident' }));
     expect(incident.queryByRole('button', { name: /Acknowledge/ })).toBeNull();
   });
@@ -301,7 +273,7 @@ describe('panel states', () => {
     await row(FLOW);
     client.removeQueries({ queryKey: ['incidents', 'active'] });
     await user.keyboard('a');
-    expect(await screen.findByText('P1_FT03 is not acknowledged.')).toBeVisible();
+    expect(await screen.findByText('P1_FT03: not acknowledged.')).toBeVisible();
   });
 
   it('a link to an incident that does not exist says so', async () => {

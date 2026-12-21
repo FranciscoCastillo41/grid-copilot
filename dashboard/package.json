@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
-    "gen": "openapi-typescript ../contracts/alerts_api/openapi.json -o src/gen/alerts-api.ts",
+    "gen:api": "openapi-typescript ../contracts/alerts_api/openapi.json -o src/gen/alerts-api.ts",
+    "gen:explanation": "openapi-typescript explanation.openapi.json -o src/gen/explanation.ts",
     "lint": "biome ci .",
     "test": "vitest",
     "build": "vite build",

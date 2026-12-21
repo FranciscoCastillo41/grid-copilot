@@ -1,6 +1,6 @@
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import type { components } from '@/gen/alerts-api';
-import { isActive } from '@/lib/incidents';
+import { isActive, sharesTag } from '@/lib/incidents';
 import { request } from './client';
 import { keys } from './keys';
 import { incidentPageSchema, incidentSchema } from './schemas';
@@ -84,3 +84,51 @@ export function putActive(client: QueryClient, incident: Incident): void {
     return { ...list, incidents: isActive(incident) ? [...others, incident] : others };
   });
 }
+
+/** Reads one incident again, up to at least one position of the log, and brings the active list up to it. */
+export async function readIncident(client: QueryClient, id: string, seq: number): Promise<void> {
+  const read = () => client.fetchQuery({ ...incidentQuery(id), staleTime: 0 });
+  let incident = await read();
+  // A read that was already in flight can predate that position: ask once more.
+  if (incident.last_seq < seq) incident = await read();
+  putActive(client, incident);
+}
+
+/** How far back to look for earlier incidents, and how many of them to show. */
+const SIMILAR_SEARCHED = 50;
+const SIMILAR_SHOWN = 5;
+
+/** Earlier incidents on the same plant with a top tag in common, newest first, as the copilot looks them up. */
+export const similarQuery = (incident: Incident) =>
+  queryOptions({
+    queryKey: keys.similar(incident.id),
+    queryFn: async ({ signal }) => {
+      const search = new URLSearchParams({
+        plant: incident.plant,
+        opened_until_ms: String(incident.start_ts_ms),
+        limit: String(SIMILAR_SEARCHED),
+      });
+      const page = await request(`/incidents?${search}`, incidentPageSchema, { signal });
+      return page.incidents
+        .filter((earlier) => earlier.id !== incident.id && sharesTag(incident, earlier))
+        .slice(0, SIMILAR_SHOWN);
+    },
+    staleTime: 60_000,
+  });
+
+const RESOLVED_SHOWN = 200;
+
+/** The newest resolved incidents, of one plant or all. Read again when the view opens or one of them changes. */
+export const resolvedQuery = (plant: string | null) =>
+  queryOptions({
+    queryKey: keys.resolved(plant),
+    queryFn: async ({ signal }) => {
+      const search = new URLSearchParams({
+        status: 'resolved',
+        limit: String(RESOLVED_SHOWN),
+        ...(plant === null ? {} : { plant }),
+      });
+      const page = await request(`/incidents?${search}`, incidentPageSchema, { signal });
+      return { incidents: page.incidents, more: page.next_cursor !== null };
+    },
+  });

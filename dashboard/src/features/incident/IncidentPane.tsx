@@ -1,7 +1,7 @@
-import { type UseQueryResult, useQuery } from '@tanstack/react-query';
-import type { Ref } from 'react';
-import { streamQuery } from '@/api/stream';
+import type { UseQueryResult } from '@tanstack/react-query';
+import type { ReactNode, Ref } from 'react';
 import type { components } from '@/gen/alerts-api';
+import type { Silence } from '@/lib/freshness';
 import { formatClock, formatDateTime } from '@/lib/time';
 import { Failure } from '@/ui/Failure';
 import { Panel } from '@/ui/Panel';
@@ -16,22 +16,14 @@ type Props = {
   query: UseQueryResult<Schemas['Incident']>;
   tags: ReadonlyMap<string, ReadonlyMap<string, Schemas['Tag']>>;
   clocks: ReadonlyMap<string, number>;
-  stalePlants: ReadonlySet<string>;
+  /** Why the incident may be out of date, or null while its data is arriving. */
+  silence: Silence | null;
   headingRef: Ref<HTMLHeadingElement>;
-  onAcknowledge: () => void;
+  actions: ReactNode;
 };
 
 /** The selected incident, with a warning when its data or the live feed has stopped. */
-export function IncidentPane({
-  incident,
-  query,
-  tags,
-  clocks,
-  stalePlants,
-  headingRef,
-  onAcknowledge,
-}: Props) {
-  const { data: stream } = useQuery(streamQuery);
+export function IncidentPane({ incident, query, tags, clocks, silence, headingRef, actions }: Props) {
   if (!incident) {
     return (
       <Panel title="Incident">
@@ -47,24 +39,27 @@ export function IncidentPane({
       </Panel>
     );
   }
-  const clock = clocks.get(incident.plant) ?? null;
-  const stale = stalePlants.has(incident.plant);
-  const warning = stale ? (
-    <StaleBanner
-      what={`No data from ${incident.plant}`}
-      detail={clock === null ? 'None has arrived yet.' : `Since ${formatDateTime(clock)}, plant time.`}
-    />
-  ) : stream?.kind === 'down' ? (
-    <StaleBanner what="This incident is not updating" detail={`Since ${formatClock(stream.since)}.`} />
-  ) : null;
+  const warning =
+    silence === null ? null : silence.kind === 'plant' ? (
+      <StaleBanner
+        what={`No data from ${incident.plant}`}
+        detail={
+          silence.since === null
+            ? 'None has arrived yet.'
+            : `Since ${formatDateTime(silence.since)}, plant time.`
+        }
+      />
+    ) : (
+      <StaleBanner what="This incident is not updating" detail={`Since ${formatClock(silence.since)}.`} />
+    );
   return (
     <IncidentPanel
       incident={incident}
       tags={tags.get(incident.plant)}
-      now={warning === null ? clock : null}
+      now={silence === null ? (clocks.get(incident.plant) ?? null) : null}
       warning={warning}
       headingRef={headingRef}
-      onAcknowledge={onAcknowledge}
+      actions={actions}
     />
   );
 }

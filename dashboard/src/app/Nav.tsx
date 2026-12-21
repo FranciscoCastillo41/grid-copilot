@@ -31,6 +31,7 @@ const VIEWS = [
   { view: 'open', label: 'New', icon: 'open' },
   { view: 'acknowledged', label: 'Acknowledged', icon: 'acknowledged' },
   { view: 'cleared', label: 'Cleared', icon: 'cleared' },
+  { view: 'resolved', label: 'Resolved', icon: 'resolved' },
 ] as const;
 
 /** The sidebar: alarm views with counts, every plant with its worst alarm and data health, who is on shift. */
@@ -48,7 +49,13 @@ export function Nav(props: Props) {
       />
       <h2 className={styles.heading}>Alarms</h2>
       {VIEWS.map(({ view: target, label, icon }) => {
-        const count = target === null ? active?.length : active?.filter((i) => i.status === target).length;
+        // Resolved alarms are history: nobody is waiting on them, so they carry no count.
+        const count =
+          target === 'resolved'
+            ? undefined
+            : target === null
+              ? active?.length
+              : active?.filter((i) => i.status === target).length;
         const more = moreCleared && (target === null || target === 'cleared') ? '+' : '';
         return (
           <NavItem

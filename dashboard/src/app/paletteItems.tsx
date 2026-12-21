@@ -8,7 +8,8 @@ import { AlarmGlyph } from '@/ui/AlarmGlyph';
 type Schemas = components['schemas'];
 type Options = {
   handlers: Record<Command, () => void>;
-  canAcknowledge: boolean;
+  /** Commands that have nothing to act on now. */
+  unavailable: ReadonlySet<Command>;
   incidents: readonly Schemas['Incident'][];
   plants: readonly Schemas['Plant'][];
   tags: ReadonlyMap<string, ReadonlyMap<string, Schemas['Tag']>>;
@@ -18,13 +19,18 @@ type Options = {
   onSetName: () => void;
 };
 
-const VIEWS = { open: 'New alarms', acknowledged: 'Acknowledged alarms', cleared: 'Cleared alarms' } as const;
+const VIEWS = {
+  open: 'New alarms',
+  acknowledged: 'Acknowledged alarms',
+  cleared: 'Cleared alarms',
+  resolved: 'Resolved alarms',
+} as const;
 
 /** Everything the command palette can do: every shortcut, view, active alarm and plant (DESIGN.md 8.6). */
 export function paletteItems(options: Options): PaletteItem[] {
-  const { handlers, canAcknowledge, incidents, plants, tags, onSelect, onView, onPlant, onSetName } = options;
+  const { handlers, unavailable, incidents, plants, tags, onSelect, onView, onPlant, onSetName } = options;
   const commands = (Object.keys(shortcuts) as Command[]).filter(
-    (command) => command !== 'palette' && (command !== 'acknowledge' || canAcknowledge),
+    (command) => command !== 'palette' && !unavailable.has(command),
   );
   return [
     ...commands.map((command): PaletteItem => {

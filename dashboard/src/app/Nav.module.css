@@ -1,4 +1,6 @@
+/* Folding narrows the column; what is inside keeps to the left edge and is cut off, so nothing reflows. */
 .nav {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -21,10 +23,20 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: padding var(--motion-duration-slow) var(--motion-ease-out);
+}
+
+/* An alarm mark is in its place at once, wherever the line around it goes. */
+.item:has(> [role="img"]) {
+  transition: none;
 }
 
 .item:hover {
   background: var(--bg-hover);
+}
+
+.item:active {
+  background: var(--bg-selected);
 }
 
 .item[aria-current="page"] {
@@ -51,6 +63,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  animation: appear var(--motion-duration-slow) var(--motion-ease-out);
+}
+
+/* Unfolding: the words arrive with the space for them. Alarm marks and counts are there at once. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
 .count {
@@ -63,6 +83,7 @@
   padding: 0 var(--space-2);
   color: var(--text-tertiary);
   font: var(--type-micro-weight) var(--type-micro-size) / var(--type-micro-line) var(--font-family-sans);
+  animation: appear var(--motion-duration-slow) var(--motion-ease-out);
 }
 
 .note {
@@ -89,22 +110,31 @@
   padding: 0 var(--space-4);
 }
 
+/* The pointer eases in; the current line changes at once. */
+.item:hover:not([aria-current], :has(> [role="img"])) {
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-out),
+    padding var(--motion-duration-slow) var(--motion-ease-out);
+}
+
 .folded .label,
 .folded .count,
 .folded .hint,
 .folded .heading {
   position: absolute;
   clip-path: inset(50%);
+  animation: none;
 }
 
-.folded .item:has(> [role="img"]) {
-  justify-content: center;
+/* An alarm mark and a stale mark side by side. Placed from the left like everything else: centred marks would jump
+   to the middle of the column while it narrows. */
+.folded .item:has(> [role="img"] ~ [role="img"]) {
   gap: var(--space-1);
-  padding: 0;
+  padding: 0 var(--space-1-5);
 }
 
 .folded .note {
-  justify-content: center;
+  padding: 0 var(--space-4);
 }
 
 .folded .plants {

@@ -1,0 +1,18 @@
+.field {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--type-small-size);
+}
+
+.text {
+  width: calc(var(--density-pane-copilot) - 4 * var(--space-4));
+  max-width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: var(--type-base-size) / var(--type-base-line) var(--font-family-sans);
+  resize: vertical;
+}

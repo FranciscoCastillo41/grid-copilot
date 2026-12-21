@@ -6,13 +6,11 @@ READMEs describe what exists and link here for what does not.
 
 ## In order
 
-1. **Finish the dashboard's copilot panel**: explanation, similar incidents, verdict, resolve, field message, OT security
-   pack (step 2 in the [dashboard spec](design/operator-dashboard.md#8-build-order)).
-2. **Public clickable replay** of recorded HAI attacks, so anyone can try the console without installing anything.
-3. **Rest of the dashboard** (steps 3–5 in the spec): sensor history in the alert service (contract 1.2, own ADR), trends,
+1. **Public clickable replay** of recorded HAI attacks, so anyone can try the console without installing anything.
+2. **Rest of the dashboard** (steps 3–5 in the [dashboard spec](design/operator-dashboard.md#8-build-order)): sensor history in the alert service (contract 1.2, own ADR), trends,
    plant view, shift handover, README screenshots and a 60-second recording.
-4. **Test on real machines**: [wind turbine data](#real-machine-test).
-5. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
+3. **Test on real machines**: [wind turbine data](#real-machine-test).
+4. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
 
 Alongside: a wider safety test suite for the copilot, and an LSTM autoencoder challenger to PCA (pre-registered in its own
 ADR before any result).

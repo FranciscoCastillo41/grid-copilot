@@ -7,7 +7,7 @@ import { Failure } from '@/ui/Failure';
 import { Message } from '@/ui/Message';
 import { Panel } from '@/ui/Panel';
 import { Skeleton } from '@/ui/Skeleton';
-import { AckFailures } from './AckFailures';
+import { ActionFailures } from './ActionFailures';
 import styles from './AlertFeed.module.css';
 import { FeedList } from './FeedList';
 import { FeedStatus } from './FeedStatus';
@@ -34,12 +34,14 @@ const TITLES = {
   open: 'New alarms',
   acknowledged: 'Acknowledged alarms',
   cleared: 'Cleared alarms',
+  resolved: 'Resolved alarms',
 };
 const NOTHING = {
   all: 'No active alarms',
   open: 'No new alarms',
   acknowledged: 'No acknowledged alarms',
   cleared: 'No cleared alarms waiting to be resolved',
+  resolved: 'No resolved alarms',
 };
 
 /** Every alarm not yet resolved, most urgent first. Always on screen: nothing in the console covers it. */
@@ -57,9 +59,15 @@ export function AlertFeed({
   onToggleGroup,
 }: Props) {
   const { data: stream } = useQuery(streamQuery);
-  const { active, rows, burst } = feed;
+  const { source, rows, burst } = feed;
   const meta =
-    burst === null ? (stream?.kind === 'live' ? 'Live' : '') : `Burst: ${burst} alarms in 10 min, grouped`;
+    source.isError && source.data
+      ? 'Could not be refreshed'
+      : burst !== null && view !== 'resolved'
+        ? `Burst: ${burst} alarms in 10 min, grouped`
+        : stream?.kind === 'live'
+          ? 'Live'
+          : '';
   const at = plant === null ? '' : ` at ${plant}`;
 
   // The field keeps its own text, so the caret never jumps while the URL catches up with the typing. Any other change
@@ -101,13 +109,15 @@ export function AlertFeed({
           </Button>
         </p>
       ) : null}
-      {active.isPending ? (
+      {source.isPending ? (
         <Skeleton rows={12} tall label="Loading alarms" />
-      ) : active.isError && !active.data ? (
-        <Failure title="Alarms could not be loaded" error={active.error} onRetry={() => active.refetch()} />
+      ) : source.isError && !source.data ? (
+        <Failure title="Alarms could not be loaded" error={source.error} onRetry={() => source.refetch()} />
       ) : rows.length === 0 ? (
         <Message>
-          {filter.trim() === '' ? `${NOTHING[view ?? 'all']}${at}.` : `No active alarm matches "${filter}".`}
+          {filter.trim() === ''
+            ? `${NOTHING[view ?? 'all']}${at}.`
+            : `No alarm here matches "${filter}"${feed.moreResolved ? ' among the newest 200' : ''}.`}
         </Message>
       ) : (
         <FeedList
@@ -115,13 +125,14 @@ export function AlertFeed({
           selected={selected}
           followFocus={followFocus}
           clocks={feed.clocks}
+          more={feed.moreResolved}
           stalePlants={feed.stalePlants}
           tags={feed.tags}
           onSelect={onSelect}
           onToggleGroup={onToggleGroup}
         />
       )}
-      <AckFailures />
+      <ActionFailures />
     </Panel>
   );
 }

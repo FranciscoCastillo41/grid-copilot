@@ -1,11 +1,12 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { activeIncidentsQuery } from '@/api/incidents';
+import { usePendingActions, withPending } from '@/api/actions';
+import { activeIncidentsQuery, resolvedQuery } from '@/api/incidents';
 import { plantsQuery, tagsQuery } from '@/api/plants';
 import type { components } from '@/gen/alerts-api';
 import { buildFeed, isBurst, matchesFilter, recentCount, type SectionKey } from '@/lib/feed';
 import { plantFreshness } from '@/lib/freshness';
-import { plantClocks } from '@/lib/incidents';
+import { isActive, plantClocks } from '@/lib/incidents';
 import { useNowSelect } from '@/ui/useNow';
 
 type Incident = components['schemas']['Incident'];
@@ -22,6 +23,8 @@ type Options = {
 /** Everything the feed and its keyboard shortcuts share: rows in screen order, plant clocks, tag meanings. */
 export function useFeed({ view, plant, filter, selected, expanded }: Options) {
   const active = useQuery(activeIncidentsQuery);
+  const resolved = useQuery({ ...resolvedQuery(plant), enabled: view === 'resolved' });
+  const source = view === 'resolved' ? resolved : active;
   const plants = useQuery(plantsQuery);
   const plantIds = plants.data?.map((plant) => plant.id) ?? [];
   const tags = useQueries({
@@ -34,7 +37,12 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
         }),
       ),
   });
-  const incidents = active.data?.incidents;
+  const pending = usePendingActions();
+  const listed = active.data?.incidents;
+  const incidents = useMemo(
+    () => (pending.length === 0 ? listed : listed?.map((i) => withPending(i, pending)).filter(isActive)),
+    [listed, pending],
+  );
   const staleIds = useNowSelect((now) =>
     (plants.data ?? [])
       .filter((plant) => plantFreshness(plant, plants.dataUpdatedAt, now).kind === 'stale')
@@ -47,23 +55,26 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
   const burst = isBurst(recent);
   const shown = useMemo(() => {
     const words = filter.trim();
-    return (incidents ?? []).filter(
+    return ((view === 'resolved' ? resolved.data?.incidents : incidents) ?? []).filter(
       (i) =>
         (view === null || i.status === view) &&
         (plant === null || i.plant === plant) &&
         (words === '' || matchesFilter(i, words)),
     );
-  }, [incidents, view, plant, filter]);
+  }, [incidents, resolved.data?.incidents, view, plant, filter]);
   const rows = useMemo(
-    () => buildFeed(shown, { burst, expanded, selected }),
-    [shown, burst, expanded, selected],
+    () => buildFeed(shown, { burst: burst && view !== 'resolved', expanded, selected }),
+    [shown, burst, view, expanded, selected],
   );
   const countNew = (list: readonly Incident[]) => list.filter((i) => i.status === 'open').length;
 
   return {
-    active,
+    /** The read behind the rows, for its loading and failed states. */
+    source,
     /** Undefined until the list has been read once: unknown is not the same as none. */
     incidents,
+    /** Older resolved alarms exist than the ones listed. */
+    moreResolved: view === 'resolved' && (resolved.data?.more ?? false),
     moreCleared: active.data?.moreCleared ?? false,
     plants,
     stalePlants,

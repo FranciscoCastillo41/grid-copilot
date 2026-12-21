@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { components } from '@/gen/alerts-api';
+import type { components as explanationContract } from '@/gen/explanation';
 
 type Schemas = components['schemas'];
 
@@ -141,3 +142,55 @@ export const tagListSchema = z.object({
     }),
   ),
 }) satisfies z.ZodType<Schemas['TagList']>;
+
+type FullExplanation = explanationContract['schemas']['Explanation'];
+/** explanation.v1 without the arguments of its tool calls, which the console does not use. */
+export type Explanation = Omit<FullExplanation, 'tool_calls'> & {
+  tool_calls: Omit<FullExplanation['tool_calls'][number], 'args'>[];
+};
+
+/** The copilot's answer inside an `explained` event. Unknown words are refused: a guess here could mislead. */
+export const explanationSchema = z.object({
+  schema: z.literal('explanation.v1'),
+  incident_id: z.string(),
+  trace_id: z.string(),
+  plant: z.string(),
+  summary: z.string(),
+  processes: z.array(
+    z.enum(['P1 boiler', 'P2 turbine', 'P3 water treatment', 'P4 HIL power simulation', 'unknown']),
+  ),
+  tags: z.array(z.string()),
+  evidence: z.array(z.object({ claim: z.string(), sources: z.array(z.string()) })),
+  cause: z.object({
+    class: z.enum(['sensor_fault', 'process_upset', 'possible_cyberattack', 'unknown']),
+    confidence: z.enum(['low', 'medium', 'high']),
+    reasoning: z.string(),
+  }),
+  priority: z.enum(['high', 'medium', 'low']),
+  checks: z.array(z.string()),
+  rule_out: z.string(),
+  tool_calls: z.array(
+    z.object({
+      id: z.string(),
+      tool: z.enum([
+        'get_alert',
+        'get_plant_status',
+        'get_tag_metadata',
+        'get_similar_incidents',
+        'get_eval_stats',
+      ]),
+      ok: z.boolean(),
+    }),
+  ),
+  generator: z.object({
+    kind: z.enum(['llm', 'fallback']),
+    copilot_version: z.string(),
+    prompt_sha256: z.string(),
+    models: z.object({
+      triage: z.string().exactOptional(),
+      investigator: z.string().exactOptional(),
+      explainer: z.string().exactOptional(),
+    }),
+    fallback_reason: z.string().exactOptional(),
+  }),
+}) satisfies z.ZodType<Explanation>;

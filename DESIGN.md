@@ -103,7 +103,7 @@ Alarm states (the glyph never changes shape, so priority stays readable in every
 | Active, unacknowledged | Filled | Severity bar shown; text `text.primary`, `font.weight.medium`; under the heading New |
 | Active, acknowledged | Filled (unchanged, so priority stays readable) | No severity bar; regular weight; under the heading Acknowledged |
 | Cleared (`end_reason` set), not yet resolved | Same shape as an outline in `text.tertiary`, mark in `text.tertiary` | Under the heading Cleared: when, and "lasted 94 s" |
-| Resolved | No glyph | Shown only in history views |
+| Resolved | Same grey outline as Cleared, so its priority stays readable | Only in the Resolved view and other history, newest first |
 
 The glyph is either filled in its alarm colour (with `alarm.edge` and `alarm.*.on`, all contrast-checked) or a
 grey outline. It is never an alarm-coloured outline or an alarm-coloured mark on the background: amber on light
@@ -205,10 +205,19 @@ glass, no 3D bevels on equipment (HPHMI: no 3D or decorative animation).
 | Token | Value | Use |
 |---|---|---|
 | `motion.duration.instant` | 0ms | Selection, state changes, data updates. Live data never tweens. |
-| `motion.duration.fast` | 100ms | Hover and press feedback. |
+| `motion.duration.fast` | 100ms | Hover and press feedback: the background eases in. |
 | `motion.duration.base` | 150ms | Overlay in (palette, popover). Out is instant. |
-| `motion.duration.slow` | 200ms | Pane open and close. The ceiling: nothing animates longer. |
+| `motion.duration.slow` | 200ms | The sidebar folding and unfolding, and the detail sliding in when it opens. The ceiling: nothing animates longer. |
 | `motion.ease.out` | cubic-bezier(0.25, 1, 0.5, 1) | All motion. |
+
+Motion explains where something came from, and never delays reading an alarm:
+
+- The detail moves `space.6` when it opens and does not fade, so its readings are legible from the first frame.
+  Closing it is instant.
+- Going from one alarm to the next is instant, by keyboard or by click, and so is the feed: a new, moved or
+  acknowledged row is in its place at once. Operators do this hundreds of times a shift, and a row that glides is a
+  row that cannot be read or clicked.
+- Alarm glyphs, counts, ages, readings and copilot text never animate.
 
 Under `prefers-reduced-motion: reduce` every duration is `motion.duration.instant`. No skeleton shimmer, no
 spinners for anything under 300 ms (show nothing; then a static skeleton).
@@ -278,13 +287,12 @@ hints (Ack `A`, Verdict `V`, Resolve `R`). The title is `type.heading`; a button
    standard deviations. A tag inside its band but ranked high says so: it is out of step with the other sensors. The
    alarm line belongs to the plant's score, not to a tag, so it is never drawn on a tag's bar.
 3. **Trend**: an embedded trend chart (8.4) of the top tags, the alarm window shaded.
-4. **Copilot explanation**: labelled "Advisory · model, time", `type.prose`, each claim linked to its evidence
-   (a tag, a time range). A "Raw data" link opens Level 4. If no explanation yet: "Explanation pending", never a
-   spinner that hides the rest.
-5. **Suggested checks**: a numbered list, checkbox per item (local state, not a plant command).
-6. **History**: the incident's events (opened, acknowledged by, verdict, resolved) in `type.small`.
+4. **History**: the incident's events (opened, acknowledged by, verdict, resolved) in `type.small`.
 
-Resolve is disabled until the incident has cleared (the API answers 409 otherwise), with the reason shown.
+Resolve appears once the incident has cleared (the API answers 409 before that). Verdict and Resolve open a popup under
+their button: it covers neither the feed nor the title, and the console behind it stays live. Verdict is one key (`1`, `2`,
+`3`) and can be changed later. Resolve holds a log entry already drafted from the incident's facts, for the operator to
+edit; `⌘Enter` saves it. What the operator typed is kept if the popup closes, and focus goes back to where it was.
 
 ### 8.4 Trend chart
 
@@ -331,6 +339,8 @@ input) are handled by that widget's own `onKeyDown`. Shortcuts are single keys w
 | `R` | Resolve (only once cleared) |
 | `L` | Show the live trend of the selected alert's top tags |
 | `E` | Focus the copilot explanation |
+| `C` | Write a message for the field |
+| `S` | Write a pack for OT security |
 | `G` then `A` | All active alarms |
 | `G` then `O` | Overview of every plant |
 | `[` | Fold or unfold the sidebar |
@@ -360,10 +370,26 @@ bottom: search (the palette), overview, the alarm views with counts, every plant
 count and the stale glyph if its data stopped, then shortcuts, fold and the operator's name. `[` folds it to
 `density.pane.nav-collapsed`: icons with tooltips, and a plant in alarm or stale shows its marks, full size, in place
 of its icon. The line in use has `bg.selected` and medium weight. Shortcuts appear on hover and
-focus. A count that is not known is left out,
+focus. Resolved has no count: nobody is waiting on it. A count that is not known is left out,
 never shown as 0. It folds by itself below
 `density.viewport.wide` until the operator chooses. Narrowing the feed to a view or plant never hides a new alarm
 silently: the feed says how many are outside the view, with a button to show them.
+
+### 8.11 Copilot pane
+
+Beside the incident, `density.pane.copilot` wide, always labelled "Advisory · model, time". In the order an operator
+needs it: the likely cause as a `type.title` with its confidence in words, the summary in `type.prose`, **Seen before**
+(earlier alarms on the plant that share a tag, their verdict and how long they lasted; each opens), **Evidence** (each
+claim followed by where it came from), **Check** (numbered steps with a checkbox, kept on this screen only and never a
+plant command), and what would rule the cause out. A possible cyberattack adds who decides: OT security.
+
+Its states are said in words and never hide the rest of the screen: "Explanation pending", "No explanation was
+written", "No checked answer" (the copilot's fallback: the raw alarm, no confidence shown), "Cause unknown", an answer
+written before the alarm last came back or got worse, and an answer in a format this console cannot read.
+
+The footer holds **Field message** (`C`) and **OT security pack** (`S`): text ready to read out or paste, editable,
+labelled "not sent". They follow the facts until the operator edits them, give the time of every reading, and say when
+the data has stopped. The console sends nothing; a person does.
 
 ## 9. Icons
 

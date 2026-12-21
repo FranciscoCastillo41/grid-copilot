@@ -38,7 +38,7 @@ export function OperatorField({ operator, folded, open, onOpenChange, onSaved }:
           <form action={save} className={styles.form}>
             <label htmlFor="operator">Your name</label>
             <input id="operator" name="operator" defaultValue={operator} maxLength={100} required />
-            <p className={styles.hint}>It is recorded with every alarm you acknowledge.</p>
+            <p className={styles.hint}>It is recorded with everything you do here.</p>
             <Button submit>Save</Button>
           </form>
         </Popover.Content>
