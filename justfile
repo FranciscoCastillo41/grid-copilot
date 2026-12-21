@@ -152,12 +152,14 @@ dashboard:
 # fresh store. Alarm arrives by itself, is acknowledged from the keyboard, and is on screen within a second.
 e2e:
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    mkdir -p data/alerts
     rm -f data/alerts/e2e.db data/alerts/e2e.db-shm data/alerts/e2e.db-wal
     cd dashboard && pnpm run build && pnpm exec playwright test -c playwright.e2e.config.ts --trace off
 
 # Phase 4: run the alert service (default: committed fixtures, HAI test1 + one synthetic plant) on :8080.
 alerts config="serve/alerts/configs/fixture.json":
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    mkdir -p data/alerts
     bin/alerts serve -config {{config}}
 
 # Phase 4: export the real HAI PCA champion (fit_pipeline, train splits only) for the alert service, then check
