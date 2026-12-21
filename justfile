@@ -116,6 +116,14 @@ alerts config="serve/alerts/configs/fixture.json":
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
     bin/alerts serve -config {{config}}
 
+# Phase 4: export the real HAI PCA champion (fit_pipeline, train splits only) for the alert service, then check
+# Go against Python on one split's every second and alarm run. Needs `just fetch-hai` + `just ingest` first.
+# Writes artifacts/serving/ (gitignored); serve it with `just alerts artifacts/serving/hai-<version>-alerts.json`.
+alerts-parity version="21.03" split="test2" config="configs/pca.yaml" frozen="evals/frozen/hai-21.03.json":
+    cd model && uv run grid-model export-pca {{config}} --out ../artifacts/serving/hai-{{version}}-pca.json --frozen ../{{frozen}} --reference {{split}} --alerts-config ../artifacts/serving/hai-{{version}}-alerts.json
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    bin/alerts parity -config artifacts/serving/hai-{{version}}-alerts.json -plant hai-{{split}} -reference artifacts/serving/hai-{{version}}-pca.{{split}}_reference.csv
+
 # Phase 4: make a random local API token for `docker compose up`. Its sha256 goes into the untracked .env (other
 # lines kept); the token itself is printed once and stored nowhere. Run again to rotate it.
 alerts-token:

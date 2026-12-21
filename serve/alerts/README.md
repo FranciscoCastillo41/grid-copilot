@@ -71,11 +71,24 @@ just alerts-token && docker compose up                          # same stack, di
 curl -s -H "Authorization: Bearer <token>" localhost:8080/incidents   # compose's API needs the printed token
 ```
 
-Parity on full HAI data (on the Mac, once the exporter is wired to `fit_pipeline`):
+Serve the real HAI model and check it against Python on full data (needs `just fetch-hai` and `just ingest`):
 
 ```bash
-bin/alerts parity -config my-hai.json -plant hai-test2 -reference test2_reference.csv
+just alerts-parity                       # HAI 21.03: export the PCA from fit_pipeline, replay test2, compare
+just alerts artifacts/serving/hai-21.03-alerts.json
 ```
+
+`grid-model export-pca` fits exactly what Phase 3 evaluated (train splits only, train tail split off by time
+with the purge gap); its anchor equals Phase 3's PCA anchor (23.7568702763092 on 21.03). Result on HAI 21.03,
+2026-12-21 (cloud VM, artifact sha256 `5a822d15…`, frozen params `45030e1a…`), every test file replayed:
+
+| Split | Seconds | Max relative score diff | Alarm runs Go / Python | Identical |
+|---|---|---|---|---|
+| test1 | 43,201 | 3.2e-12 | 4 / 4 | yes |
+| test2 | 118,801 | 1.4e-11 | 22 / 22 | yes |
+| test3 | 108,001 | 1.3e-11 | 12 / 12 | yes |
+| test4 | 39,601 | 4.9e-12 | 14 / 14 | yes |
+| test5 | 92,401 | 1.5e-11 | 16 / 16 | yes |
 
 ## API (`alerts_api.v1`)
 
@@ -156,8 +169,6 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 
 - PCA only. A CNN or hybrid champion needs `serve/infer` (Rust, ONNX) and `score.v1`; the service refuses such
   a frozen rule rather than serving something else.
-- Full-HAI parity needs the exporter wired to `fit_pipeline` (merged with PR 6) to export the real artifact.
-  Until then, parity is proven on the committed 600 s fixture.
 - Severity is derived from the score alone. Per-process grouping (P1–P4) and asset-based routing need tag
   metadata.
 - No OpenTelemetry traces yet (logs carry the incident id), and no Grafana dashboard JSON yet.

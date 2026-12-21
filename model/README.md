@@ -33,7 +33,11 @@ just fetch-hai && just ingest              # Phase 1 output, once
 cd model && uv sync
 uv run grid-model train configs/pca.yaml --artifacts ../artifacts/runs
 uv run grid-model report --artifacts ../artifacts/runs   # markdown table of all runs
+uv run grid-model export-pca configs/pca.yaml --out ../artifacts/serving/hai-21.03-pca.json  # for serve/alerts
 ```
+
+`export-pca` fits the PCA exactly as Phase 3 did and writes a `pca_scorer.v1` artifact for the alert service
+(ADR 0011); `just alerts-parity` runs it with a reference split and checks the Go service against it.
 
 Each run writes `artifacts/runs/<name>-<config hash>/`: `config.resolved.json`, `run.json` (git SHA, seed,
 manifest hashes, tags used and dropped, normaliser, threshold and how it was chosen, model description,
@@ -50,8 +54,8 @@ download is needed. They include an end-to-end smoke run of all four detectors.
 
 ## Contracts
 
-Consumes `sensor_frame.v1` (via its manifest). Produces nothing versioned yet: `model_artifact.v1`
-(ONNX + `model_card.json`) comes with the export step.
+Consumes `sensor_frame.v1` (via its manifest). Produces `pca_scorer.v1` (`grid_model.export`, ADR 0011).
+`model_artifact.v1` (ONNX + `model_card.json`) comes with a neural champion.
 
 ## Known limits
 
