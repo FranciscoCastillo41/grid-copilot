@@ -13,7 +13,7 @@ Built in six phases plus an operator dashboard. Each phase consumes the previous
 | 4 Serving | `serve/infer` (Rust), `serve/alerts` (Go) | Rust, Go | `docs/standards/04-serving.md` |
 | 5 Agents | `copilot/` | Python | `docs/standards/05-agents.md` |
 | 6 Business case | `business/` | Markdown + Python | `docs/standards/06-business-case.md` |
-| Dashboard (after 4, with 5) | `dashboard/` | TypeScript/React | `docs/standards/07-dashboard.md` |
+| Dashboard (after 4, with 5) | `dashboard/` | TypeScript/React | `docs/standards/07-dashboard.md` + `DESIGN.md` |
 
 Shared: `contracts/` (schemas between phases, source of truth), `docs/adr/` (decisions),
 `docs/standards/00-cross-cutting.md` (rules for every phase).
@@ -21,7 +21,7 @@ Shared: `contracts/` (schemas between phases, source of truth), `docs/adr/` (dec
 ## Commands
 
 - `just check` : fmt check + lint + typecheck + tests for every component that exists. This is the gate.
-- `just check-<ingest|model|evals|infer|alerts|copilot|dashboard>` : same, one component. Use this while iterating.
+- `just check-<ingest|model|evals|infer|alerts|copilot|frontend|dashboard>` : same, one component. Use this while iterating. `check-frontend` is the design-token and dashboard guardrail check (ADR 0020).
 - `just check-hygiene` : dead code, unused dependencies, orphaned scripts and recipes (ADR 0017). Part of `just check`.
 - `just fmt` : format everything.
 - `just bench` / `just eval` : benchmarks (compare with `ingest/BENCHMARKS.md`, `serve/BENCHMARKS.md`) and the eval smoke suite.
@@ -46,6 +46,7 @@ Shared: `contracts/` (schemas between phases, source of truth), `docs/adr/` (dec
 - The copilot is **advisory only**. No code path may write to, or send commands to, a control system.
 - Every number in `business/` or a README traces to an eval run id or a cited source.
 - Prefer boring, explicit code over clever code. Delete dead code; do not comment it out.
+- Dashboard UI uses only `design/tokens.json` values and `DESIGN.md` components; colour only for abnormal states, never alone (ADR 0020). Use the `ui-change` skill.
 
 ## Domain gotchas
 

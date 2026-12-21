@@ -1,0 +1,377 @@
+# DESIGN.md · Operator console design system
+
+The single source for how the dashboard (`dashboard/`, standard `docs/standards/07-dashboard.md`) looks and
+behaves. Values live in [`design/tokens.json`](design/tokens.json); this file says what each one is for and the
+rules around them. `just check-frontend` fails if a token is undocumented here, if a colour misses its contrast
+target, or if dashboard code uses a raw value instead of a token. Decision record: ADR 0020.
+
+**For agents.** Read this file before any change under `dashboard/`. Use only the tokens and components below.
+If something you need is missing, stop: add the token to `design/tokens.json` and document it here in the same
+PR, with a reason, or ask. Never invent a colour, size, radius, stroke, shadow, duration or shortcut inline. The
+`design-reviewer` agent checks every dashboard diff against this file.
+
+**Token names in code.** A generator writes `dashboard/src/gen/tokens.css` (and `tokens.ts`) from the JSON. Each
+token becomes one CSS variable: dots become hyphens, so `bg.canvas` is `--bg-canvas`, `space.0.5` is
+`--space-0-5`, `alarm.p1.on` is `--alarm-p1-on`, and each `type.*` token becomes three (`--type-base-size`,
+`--type-base-line`, `--type-base-weight`). Themes switch the colour and shadow values under `[data-theme]`. Media
+queries cannot read variables, so `@media (min-width: …)` may use a `density.viewport.*` value directly; the
+checker allows exactly those. A line that truly needs a raw value carries `design-allow <rule>: <reason>`, which
+waives that one rule on that line and is read by the reviewers.
+
+It blends two sources of discipline: the craft of fast, dense, keyboard-first product tools (principles taken
+from Linear's own writing on its redesigns, not its brand, name, logo or assets) and the high-performance HMI
+practice used in control rooms (ISA-101 and the EPRI/Hollifield studies). Where they disagree, the control-room
+rule wins: an operator under stress outranks taste.
+
+---
+
+## 1. Principles
+
+1. **Grey is calm; colour means trouble.** The normal plant is grey. Saturated colour appears only for an
+   abnormal state (an alarm, stale data) and is never used for decoration, branding or "running OK". There is
+   no green for healthy. (HPHMI: "Gray is Good"; colour used "consistently, effectively, and sparingly".)
+2. **Colour is never the only signal.** Every alarm has a shape, a number and a word as well as a colour. A
+   screen printed in greyscale, or seen by a colour-blind operator, still says everything.
+3. **Content leads, chrome recedes.** Navigation, headers and panels are quieter than the data. Chrome does not
+   "compete for attention it hasn't earned" (Linear, 2026 refresh).
+4. **Structure is felt, not seen.** Separate regions with spacing and a small step in surface lightness, not
+   with lines. Borders are rare, soft and 1px.
+5. **Dense, not crowded.** Show a lot at once (compact 32px rows, 13px base text) with strict alignment so the
+   eye can scan. Density comes from removing noise, not from shrinking everything.
+6. **Data in context.** A number is shown against its normal band and its alarm line, so an operator can judge
+   "is this OK and how close is it to trouble" in about two seconds.
+7. **Keyboard first, instant feedback.** Every action has a shortcut and is reachable from the command palette
+   (⌘K). Interactions respond in under 100 ms; acknowledgements are optimistic.
+8. **Advisory only.** Nothing on screen commands plant equipment. Ack, verdict and resolve change incident state
+   in our system only. The copilot's text is labelled as advice.
+
+## 2. Colour
+
+Colours are written in OKLCH, a perceptual space where equal lightness looks equally light, so the two themes
+are tuned as a set rather than colour by colour (Linear moved its themes to LCH for this reason). The neutrals
+are a warm, barely tinted grey (hue 85, chroma ≤ 0.006): a cool blue-grey looks clinical and a warmer one muddy.
+The light theme's canvas is a light grey, not white, to cut glare on control-room monitors.
+
+### 2.1 Neutral roles
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `bg.canvas` | L 0.935 | L 0.180 | App background behind panels. |
+| `bg.surface` | L 0.962 | L 0.205 | Panels: alert feed, plant view, copilot. |
+| `bg.raised` | L 0.982 | L 0.245 | Overlays: command palette, popovers, menus, toasts. |
+| `bg.hover` | L 0.905 | L 0.250 | Row or control under the pointer. |
+| `bg.selected` | L 0.885 | L 0.285 | Selected row (with the accent bar, never alone). |
+| `border.subtle` | L 0.880 | L 0.280 | Rare dividers inside a panel. Decorative only. |
+| `border.strong` | L 0.780 | L 0.380 | Panel edges where spacing cannot separate. |
+| `border.control` | L 0.580 | L 0.560 | Edges of inputs, checkboxes, toggles (3:1 against every background). |
+| `text.primary` | L 0.230 | L 0.930 | Values, titles, row text. |
+| `text.secondary` | L 0.400 | L 0.760 | Labels, units, secondary columns. |
+| `text.tertiary` | L 0.480 | L 0.660 | Timestamps, metadata, placeholders. Still AA (≥ 4.5:1) on every background. |
+| `accent` | blue L 0.48 | blue L 0.70 | Focus ring, selected-row bar, links. Interaction only, never state. Low chroma, far from alarm hues. |
+
+### 2.2 Process and chart roles
+
+| Token | Use |
+|---|---|
+| `process.line` | Pipes and signal lines on the plant mimic (`stroke.pipe` wide). |
+| `process.equipment` | Fill of vessels, pumps, valves, heat exchangers. Same grey whatever the equipment state. |
+| `process.equipment-edge` | Outline of equipment (`stroke.line` wide). |
+| `range.normal` | The normal operating band behind a value, bar or trend. A faint blue-grey, the one tint allowed in normal operation, because it encodes "good" without shouting. |
+| `trend.primary` | The main line on a trend chart. |
+| `trend.secondary` | Comparison lines (previous period, model expectation); always dashed as well as lighter. |
+
+### 2.3 Alarm roles (ISA-101 and ISA-18.2)
+
+Alarm colours are reserved: `just check-frontend` fails if any other colour token sits within 40° of an alarm hue
+with visible chroma. They appear only inside the alarm glyph and the thin severity bar on an alert row, never as a
+panel, row or text background, never on a value or on equipment.
+
+| Token | Priority | Shape | Mark | Word | API `severity` |
+|---|---|---|---|---|---|
+| `alarm.p1` with `alarm.p1.on` | 1 | filled square | `1` | HIGH | `high` |
+| `alarm.p2` with `alarm.p2.on` | 2 | filled triangle | `2` | LOW | `low` |
+| `alarm.stale` with `alarm.stale.on` | data quality | dashed circle | `?` | STALE | stream or API down, data older than its freshness limit |
+
+`alarm.p1` is red, `alarm.p2` is amber, `alarm.stale` is magenta (bad data is not a process alarm, so it gets a
+hue of its own). `alarm.*.on` is the colour of the mark inside the glyph (≥ 4.5:1 on its fill). `alarm.edge` is
+the glyph's 1px outline, ≥ 3:1 on every background, so amber on light grey is still a visible shape.
+
+Alarm states (the glyph never changes shape, so priority stays readable in every state):
+
+| State (alerts API) | Glyph | Row |
+|---|---|---|
+| Active, unacknowledged | Filled | Severity bar shown; text `text.primary`, `font.weight.medium`; state word NEW |
+| Active, acknowledged | Filled (unchanged, so priority stays readable) | No severity bar; regular weight; state word ACKED |
+| Cleared (`end_reason` set), not yet resolved | Same shape as an outline in `text.tertiary`, mark in `text.tertiary` | "Cleared 4 min ago" in `text.secondary` |
+| Resolved | No glyph | Shown only in history views |
+
+The glyph is either filled in its alarm colour (with `alarm.edge` and `alarm.*.on`, all contrast-checked) or a
+grey outline. It is never an alarm-coloured outline or an alarm-coloured mark on the background: amber on light
+grey and dark red on near-black both fail contrast.
+
+No flashing or pulsing. ISA-101 allows flashing for unacknowledged alarms, but with one or two priorities and a
+feed sorted by priority it adds stress without information, and it breaks `prefers-reduced-motion`. Adding a
+priority (for example a P3) is a contract change (`alert.v1` severity) and needs an ADR.
+
+### 2.4 Rules
+
+- Normal is grey, including "running", "open", "on". State words (RUNNING, STOPPED, OPEN, CLOSED) are text next
+  to the equipment, in `text.secondary`.
+- No green anywhere. No red or amber outside alarm glyphs and severity bars.
+- Never signal an alarm by recolouring a value, a background or a piece of equipment. Put the glyph next to it,
+  with a 1px `process.line` leader if the target is ambiguous.
+- Charts use greys plus line style (solid, dashed, dotted) and direct labels at the line end, never a categorical
+  rainbow. At most four series per chart.
+- Opacity is not a colour tool: do not fade alarm colours to make "softer" variants.
+
+## 3. Typography
+
+| Token | Value | Use |
+|---|---|---|
+| `font.family.sans` | Inter 4 (variable), system fallback | All UI text. Self-hosted, no font CDN. |
+| `font.family.display` | Inter Display (Inter's optical display size) | Only `type.heading` and `type.kpi`. |
+| `font.family.mono` | JetBrains Mono, system mono fallback | Tag names (`P1_FT03`), ids, raw values in the raw-data view. |
+| `font.weight.regular` | 400 | Body. |
+| `font.weight.medium` | 510 | Row titles, unacknowledged alarms, labels in micro size. |
+| `font.weight.semibold` | 590 | Panel titles, headings. Never bold (700) in the UI. |
+
+| Token | Size / line | Use |
+|---|---|---|
+| `type.micro` | 11 / 16, medium | Column headers, glyph marks, keyboard hints. Uppercase only for alarm words. |
+| `type.small` | 12 / 16 | Metadata, timestamps, units. |
+| `type.base` | 13 / 20 | Default UI text, rows, controls. |
+| `type.prose` | 14 / 22 | The copilot's explanation and other paragraphs, max 72 characters per line. |
+| `type.title` | 15 / 22, semibold | Panel and incident titles. |
+| `type.heading` | 20 / 28, semibold | Page heading (one per view). |
+| `type.kpi` | 28 / 34, medium | Level 1 overview numbers only. |
+
+Every number uses tabular figures (`font-variant-numeric: tabular-nums`) so live values do not jitter. Values
+always carry units (`4.21 bar`, `88.0 °C`, `1,204 L/h`), right-aligned in columns. Timestamps: relative for
+recency in feeds ("2 min ago", with the absolute time in a tooltip and `<time datetime>`), absolute 24-hour plant
+local time with seconds in incident detail. Sentence case everywhere except alarm words.
+
+## 4. Space and layout
+
+A 4px grid. Use the steps, never a value in between.
+
+| Token | Value | Typical use |
+|---|---|---|
+| `space.0` | 0 | Reset. |
+| `space.0.5` | 2px | Glyph-to-mark nudges, hairline gaps. |
+| `space.1` | 4px | Icon to label. |
+| `space.1.5` | 6px | Chip padding. |
+| `space.2` | 8px | Row horizontal padding, gaps between inline items. |
+| `space.3` | 12px | Panel inner padding (compact). |
+| `space.4` | 16px | Panel inner padding, gaps between groups. |
+| `space.5` | 20px | Section spacing in incident detail. |
+| `space.6` | 24px | Between panels' content blocks. |
+| `space.8` | 32px | Empty-state padding. |
+| `space.10` | 40px | Page margins on Level 1. |
+| `space.12` | 48px | Large empty states. |
+
+### 4.1 Display hierarchy (ISA-101 levels)
+
+| Level | View | Content |
+|---|---|---|
+| 1 Overview | Fleet | One card per plant: alarm counts by priority (glyph + number), data freshness, KPIs in `type.kpi`. No actions. |
+| 2 Unit | Plant console (default) | Three panes: alert feed (`density.pane.feed`), plant mimic with embedded trends (flex), copilot (`density.pane.copilot`). Left nav at `density.pane.nav`, collapsible to icons. |
+| 3 Detail | Incident / subsystem | Incident panel replaces the mimic; subsystem mimic (P1 to P4) with its trends. |
+| 4 Diagnostic | Tag | One tag: long trend, normal band, alarm line history, raw 1 Hz values. |
+
+The minimum supported viewport is `density.viewport.min`; below it panes stack, nothing is hidden. Opening a
+detail never covers the alert feed: an operator always sees new alarms arrive.
+
+## 5. Shape, elevation, borders
+
+| Token | Value | Use |
+|---|---|---|
+| `radius.sm` | 4px | Chips, keyboard hints, glyph (square). |
+| `radius.md` | 6px | Buttons, inputs, rows on hover. |
+| `radius.lg` | 8px | Panels, command palette, popovers. |
+| `radius.full` | pill | Toggles and avatars only. |
+| `shadow.overlay` | ring + soft drop | Only for things floating above content: palette, popover, menu, toast. Panels have no shadow. |
+| `stroke.line` | 1.5px | Equipment outlines, icon strokes, the main trend line. (1px hairlines need no token.) |
+| `stroke.bar` | 2px | The severity bar and selection bar on a row. |
+| `stroke.pipe` | 2px | Pipes and signal lines on the plant mimic. |
+| `focus.ring` | 2px | Width of the focus outline, in `accent`. |
+| `focus.offset` | 2px | Gap between the focused element and its ring. |
+
+Elevation is mostly lightness: canvas, surface, raised, each a step lighter in both themes. No gradients, no
+glass, no 3D bevels on equipment (HPHMI: no 3D or decorative animation).
+
+## 6. Motion
+
+| Token | Value | Use |
+|---|---|---|
+| `motion.duration.instant` | 0ms | Selection, state changes, data updates. Live data never tweens. |
+| `motion.duration.fast` | 100ms | Hover and press feedback. |
+| `motion.duration.base` | 150ms | Overlay in (palette, popover). Out is instant. |
+| `motion.duration.slow` | 200ms | Pane open and close. The ceiling: nothing animates longer. |
+| `motion.ease.out` | cubic-bezier(0.25, 1, 0.5, 1) | All motion. |
+
+Under `prefers-reduced-motion: reduce` every duration is `motion.duration.instant`. No skeleton shimmer, no
+spinners for anything under 300 ms (show nothing; then a static skeleton).
+
+## 7. Density and stacking
+
+| Token | Value | Use |
+|---|---|---|
+| `density.row.compact` | 32px | Default row height: alert feed, tag tables. |
+| `density.row.comfortable` | 40px | Optional user setting; also touch screens. |
+| `density.control.sm` | 24px | Inline buttons in rows, chips. Also the minimum target size (WCAG 2.5.8). |
+| `density.control.md` | 28px | Default buttons and inputs. |
+| `density.icon.sm` | 14px | Icons inside rows and nav. |
+| `density.icon.md` | 16px | Icons in headers and buttons. |
+| `density.glyph.alarm` | 16px | Alarm glyph, always this size in rows; may scale up on the mimic, never down. |
+| `density.pane.nav` | 220px | Left navigation. |
+| `density.pane.feed` | 360px | Alert feed. |
+| `density.pane.copilot` | 400px | Copilot panel. |
+| `density.pane.palette` | 640px | Command palette width. |
+| `density.viewport.min` | 1280px | Smallest layout without stacking. |
+| `z.base` | 0 | Content. |
+| `z.sticky` | 10 | Sticky headers in lists. |
+| `z.overlay` | 100 | Popovers, menus. |
+| `z.palette` | 200 | Command palette and its scrim. |
+| `z.toast` | 300 | Toasts (never used for alarms: alarms go to the feed). |
+
+## 8. Components
+
+Each component lives once in `dashboard/src/ui/` (presentational) or its feature folder, has a test for every
+state below, and a visual snapshot in both themes.
+
+### 8.1 Alarm glyph
+
+`density.glyph.alarm` square box. Shape per priority (2.3), mark centred in `type.micro`, fill `alarm.<p>`, mark
+`alarm.<p>.on`, outline `alarm.edge`. Has `role="img"` and an accessible name: "Priority 1 alarm, high". Used
+everywhere an alarm appears; nothing else may draw alarm colour.
+
+### 8.2 Alert row (feed)
+
+Height `density.row.compact`, padding `space.2`. Left to right: severity bar (`stroke.bar`) in the alarm colour while unacknowledged; glyph;
+plant and subsystem (`text.secondary`); title: top tag in mono plus a short description (`text.primary`,
+truncated with a tooltip); duration ("94 s", tabular); state word (NEW, ACKED, CLEARED) in `type.micro`;
+relative time (`text.tertiary`, right-aligned). Hover `bg.hover`; selected `bg.selected` plus a `stroke.bar` `accent`
+bar on the inside edge (selection is never colour alone either). Sorted by priority, then newest first, as the
+standard requires. A new alarm is inserted without moving the row under the pointer or the selection.
+
+### 8.3 Incident panel
+
+Header: glyph, priority word, title, plant, "since 13:21:42 (4 min)", state, and actions with their shortcut
+hints (Ack `A`, Verdict `V`, Resolve `R`). Then, in order, each section a `type.title` heading:
+1. **What happened**: one sentence from the alert (score over its line, duration).
+2. **Where**: subsystem and the top tags, each as a value row: tag, live value with unit, a horizontal bar with
+   the `range.normal` band and the alarm line marked, and the deviation in standard deviations.
+3. **Trend**: an embedded trend chart (8.4) of the top tags, the alarm window shaded.
+4. **Copilot explanation**: labelled "Advisory · model, time", `type.prose`, each claim linked to its evidence
+   (a tag, a time range). A "Raw data" link opens Level 4. If no explanation yet: "Explanation pending", never a
+   spinner that hides the rest.
+5. **Suggested checks**: a numbered list, checkbox per item (local state, not a plant command).
+6. **History**: the incident's events (opened, acknowledged by, verdict, resolved) in `type.small`.
+
+Resolve is disabled until the incident has cleared (the API answers 409 otherwise), with the reason shown.
+
+### 8.4 Trend chart
+
+Canvas (uPlot), never SVG per point. Background `bg.surface`; gridlines `border.subtle`, horizontal only; axis
+text `type.small` `text.tertiary`, tabular; series `trend.primary` (`stroke.line`) and `trend.secondary` (1px, dashed);
+the normal band as a `range.normal` fill behind the line; the alarm line as a 1px dashed `text.secondary` rule
+with a label. Time above the alarm line is marked by an alarm-coloured segment under the x-axis **and** a glyph
+at its start (colour plus shape). Direct labels at the right edge, no legend box. Every chart has a text summary
+for screen readers ("P1_FT03 rose from 4.2 to 6.8 bar between 13:21 and 13:23; normal 3.9 to 4.6"). Live charts
+follow the 60 fps budget in the standard and show the freshness stamp.
+
+### 8.5 Plant mimic
+
+A flat 2D process diagram per HAI process (P1 boiler, P2 turbine, P3 water treatment, P4 HIL). Pipes
+`process.line` at `stroke.pipe`, flow direction by small arrowheads; equipment in `process.equipment` with
+`process.equipment-edge`; labels `type.small`. Each measured value sits next to its instrument: tag in mono,
+value and unit, and a small analog bar with its normal band. Alarms appear as glyphs beside the instrument. No
+animation of flow, no colour fill for state, no photos or 3D. Clicking an instrument opens its Level 4 view.
+
+### 8.6 Command palette
+
+Opens with ⌘K / Ctrl K from anywhere, in the top third of the screen, `density.pane.palette` wide, `bg.raised`,
+`shadow.overlay`, `radius.lg`, over a scrim. One input; results grouped (Go to, Alerts, Plants, Tags, Actions)
+and ranked by the current view; each result shows its shortcut on the right. Fuzzy match, arrow keys and Enter,
+Esc closes and returns focus. Every command in the app is in the palette; the palette is the contract that
+nothing is mouse-only.
+
+### 8.7 Keyboard map
+
+One registry, `dashboard/src/app/keymap.ts`, owns every global shortcut; no component adds a window or document
+key listener. Keys that belong to a focused widget (arrow keys and Enter inside the palette's list, Esc in an
+input) are handled by that widget's own `onKeyDown`. Shortcuts are single keys when focus is not in a text field. The `?` key shows them all.
+
+| Keys | Action |
+|---|---|
+| `⌘K` / `Ctrl K` | Command palette |
+| `J` / `K` | Next / previous alert in the feed |
+| `Enter` | Open the selected alert |
+| `Esc` | Close the top overlay, then the detail |
+| `A` | Acknowledge the selected alert |
+| `V` | Record a verdict (real / false alarm) |
+| `R` | Resolve (only once cleared) |
+| `L` | Show the live trend of the selected alert's top tags |
+| `E` | Focus the copilot explanation |
+| `G` then `A` / `P` / `F` | Go to alerts / plant / fleet |
+| `/` | Filter the feed |
+| `?` | Keyboard help |
+
+A new shortcut is added to this table in the same PR, must not collide, and must have a palette entry.
+
+### 8.8 Freshness and degraded state
+
+Every live panel header shows "Updated 2 s ago". When data is older than twice its expected interval, or the
+stream drops, a banner spans the panel: the `alarm.stale` glyph, "STALE", what is stale and since when, and
+"Retrying in 5 s". Values in a stale panel stay visible but are marked with the dashed outline; they are never
+blanked and never shown as if live. A degraded state is never hidden (standard non-negotiable).
+
+### 8.9 Panel states
+
+Every data panel has five designed states: **loading** (static skeleton in the final layout, no layout shift),
+**empty** ("No active alarms. Last alarm 3 h ago." in `text.secondary`, no illustration), **error** (what failed,
+the request id, a Retry button), **stale** (8.8), and **live**.
+
+## 9. Icons
+
+One stroke icon set at `stroke.line`, `density.icon.sm` / `density.icon.md`, in `text.secondary` (or `text.primary`
+when active). Icons support a label; they never replace it except in the collapsed nav, where each icon has a
+tooltip and an accessible name. No coloured icons.
+
+## 10. Accessibility (WCAG 2.2 AA)
+
+- Contrast: text ≥ 4.5:1, graphics and control edges ≥ 3:1, enforced on the tokens by `just check-frontend` and
+  on rendered pages by axe in Playwright.
+- Focus: always visible, a `focus.ring` `accent` outline at `focus.offset`; never removed. Focus order follows visual order.
+- Targets ≥ `density.control.sm` (24px).
+- Every chart has a text summary; every glyph has an accessible name; live alarm arrivals are announced through
+  one polite `aria-live` region (assertive only for priority 1).
+- No information by colour alone (section 2), and it holds in greyscale.
+
+## 11. What not to do
+
+- No hex, rgb, named-colour, px, rem, ms, z-index or inline style literals in components (the checker blocks them).
+- No green "OK" states, no red/green toggles, no coloured backgrounds for state.
+- No new font, icon set, colour or shadow without editing `design/tokens.json` and this file.
+- No modal for anything an operator might need while an alarm arrives; use the side panel.
+- No toasts for alarms; no auto-dismissing errors.
+- No animations on live data; no flashing.
+- Do not copy another product's brand: no logos, names, illustrations or exact assets.
+
+## Sources
+
+- Linear, [How we redesigned the Linear UI (part II)](https://linear.app/blog/how-we-redesigned-the-linear-ui):
+  LCH colour, themes from a few variables, Inter Display for headings, density and alignment of navigation.
+- Linear, [Behind the latest design refresh](https://linear.app/blog/behind-the-latest-design-refresh): chrome
+  recedes, "structure should be felt not seen", warmer less saturated greys, fewer borders, smaller icons.
+- Linear, [A design reset (part I)](https://linear.app/blog/a-design-reset): redesign as paying design debt in
+  one sweep, starting from a concept.
+- Linear changelog: [new command menu](https://linear.app/changelog/2019-12-18-new-command-menu),
+  [keyboard shortcuts help](https://linear.app/changelog/2021-03-25-keyboard-shortcuts-help).
+- ISA, [The high-performance HMI](https://www.isa.org/web/acom/article/the-high-performance-hmi): colour sparingly,
+  redundant shape/colour/text alarm indicators, normal ranges, embedded trends, the four display levels.
+- Control.com, [Going gray](https://control.com/technical-articles/going-gray/): grayscale graphics, colour only
+  for abnormal, a style guide before the first display.
+- Inductive Automation, [High-performance HMI techniques](https://docs.inductiveautomation.com/docs/2027/ignition-modules/vision/common-tasks-in-vision/high-performance-hmitechniques.md):
+  priority 1 red rectangle, priority 2 yellow triangle, indicators next to equipment, avoid red/green pairs.
+- W3C, [WCAG 2.2](https://www.w3.org/TR/WCAG22/): 1.4.1 use of colour, 1.4.3 and 1.4.11 contrast, 2.5.8 target size.

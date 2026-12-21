@@ -20,3 +20,10 @@ base_params_sha256  # evals/src/grid_evals/plan.py
 
 # torch.nn.Module.forward: torch calls it through Module.__call__.
 _.forward  # model/src/grid_model/models/cnn.py
+
+# unittest.TestCase subclasses: unittest.main() discovers them by type, so nothing names them.
+ColourMaths  # scripts/test_check_frontend.py
+Tokens  # scripts/test_check_frontend.py
+Dependencies  # scripts/test_check_frontend.py
+InstallCommand  # scripts/test_check_frontend.py
+SourceScan  # scripts/test_check_frontend.py
