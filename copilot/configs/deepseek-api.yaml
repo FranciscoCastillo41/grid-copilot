@@ -1,0 +1,34 @@
+# Hosted DeepSeek API (OpenAI-compatible). It supports json_object, not json_schema, so the schema goes in the
+# prompt and pydantic validates the reply. Key: DEEPSEEK_API_KEY.
+# Prices: US$ per million tokens, off-peak list prices as reported on 2026-12-15 by deepseekartifacts.com/deepseek-api-pricing
+# (a third-party summary of DeepSeek's pricing page; check api-docs.deepseek.com before quoting). Peak hours cost double.
+alerts:
+  base_url: http://127.0.0.1:8080
+  read_token_env: COPILOT_READ_TOKEN
+  annotate_token_env: COPILOT_ANNOTATE_TOKEN
+budget:
+  max_tool_calls: 8
+  deadline_s: 30
+eval_reports:
+  - ../../evals/results/hai-21.03-validation.json
+log_path: ../../artifacts/copilot/runs.jsonl
+models:
+  triage:
+    provider: openai_compatible
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_API_KEY
+    model: deepseek-flash
+    max_output_tokens: 1024
+    timeout_s: 15
+    json_mode: object
+    prices: {input: 0.15, output: 0.60, cache_read: 0.003, cache_write: 0.15, as_of: "2026-12-15", source: "deepseekartifacts.com (off-peak)"}
+  investigator: &pro
+    provider: openai_compatible
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_API_KEY
+    model: deepseek-v4-pro
+    max_output_tokens: 2048
+    timeout_s: 20
+    json_mode: object
+    prices: {input: 0.66, output: 1.98, cache_read: 0.022, cache_write: 0.66, as_of: "2026-12-15", source: "deepseekartifacts.com (off-peak)"}
+  explainer: *pro

@@ -173,3 +173,33 @@ def test_problem_examples_match_their_response() -> None:
                     ex = media["example"]
                     assert ex["status"] == int(code), f"{method} {path} {code}"
                     assert ex["type"].endswith(ex["code"]), f"{method} {path} {code}"
+
+
+@pytest.mark.parametrize("name", ["llm", "fallback"])
+def test_explanation_goldens_are_valid(name: str) -> None:
+    """explanation.v1 (ADR 0019): the copilot's goldens, written by copilot/tests/test_agent.py, satisfy the
+    schema, and each fits in an alert.v1 `explained` event."""
+    exp = _json(CONTRACTS / "fixtures" / "explanation" / f"{name}.json")
+    _validator("explanation").validate(exp)
+    event = _json(CONTRACTS / "fixtures" / "alert" / "explained.json")
+    _validator("alert").validate({**event, "explanation": exp})
+    assert len(json.dumps(exp).encode()) <= 32 * 1024
+
+
+def test_explanation_schema_rejects() -> None:
+    exp = _json(CONTRACTS / "fixtures" / "explanation" / "llm.json")
+    v = _validator("explanation")
+    bad_cause = copy.deepcopy(exp)
+    bad_cause["cause"]["class"] = "operator_error"
+    bad_source = copy.deepcopy(exp)
+    bad_source["evidence"][0]["sources"] = ["tool-1"]
+    for bad in (
+        {**exp, "schema": "explanation.v2"},
+        {**exp, "surprise": 1},
+        {**exp, "checks": []},
+        {**exp, "priority": "urgent"},
+        bad_cause,
+        bad_source,
+    ):
+        with pytest.raises(ValidationError):
+            v.validate(bad)

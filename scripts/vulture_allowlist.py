@@ -20,3 +20,19 @@ base_params_sha256  # evals/src/grid_evals/plan.py
 
 # torch.nn.Module.forward: torch calls it through Module.__call__.
 _.forward  # model/src/grid_model/models/cnn.py
+
+# copilot (ADR 0019). Pydantic field validators: pydantic calls them through @field_validator.
+_source_ids  # copilot/src/grid_copilot/explanation.py Evidence
+_three_sentences  # copilot/src/grid_copilot/explanation.py Draft
+_unique  # copilot/src/grid_copilot/explanation.py Draft
+_check_length  # copilot/src/grid_copilot/explanation.py Draft
+# Contract and model-output fields: validated, serialised into explanation.v1 or the JSONL run log, read by the
+# alert service, the dashboard and evals as JSON, never as Python attributes.
+confidence  # copilot/src/grid_copilot/explanation.py Cause
+priority  # copilot/src/grid_copilot/explanation.py Draft, Triage
+cause_class  # copilot/src/grid_copilot/explanation.py Triage
+copilot_version  # copilot/src/grid_copilot/explanation.py Generator, agent.py RunRecord
+schema_  # copilot/src/grid_copilot/explanation.py Explanation ("schema" in JSON)
+generator  # copilot/src/grid_copilot/explanation.py Explanation
+# pytest hook: pytest calls it by name from conftest.py.
+pytest_addoption  # copilot/tests/conftest.py

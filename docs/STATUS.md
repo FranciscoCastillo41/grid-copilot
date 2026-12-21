@@ -37,5 +37,5 @@ look F1 0.638 at 0.36 FA/day, still below PCA (paired −0.105 [−0.229, −0.0
 | 3 Evals | in progress: harness, 21.03 results and the 23.05 exam done; regression gate open | 2026-12-19 |
 | 4 Serving | in progress: Go alert service built (ADR 0011); parity, chaos, load, race and fuzz tests pass; compose and full-HAI parity pending | 2026-12-20 |
 | Dashboard | not started | |
-| 5 Agents | not started | |
+| 5 Agents | in progress: copilot built (ADR 0019, `explanation.v1`); golden-set eval next | 2026-12-21 |
 | 6 Business case | not started | |

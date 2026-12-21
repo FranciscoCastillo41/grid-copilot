@@ -1,0 +1,64 @@
+{
+  "schema": "explanation.v1",
+  "incident_id": "96fbfd4c261c5b2a5192d9b1",
+  "trace_id": "9940c592339ddab3d1bb73f99752e582",
+  "plant": "plant-01",
+  "summary": "The detector raised a low severity alarm on plant-01. The tags furthest from normal are P1_FT03, P1_LIT01. The copilot could not produce a checked explanation, so this shows the raw alert.",
+  "processes": [
+    "P1 boiler"
+  ],
+  "tags": [
+    "P1_FT03",
+    "P1_LIT01"
+  ],
+  "evidence": [
+    {
+      "claim": "P1_FT03 read 412.5 against a normal of 310.25 give or take 12.5.",
+      "sources": [
+        "T1"
+      ]
+    },
+    {
+      "claim": "P1_LIT01 read 455 against a normal of 470.5 give or take 6.25.",
+      "sources": [
+        "T1"
+      ]
+    }
+  ],
+  "cause": {
+    "class": "unknown",
+    "confidence": "low",
+    "reasoning": "No checked analysis is available; only the detector's evidence is shown."
+  },
+  "priority": "medium",
+  "checks": [
+    "Compare P1_FT03 with a local gauge or a redundant sensor, and with its trend on the HMI.",
+    "Compare P1_LIT01 with a local gauge or a redundant sensor, and with its trend on the HMI."
+  ],
+  "rule_out": "If the listed readings agree with local gauges and their trends are back inside the normal band, a sensor or detector glitch is the likelier cause.",
+  "tool_calls": [
+    {
+      "id": "T1",
+      "tool": "get_alert",
+      "args": {
+        "incident_id": "96fbfd4c261c5b2a5192d9b1"
+      },
+      "ok": true
+    },
+    {
+      "id": "T2",
+      "tool": "get_plant_status",
+      "args": {},
+      "ok": true
+    }
+  ],
+  "generator": {
+    "kind": "fallback",
+    "copilot_version": "0.1.0",
+    "prompt_sha256": "5bba91e7bbe513fb157d67b8b867e4e09ebb108a0c229c7b6519932571870c37",
+    "models": {
+      "triage": "small-model"
+    },
+    "fallback_reason": "LLMError: model unreachable"
+  }
+}
