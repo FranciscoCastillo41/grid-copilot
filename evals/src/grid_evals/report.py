@@ -109,6 +109,22 @@ def render_markdown(report: dict[str, Any], choices: dict[str, Choice]) -> str:
     for pile, rows in (report.get("comparisons") or {}).items():
         if rows:
             lines += ["", f"## Paired against the PCA reference ({pile} pile)", "", *paired_table(rows)]
+    for name, piles in (report.get("localisation") or {}).items():
+        lines += [
+            "",
+            f"## Localisation of {name} (reported, never selected on)",
+            "",
+            "Caught events whose first alarm second points at one of the event's labelled processes, "
+            "beside always naming the most-attacked process.",
+            "",
+            "| Pile | Caught events | Right process | Always naming the most-attacked |",
+            "|---|---|---|---|",
+        ]
+        for pile, x in piles.items():
+            lines.append(
+                f"| {pile} | {x['caught_events']} | {x['correct']} "
+                f"| {x['chance_correct']} ({x['chance_process'] or '-'}) |"
+            )
     lines += ["", f"**Champion:** {report['champion']}. {report['champion_reason']}", ""]
     if report.get("sensitivity"):
         lines += [
