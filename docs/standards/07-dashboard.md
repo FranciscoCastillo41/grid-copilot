@@ -97,7 +97,7 @@ Routes are code-split; uPlot and the plant mimic load with their views. No depen
 
 `just check-frontend` (runs now, before `dashboard/` exists): tokens contrast and reserved alarm hues, DESIGN.md in sync with the tokens; once `dashboard/` exists also the dependency allowlist and the source scan (no raw colour/px/ms/z-index, network only in `api/`, keys only in `app/keymap.ts`, layer imports, no `any`/`@ts-ignore`/unexplained suppressions, no `dangerouslySetInnerHTML`).
 
-`just check-dashboard` (once `dashboard/` exists): `biome ci`, `tsc --noEmit`, Vitest, knip (no unused files, exports or dependencies), production build, size-limit, and Playwright against MSW, no Docker: the `ui` project (visual snapshots + axe), then `perf` (budgets, alone on the machine). `just e2e` runs the real alert service.
+`just check-dashboard` (once `dashboard/` exists): `biome ci`, `tsc --noEmit`, Vitest, knip (no unused files, exports or dependencies), production build, size-limit, and Playwright against MSW, no Docker: the `ui` project (visual snapshots + axe), `replay` (the public replay, ADR 0023), then `perf` (budgets, alone on the machine). `just e2e` runs the real alert service.
 
 Required configuration when `dashboard/` is created:
 - `tsconfig`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax`, `paths` `@/*`.

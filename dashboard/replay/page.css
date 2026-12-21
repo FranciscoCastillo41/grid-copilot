@@ -1,0 +1,22 @@
+/* The bar on top, the console in what is left. */
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.replay-bar {
+  display: contents;
+}
+
+/* The stacked console is taller than the screen. The body grows with it, or the bar would scroll away. */
+@media (width < 1280px) {
+  html body {
+    height: auto;
+    min-height: 100%;
+  }
+}
+
+#root {
+  flex: 1;
+  min-height: 0;
+}

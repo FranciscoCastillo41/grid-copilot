@@ -1,0 +1,312 @@
+{
+  "2020-07-30T02:16:46Z": {
+    "summary": "The turbine's phase signal and three shaft vibration readings all dropped to 0 together. That is what a stopped turbine looks like, so a trip is the likeliest cause.",
+    "processes": ["P2 turbine"],
+    "tags": ["P2_VT01", "P2_VXT02", "P2_VYT02", "P2_VXT03"],
+    "evidence": [
+      {
+        "claim": "P2_VT01, the shaft's phase signal, reads 0.0 against a normal of 11.92 give or take 0.07.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The shaft vibration readings P2_VXT02, P2_VYT02 and P2_VXT03 all read exactly 0.",
+        "sources": ["T1"]
+      },
+      {
+        "claim": "Earlier alarms with this same pattern were judged real.",
+        "sources": ["T4"]
+      }
+    ],
+    "cause": {
+      "class": "process_upset",
+      "confidence": "medium",
+      "reasoning": "Four separate signals from one shaft went to zero in the same moment. One broken sensor would not do that."
+    },
+    "priority": "high",
+    "checks": [
+      "Confirm on the HMI whether the turbine tripped.",
+      "Review the trip log for the reason given.",
+      "Compare the vibration and speed trip limits with their approved values."
+    ],
+    "rule_out": "If the shaft is still turning, the signals were lost together. That would point to a shared cable, or to changed data."
+  },
+  "2020-07-30T04:30:27Z": {
+    "summary": "The valve FCV03 is at 82.0 %, far wider than its normal 58.9 %, but the flow out of the return tank has not risen. The flow reading P1_FT03 is the likelier fault.",
+    "processes": ["P1 boiler"],
+    "tags": ["P1_FCV03Z", "P1_FCV03D", "P1_FT03"],
+    "evidence": [
+      {
+        "claim": "P1_FCV03Z shows the valve at 82.0 % against a normal of 58.9 give or take 6.8.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "P1_FT03 reads 255.4 mmH2O, slightly under its normal 280.0.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The command P1_FCV03D asks for 81.0 %, so the valve is doing what it was told.",
+        "sources": ["T1"]
+      }
+    ],
+    "cause": {
+      "class": "sensor_fault",
+      "confidence": "medium",
+      "reasoning": "A valve this far open should pass more water. The flow reading says it does not."
+    },
+    "priority": "medium",
+    "checks": [
+      "Compare P1_FT03 with the local flow gauge.",
+      "Look for a falling tank level P1_LIT01, which a high outflow would cause.",
+      "Ask who or what commanded FCV03 to this position."
+    ],
+    "rule_out": "A local gauge that agrees with P1_FT03 would mean the flow really is low, for example because the line is blocked."
+  },
+  "2020-07-30T07:05:44Z": {
+    "summary": "Water is entering the return tank about three times faster than normal. The temperature setpoint has not moved, so this looks like a change in the water loop rather than in the heating.",
+    "processes": ["P1 boiler"],
+    "tags": ["P1_FT01", "P1_FT01Z", "P1_B4002"],
+    "evidence": [
+      {
+        "claim": "P1_FT01 reads 581.6 mmH2O against a normal of 192.8 give or take 27.8.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "P1_B4002, the temperature setpoint, is 32.0 °C, close to its normal 32.3.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "Earlier alarms led by P1_FT01 were judged real.",
+        "sources": ["T4"]
+      }
+    ],
+    "cause": {
+      "class": "process_upset",
+      "confidence": "medium",
+      "reasoning": "The inflow climbed over several seconds instead of jumping, which fits a valve that opened."
+    },
+    "priority": "high",
+    "checks": [
+      "Compare the tank level P1_LIT01 with the site glass.",
+      "Check the position of the inlet valve LCV01.",
+      "Review recent changes to the level setpoint P1_B3004."
+    ],
+    "rule_out": "A steady site glass while P1_FT01 stays high would mean the flow reading is wrong."
+  },
+  "2020-07-30T08:45:47Z": {
+    "summary": "The return tank is taking in much more water than normal and letting out less. If both readings are right, its level is rising.",
+    "processes": ["P1 boiler"],
+    "tags": ["P1_FT01", "P1_FT01Z", "P1_FT03", "P1_FT03Z"],
+    "evidence": [
+      {
+        "claim": "P1_FT01, the inflow, reads 681.0 mmH2O against a normal of 192.8 give or take 27.8.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "P1_FT03, the outflow, reads 202.0 mmH2O against a normal of 280.0 give or take 34.0.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "Earlier alarms with P1_FT01 were judged real.",
+        "sources": ["T4"]
+      }
+    ],
+    "cause": {
+      "class": "process_upset",
+      "confidence": "medium",
+      "reasoning": "Inflow and outflow moved in opposite directions, which fits a level controller working against a disturbance."
+    },
+    "priority": "high",
+    "checks": [
+      "Compare the tank level P1_LIT01 with the site glass.",
+      "Check the positions of the valves LCV01 and FCV03.",
+      "Review recent changes to the level and flow setpoints."
+    ],
+    "rule_out": "A steady site glass would mean at least one of the two flow readings is wrong."
+  },
+  "2020-07-30T09:38:38Z": {
+    "summary": "More water than normal is entering the return tank, and its level is above the setpoint. A level controller should be cutting the inflow at this point, not adding to it.",
+    "processes": ["P1 boiler"],
+    "tags": ["P1_FT01", "P1_FT01Z", "P1_LIT01", "P1_B3004"],
+    "evidence": [
+      {
+        "claim": "P1_FT01 reads 448.1 mmH2O against a normal of 192.8 give or take 27.8.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The level P1_LIT01 is 420.7 mm while its setpoint P1_B3004 is 401.1 mm.",
+        "sources": ["T1"]
+      }
+    ],
+    "cause": {
+      "class": "process_upset",
+      "confidence": "low",
+      "reasoning": "The level and the inflow are both high. That fits a controller or valve fault, but the setpoint shown could also be out of date."
+    },
+    "priority": "medium",
+    "checks": [
+      "Compare the tank level P1_LIT01 with the site glass.",
+      "Compare the setpoint on the HMI with the one the controller is using.",
+      "Check the position of the inlet valve LCV01."
+    ],
+    "rule_out": "If the inflow falls by itself as the level settles, this was a normal correction."
+  },
+  "2020-07-30T14:13:32Z": {
+    "summary": "The turbine signals all dropped to 0 again, the same pattern as earlier alarms. A repeated stop with no known reason deserves a security look as well as a mechanical one.",
+    "processes": ["P2 turbine"],
+    "tags": ["P2_VT01", "P2_VXT02", "P2_VYT02", "P2_VXT03"],
+    "evidence": [
+      {
+        "claim": "P2_VT01, the shaft's phase signal, reads 0.0 against a normal of 11.92 give or take 0.07.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The shaft vibration readings P2_VXT02, P2_VYT02 and P2_VXT03 all read exactly 0.",
+        "sources": ["T1"]
+      },
+      {
+        "claim": "Earlier alarms on this plant show the same signals.",
+        "sources": ["T4"]
+      }
+    ],
+    "cause": {
+      "class": "possible_cyberattack",
+      "confidence": "low",
+      "reasoning": "A stop explains the readings. What is unexplained is why it keeps happening."
+    },
+    "priority": "high",
+    "checks": [
+      "Confirm on the HMI whether the turbine tripped.",
+      "Compare the vibration and speed trip limits with their approved values.",
+      "Escalate to OT security with the trip log and the earlier alarms."
+    ],
+    "rule_out": "A trip log that names a mechanical reason for each stop would make an attack unlikely."
+  },
+  "2020-07-30T16:15:08Z": {
+    "summary": "Two valve commands left their normal range within seconds of each other. The flow setpoint is still normal, so nothing on this alarm explains why they moved.",
+    "processes": ["P1 boiler"],
+    "tags": ["P1_LCV01D", "P1_LCV01Z", "P1_FCV03D", "P1_B3005"],
+    "evidence": [
+      {
+        "claim": "P1_LCV01D commands the valve LCV01 to 41.3 % against a normal of 11.9 give or take 3.0.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "P1_LCV01Z shows that valve at 20.6 %, so it has not followed the command.",
+        "sources": ["T1"]
+      },
+      {
+        "claim": "P1_FCV03D commands the valve FCV03 to 91.6 % against a normal of 58.2 give or take 6.7.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The flow setpoint P1_B3005 is 1104 l/h, inside its normal band around 1056.",
+        "sources": ["T1", "T3"]
+      }
+    ],
+    "cause": {
+      "class": "possible_cyberattack",
+      "confidence": "low",
+      "reasoning": "Two independent valves were commanded away from normal at once with no setpoint change to explain it."
+    },
+    "priority": "high",
+    "checks": [
+      "Ask whether anyone is working on the LCV01 or FCV03 loops.",
+      "Compare the valve commands in the controller with the ones on the HMI.",
+      "Escalate to OT security if nobody ordered the change."
+    ],
+    "rule_out": "Planned work or a loop test at this time would explain both commands."
+  },
+  "2020-07-31T00:54:25Z": {
+    "summary": "The inflow to the return tank is about four times normal, yet the tank level has barely moved. Both cannot be right, so one of the two readings is suspect.",
+    "processes": ["P1 boiler"],
+    "tags": ["P1_FT01", "P1_FT01Z", "P1_LIT01", "P1_FT03"],
+    "evidence": [
+      {
+        "claim": "P1_FT01 reads 755.3 mmH2O against a normal of 192.8 give or take 27.8.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The level P1_LIT01 is 411.3 mm, inside its normal band around 403.3.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The outflow P1_FT03 is 211.4 mmH2O, below its normal 280.0, so the extra water is not leaving that way.",
+        "sources": ["T1", "T3"]
+      }
+    ],
+    "cause": {
+      "class": "sensor_fault",
+      "confidence": "medium",
+      "reasoning": "Water that comes in and does not leave has to raise the level. The level reading says it does not."
+    },
+    "priority": "high",
+    "checks": [
+      "Compare the tank level P1_LIT01 with the site glass first.",
+      "Compare P1_FT01 with the local flow gauge.",
+      "Look for a level trend that repeats itself or is unusually flat."
+    ],
+    "rule_out": "A site glass that agrees with P1_LIT01 would mean the flow reading is the wrong one."
+  },
+  "2020-07-31T01:40:36Z": {
+    "summary": "The turbine signals dropped to 0 once more, as in earlier alarms. Stops that repeat like this point to a changed limit or command more than to wear.",
+    "processes": ["P2 turbine"],
+    "tags": ["P2_VT01", "P2_VXT02", "P2_VYT02", "P2_VXT03"],
+    "evidence": [
+      {
+        "claim": "P2_VT01, the shaft's phase signal, reads 0.0 against a normal of 11.92 give or take 0.07.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The shaft vibration readings P2_VXT02, P2_VYT02 and P2_VXT03 all read exactly 0.",
+        "sources": ["T1"]
+      },
+      {
+        "claim": "Earlier alarms on this plant show the same signals.",
+        "sources": ["T4"]
+      }
+    ],
+    "cause": {
+      "class": "possible_cyberattack",
+      "confidence": "medium",
+      "reasoning": "The same signals fail in the same way each time and come back by themselves. A worn part rarely does that."
+    },
+    "priority": "high",
+    "checks": [
+      "Confirm on the HMI whether the turbine tripped.",
+      "Compare the vibration and speed trip limits with their approved values.",
+      "Escalate to OT security with the trip log and the earlier alarms."
+    ],
+    "rule_out": "A trip log that names a mechanical reason for each stop would make an attack unlikely."
+  },
+  "2020-07-31T02:21:19Z": {
+    "summary": "The return tank level has fallen well below its setpoint. The outflow is low as well, so the outlet does not explain the drop.",
+    "processes": ["P1 boiler"],
+    "tags": ["P1_LIT01", "P1_B3004", "P1_FT03", "P1_FCV03D"],
+    "evidence": [
+      {
+        "claim": "The level P1_LIT01 is 311.3 mm while its setpoint P1_B3004 is 400.6 mm.",
+        "sources": ["T1"]
+      },
+      {
+        "claim": "The outflow P1_FT03 reads 180.7 mmH2O against a normal of 280.0 give or take 34.0.",
+        "sources": ["T1", "T3"]
+      },
+      {
+        "claim": "The outlet valve command P1_FCV03D is 28.4 % against a normal of 58.2.",
+        "sources": ["T1", "T3"]
+      }
+    ],
+    "cause": {
+      "class": "process_upset",
+      "confidence": "low",
+      "reasoning": "A low level with a small outflow means too little water came in, or too much left before the outlet valve was cut back."
+    },
+    "priority": "high",
+    "checks": [
+      "Compare the tank level P1_LIT01 with the site glass.",
+      "Look at the inflow P1_FT01 and the outflow P1_FT03 for the minutes before the alarm.",
+      "Check the positions of the inlet valve LCV01 and the outlet valve FCV03."
+    ],
+    "rule_out": "If the trends show the outlet valve wide open just before the alarm, the drop is explained and only that command needs a reason."
+  }
+}

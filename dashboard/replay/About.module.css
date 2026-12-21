@@ -1,0 +1,27 @@
+.about {
+  width: min(
+    var(--density-pane-feed),
+    calc(var(--radix-popover-content-available-width) - 2 * var(--space-4))
+  );
+  font-size: var(--type-prose-size);
+  line-height: var(--type-prose-line);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--type-title-size);
+  font-weight: var(--type-title-weight);
+  line-height: var(--type-title-line);
+}
+
+.about p {
+  margin: var(--space-3) 0 0;
+}
+
+.about strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.about a {
+  color: var(--accent);
+}

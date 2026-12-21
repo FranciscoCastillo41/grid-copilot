@@ -99,7 +99,7 @@ describe('messages', () => {
     await (await copilot()).findByText(/Sensor fault/);
     await user.keyboard('c');
     const text = await screen.findByLabelText<HTMLTextAreaElement>('Field message, not sent');
-    expect(text.value).toContain('P1_FT03 (Measured flowrate of the return water tank): 412.8 l/h');
+    expect(text.value).toContain('P1_FT03 (Measured flowrate of the return water tank): 558.8 mmH2O');
     expect(text.value).toContain('Report back to Francisco.');
     await user.type(text, ' Take a radio.');
     await user.click(screen.getByRole('button', { name: 'Copy' }));

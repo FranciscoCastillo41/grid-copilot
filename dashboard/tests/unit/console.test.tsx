@@ -86,8 +86,8 @@ describe('the alarm loop from the keyboard', () => {
     const { user } = open('shift');
     await row(FLOW);
     await user.keyboard('{Control>}k{/Control}');
-    await user.keyboard('lt01{Enter}');
-    expect(await screen.findByRole('heading', { name: /P3_LT01/ })).toBeVisible();
+    await user.keyboard('lit01{Enter}');
+    expect(await screen.findByRole('heading', { name: /P3_LIT01/ })).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -148,7 +148,7 @@ describe('the sidebar', () => {
     await row(FLOW);
     await user.click(within(nav()).getByRole('button', { name: /Priority 1 alarm, high.*hai-01.*2/ }));
     await waitFor(() => expect(router.state.location.search).toEqual({ plant: 'hai-01' }));
-    await waitFor(() => expect(screen.queryByText(/P3_LT01/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/P3_LIT01/)).toBeNull());
   });
 
   it('[ folds and unfolds it', async () => {
@@ -247,7 +247,7 @@ describe('panel states', () => {
 
   it('stale plant: its alarms show when they opened, not an age that has stopped counting', async () => {
     const { user } = open('stale');
-    const quiet = await row(/P3_LT01.*Stale data.*hai-02/);
+    const quiet = await row(/P3_LIT01.*Stale data.*hai-02/);
     expect(quiet).not.toHaveTextContent('ago');
     await user.click(quiet);
     expect(await screen.findByText('No data from hai-02')).toBeVisible();

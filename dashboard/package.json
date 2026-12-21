@@ -14,7 +14,8 @@
     "lint": "biome ci .",
     "test": "vitest",
     "build": "vite build",
-    "build:mock": "vite build --mode mock --outDir dist-mock"
+    "build:mock": "vite build --mode mock --outDir dist-mock",
+    "build:replay": "vite build --mode replay --outDir dist-replay/grid-copilot"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",

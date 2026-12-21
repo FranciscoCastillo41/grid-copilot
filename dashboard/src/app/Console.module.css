@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: var(--density-pane-nav-collapsed) minmax(0, 1fr);
   gap: var(--space-2);
-  height: 100dvh;
+  height: 100%;
   padding: var(--space-2);
   transition: grid-template-columns var(--motion-duration-slow) var(--motion-ease-out);
 }
@@ -33,7 +33,7 @@
 @media (width < 1280px) {
   .console {
     height: auto;
-    min-height: 100dvh;
+    min-height: 100%;
   }
 
   .panes {
@@ -41,6 +41,11 @@
     grid-template-rows: 80dvh;
     grid-auto-rows: auto;
     overflow: visible;
+  }
+
+  /* An open alarm starts on the first screen, under the list it was picked from. */
+  .panes:not(:has(> .overview)) {
+    grid-template-rows: 40dvh;
   }
 
   .overview {

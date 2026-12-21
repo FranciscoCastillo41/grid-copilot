@@ -5,7 +5,7 @@ command -v jq >/dev/null || exit 0
 f=$(jq -r '.tool_input.file_path // empty')
 root="$CLAUDE_PROJECT_DIR"
 case "$f" in
-  "$root"/dashboard/src/*) ;;
+  "$root"/dashboard/src/* | "$root"/dashboard/replay/*) ;;
   "$root"/dashboard/package.json|"$root"/DESIGN.md|"$root"/design/tokens.json|"$root"/docs/standards/07-dashboard-deps.json) ;;
   *) exit 0 ;;
 esac

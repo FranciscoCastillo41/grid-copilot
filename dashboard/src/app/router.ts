@@ -20,7 +20,11 @@ const consoleRoute = createRoute({
 });
 
 export const createConsoleRouter = (history: RouterHistory) =>
-  createRouter({ routeTree: rootRoute.addChildren([consoleRoute]), history });
+  createRouter({
+    routeTree: rootRoute.addChildren([consoleRoute]),
+    history,
+    basepath: import.meta.env.BASE_URL,
+  });
 
 export type ConsoleRouter = ReturnType<typeof createConsoleRouter>;
 
