@@ -11,7 +11,7 @@ session hook loads only the first 25. No part has passed its full Definition of 
 | 4 Serving | Go alert service built; matches Python on all five 21.03 test files; `docker compose up` run on the Mac | `serve/PARITY.md`, `serve/BENCHMARKS.md`, ADR 0011, 0018 |
 | 5 Copilot | Agent and 60-incident test set built; no real-model run yet | `copilot/README.md`, ADR 0019 |
 | 6 Business case | Generated from the eval reports; the base case loses money, break-even points named | `business/`, ADR 0021 |
-| Dashboard | Alarm feed, incident, copilot panel, similar incidents, verdict and resolve merged; replay next | `docs/design/operator-dashboard.md`, ADR 0020 |
+| Dashboard | Alarm feed, incident, copilot panel, similar incidents, verdict, resolve and the public replay built; sensor history next | `docs/design/operator-dashboard.md`, ADR 0020, 0023 |
 
 | PCA champion, frozen on 21.03 | Attacks caught | False alarms/day | eTaPR F1 |
 |---|---|---|---|
