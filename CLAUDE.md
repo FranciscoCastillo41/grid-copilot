@@ -21,8 +21,9 @@ Shared: `contracts/` (schemas between phases, source of truth), `docs/adr/` (dec
 ## Commands
 
 - `just check` : fmt check + lint + typecheck + tests for every component that exists. This is the gate.
-- `just check-<ingest|model|evals|infer|alerts|copilot|frontend|dashboard>` : same, one component. Use this while iterating. `check-frontend` is the design-token and dashboard guardrail check (ADR 0020).
+- `just check-<ingest|model|evals|infer|alerts|copilot|business|frontend|dashboard>` : same, one component. Use this while iterating. `check-frontend` is the design-token and dashboard guardrail check (ADR 0020).
 - `just check-hygiene` : dead code, unused dependencies, orphaned scripts and recipes (ADR 0017). Part of `just check`.
+- `just business` : regenerate the business case from the eval reports (ADR 0021). Run it after changing an eval report it cites.
 - `just fmt` : format everything.
 - `just bench` / `just eval` : benchmarks (compare with `ingest/BENCHMARKS.md`, `serve/BENCHMARKS.md`) and the eval smoke suite.
 

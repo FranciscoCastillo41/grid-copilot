@@ -328,8 +328,8 @@ What limits scale is people (onboarding, approvals, operator time on alerts) and
 - Fleet-layer load is set by calibrations, not by data: even one recalibration per site per quarter is about
   33 a day across 3,000 sites.
 
-**Cost (estimates from the project's at-scale cost model, prices as of 2026-12-19; the script is committed with
-Phase 6 under `business/`):** about $179k a year for one plant, $1.53M a year for a mid-size fleet of 330 sites
+**Cost (estimates from the project's at-scale cost model, prices as of 2026-12-19; Phase 6 re-computes the one-plant
+and 30-plant cases in `business/`):** about $179k a year for one plant, $1.53M a year for a mid-size fleet of 330 sites
 (about $4.6k per site) and $8.2M a year for 3,060 sites (about $2.7k per site). People and edge PCs are 87–96% of
 the cost and the LLM is under 1%. Operator time on alerts outweighs the whole system, which is why the design is
 built around a false-alarm budget per site.

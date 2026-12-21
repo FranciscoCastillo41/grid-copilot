@@ -9,7 +9,7 @@ default:
 setup:
     [ -d ingest ] && (cd ingest && cargo fetch) || true
     [ -d serve/infer ] && (cd serve/infer && cargo fetch) || true
-    for d in contracts/python model evals copilot; do [ -d $d ] && (cd $d && uv sync) || true; done
+    for d in contracts/python model evals copilot business; do [ -d $d ] && (cd $d && uv sync) || true; done
     [ -d serve/alerts ] && (cd serve/alerts && go mod download) || true
     [ -d dashboard ] && (cd dashboard && pnpm install --frozen-lockfile) || true
 
@@ -26,14 +26,14 @@ fmt:
     [ -d dashboard ] && (cd dashboard && pnpm exec biome format --write .) || true
 
 # The gate: format, lint, types, tests and hygiene for every component that exists. CI runs exactly this.
-check: check-contracts check-ingest check-model check-evals check-infer check-alerts check-copilot check-frontend check-dashboard check-hygiene
+check: check-contracts check-ingest check-model check-evals check-infer check-alerts check-copilot check-business check-frontend check-dashboard check-hygiene
 
 # ADR 0017: no dead code, unused dependencies or orphaned scripts. Vulture reads every Python package together
 # (evals imports model), with reviewed false positives in scripts/vulture_allowlist.py. Tools are pinned and
 # run by uv/cargo without entering any lockfile.
 check-hygiene:
-    uvx vulture@2.16 $(for d in contracts/python model evals copilot; do [ -d $d ] && echo $d/src $d/tests; done) ingest/bench scripts --min-confidence 60 --ignore-names model_config --ignore-decorators "@app.command,@pytest.fixture"
-    for p in contracts/python:sensor_frame model:grid_model evals:grid_evals copilot:grid_copilot; do d=${p%%:*}; [ -d $d ] || continue; (cd $d && uv run --locked -q --with deptry==0.25.1 deptry . --known-first-party ${p##*:}); done
+    uvx vulture@2.16 $(for d in contracts/python model evals copilot business; do [ -d $d ] && echo $d/src $d/tests; done) ingest/bench scripts --min-confidence 60 --ignore-names model_config --ignore-decorators "@app.command,@pytest.fixture"
+    for p in contracts/python:sensor_frame model:grid_model evals:grid_evals copilot:grid_copilot business:grid_business; do d=${p%%:*}; [ -d $d ] || continue; (cd $d && uv run --locked -q --with deptry==0.25.1 deptry . --known-first-party ${p##*:}); done
     command -v cargo-machete >/dev/null || { echo "missing cargo-machete: cargo install cargo-machete@0.9.1 --locked"; exit 1; }
     for d in ingest serve/infer; do [ -d $d ] && (cd $d && cargo machete --with-metadata) || [ ! -d $d ]; done
     python3 -I scripts/check_orphans.py
@@ -52,6 +52,7 @@ check-infer: (_rust "serve/infer")
 check-model: (_py "model")
 check-evals: (_py "evals")
 check-copilot: (_py "copilot")
+check-business: (_py "business")
 
 check-alerts:
     # govulncheck reads the built binary: its source mode cannot type-check the go1.27 standard library yet.
@@ -133,6 +134,11 @@ eval-recal:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     test -d data/processed/hai/23.05/test1 || { echo "HAI 23.05 is not ingested: run the fetch + ingest steps of 'just final-exam'"; exit 1; }
     cd evals && uv run evals recalibrate configs/hai-23.05-recal.yaml
+
+# Phase 6 (ADR 0021): regenerate the business case from the eval reports, inputs and templates. `check-business`
+# fails when the committed documents no longer match.
+business:
+    cd business && uv run business
 
 # Dashboard with mocked data, no alert service needed: http://localhost:5173
 dashboard-mock:
