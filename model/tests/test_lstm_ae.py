@@ -1,4 +1,4 @@
-"""ADR 0023: the LSTM autoencoder, on the small synthetic plant of the layer tests."""
+"""ADR 0025: the LSTM autoencoder, on the small synthetic plant of the layer tests."""
 
 from __future__ import annotations
 

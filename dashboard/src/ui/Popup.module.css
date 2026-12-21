@@ -1,0 +1,16 @@
+.popup {
+  z-index: var(--z-overlay);
+  max-height: var(--radix-popover-content-available-height);
+  padding: var(--space-4);
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-overlay);
+  animation: appear var(--motion-duration-base) var(--motion-ease-out);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

@@ -1,6 +1,6 @@
 # 0004 · Missing and bad data policy for ingest v1
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-21, accepted as proposed under the project's standing rule)
 
 **Context:** The standard says every data-quality issue is counted and reported, never silently dropped, and the policy applied is written into the manifest. Downstream phases (windowing, model, evals) need a regular 1 Hz time axis and must never see data from the future. HAI 21.03 is clean in practice (0 duplicates, 0 gaps, 0 NaN across all 8 files; see the validation report), so v1 should be strict and simple, and visible when that changes.
 
@@ -17,10 +17,10 @@
 | Non-numeric or NaN/inf cell | set null | Keeps the row and the other tags; null is explicit, unlike NaN. |
 | Constant column | flag only | Constant in one file may vary in another; the model phase decides. |
 | All-null column | flag only | A dead sensor; the model phase decides whether to drop the tag. |
-| Out-of-range value | not checked yet | Needs per-tag ranges in `contracts/` (roadmap in `ingest/README.md`). |
+| Out-of-range value | not checked yet | Needs per-tag ranges in `contracts/` (`docs/ROADMAP.md`). |
 
 **Alternatives considered:**
-- *Forward-fill with a limit* for gaps and nulls: common in OT, but it hides sensor dropouts that may themselves be attack signals. Planned as an opt-in policy (roadmap in `ingest/README.md`).
+- *Forward-fill with a limit* for gaps and nulls: common in OT, but it hides sensor dropouts that may themselves be attack signals. Planned as an opt-in policy (`docs/ROADMAP.md`).
 - *Fail the whole file on any issue*: safest, but one bad row would block a 5-day file.
 - *Sort by timestamp, then dedupe*: handles shuffled input, but costs full-file memory and breaks the streaming design.
 

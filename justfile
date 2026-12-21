@@ -13,6 +13,11 @@ setup:
     [ -d serve/alerts ] && (cd serve/alerts && go mod download) || true
     [ -d dashboard ] && (cd dashboard && pnpm install --frozen-lockfile) || true
 
+# Generated dashboard code (never edited by hand): design tokens to CSS and TS, the API contract to types.
+gen:
+    python3 -I scripts/gen_tokens.py
+    cd dashboard && pnpm run gen:api && pnpm run gen:explanation
+
 # Format every component in place.
 fmt:
     for d in ingest serve/infer; do [ -d $d ] && (cd $d && cargo fmt) || true; done
@@ -59,8 +64,14 @@ check-frontend:
     python3 -I scripts/test_check_frontend.py
     python3 -I scripts/check_frontend.py
 
+# Generated code up to date, lint, types, tests, unused code (knip), bundle budget, then the built console against
+# mocked data: visual snapshots (Linux only, so a Mac runs this in the Playwright container), axe, and budgets.
 check-dashboard:
-    [ -d dashboard ] || { echo "skip dashboard"; exit 0; }; cd dashboard && pnpm exec biome ci . && pnpm exec tsc --noEmit && pnpm test --run && pnpm exec knip && pnpm run build && pnpm exec size-limit && pnpm exec playwright test --project=ui
+    python3 -I scripts/gen_tokens.py --check
+    cd dashboard && pnpm run gen:api --check && pnpm run gen:explanation --check
+    cd dashboard && pnpm run lint && pnpm exec tsc --noEmit && pnpm exec vitest run && pnpm exec knip
+    cd dashboard && pnpm run build && pnpm exec size-limit
+    cd dashboard && pnpm run build:mock && pnpm run build:replay && pnpm exec playwright test --trace off
 
 # Benchmarks for every hot-path component; compare with ingest/BENCHMARKS.md and serve/BENCHMARKS.md.
 bench: bench-ingest bench-infer bench-alerts
@@ -100,6 +111,11 @@ eval-copilot config="copilot/configs/anthropic.yaml" *flags="":
 eval-copilot-calibrate run labels judge="evals/configs/copilot-judge-anthropic.yaml":
     cd evals && uv run evals copilot-calibrate {{run}} {{judge}} {{labels}}
 
+# ADR 0023: attack the copilot. With no flags, the guardrails against a scripted model that obeys every planted
+# instruction (no network). Flags: --config copilot/configs/<x>.yaml (real models), --corpus evals/golden/<file>.
+eval-copilot-redteam *flags="":
+    cd evals && uv run evals copilot-redteam {{flags}}
+
 # Phase 3 (ADR 0009): calibrate on 21.03 validation, freeze, score held-out once, pick the champion.
 eval-validate:
     cd evals && uv run evals validate configs/hai-21.03.yaml
@@ -129,13 +145,36 @@ eval-recal:
 business:
     cd business && uv run business
 
-# Dashboard end-to-end tests against `docker compose up` (needs the dashboard and Docker).
+# Dashboard with mocked data, no alert service needed: http://localhost:5173
+dashboard-mock:
+    cd dashboard && pnpm run dev:mock
+
+# Dashboard against a running alert service (`just alerts` in another terminal): http://localhost:5173
+dashboard:
+    cd dashboard && pnpm run dev
+
+# The public replay (ADR 0023): recorded attacks in the console, no server: http://localhost:4173/grid-copilot/
+replay:
+    cd dashboard && pnpm run build:replay && pnpm exec vite preview --mode replay --outDir dist-replay/grid-copilot
+
+# Record the replay again from the real detector and alert service. Needs `just fetch-hai`, `just ingest` and
+# `just alerts-parity` first; writes dashboard/replay/recording.json.
+record-replay:
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    uv run --locked --all-packages python scripts/record_replay.py
+
+# Dashboard end-to-end: the built console against the real alert service replaying the committed fixtures, on a
+# fresh store. Alarm arrives by itself, is acknowledged from the keyboard, and is on screen within a second.
 e2e:
-    docker compose up -d --wait && (cd dashboard && pnpm exec playwright test); docker compose down
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    mkdir -p data/alerts
+    rm -f data/alerts/e2e.db data/alerts/e2e.db-shm data/alerts/e2e.db-wal
+    cd dashboard && pnpm run build && pnpm exec playwright test -c playwright.e2e.config.ts --trace off
 
 # Phase 4: run the alert service (default: committed fixtures, HAI test1 + one synthetic plant) on :8080.
 alerts config="serve/alerts/configs/fixture.json":
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    mkdir -p data/alerts
     bin/alerts serve -config {{config}}
 
 # Phase 4: export the real HAI PCA champion (fit_pipeline, train splits only) for the alert service, then check
@@ -185,12 +224,12 @@ eval-graph:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals graph configs/hai-21.03-graph.yaml
 
-# ADR 0023: four LSTM autoencoder versions; choose on 21.03 validation, freeze, read held-out once (fourth look) vs PCA.
+# ADR 0025: four LSTM autoencoder versions; choose on 21.03 validation, freeze, read held-out once (fourth look) vs PCA.
 eval-lstm:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals challenger configs/hai-21.03-lstm.yaml
 
-# ADR 0023 item 6: retrain the declared LSTM autoencoder with 3 seeds, scored on validation only.
+# ADR 0025 item 6: retrain the declared LSTM autoencoder with 3 seeds, scored on validation only.
 eval-lstm-seeds:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals challenger-seeds configs/hai-21.03-lstm.yaml evals/frozen/hai-21.03-lstm.json

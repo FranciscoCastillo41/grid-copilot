@@ -1,4 +1,4 @@
-# 0023 · LSTM autoencoder challenger, pre-registered on 21.03
+# 0025 · LSTM autoencoder challenger, pre-registered on 21.03
 
 **Status:** Accepted (2026-12-21)
 

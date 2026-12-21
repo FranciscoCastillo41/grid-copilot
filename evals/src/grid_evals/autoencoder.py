@@ -1,4 +1,4 @@
-"""ADR 0023: the LSTM autoencoder challenger's run on HAI 21.03, and what a looser scoring makes of it.
+"""ADR 0025: the LSTM autoencoder challenger's run on HAI 21.03, and what a looser scoring makes of it.
 
 Same flow as ADR 0013 (`run_against_reference`): every version's line is chosen on validation by the ADR 0009
 rule, the best version there is declared the challenger, everything is frozen, and only then is held-out read.
@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 
 
 class LooseScoring(BaseModel):
-    """ADR 0023 item 5: a low alarm line, and alarms count until the scored window has left the attack."""
+    """ADR 0025 item 5: a low alarm line, and alarms count until the scored window has left the attack."""
 
     quantile: float = Field(
         gt=0.0, lt=1.0, description="Line = this quantile of attack-free validation scores"

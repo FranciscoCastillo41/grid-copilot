@@ -15,6 +15,8 @@ just eval-recal        # ADR 0012 follow-up, NOT the exam: per-site recalibratio
 uv run evals compare-scores <run A> <run B>   # Phase 2 runs of one config on two machines
 just eval-copilot      # Phase 5 (ADR 0019): the copilot on the golden set with a real model (see copilot/configs)
 uv run evals copilot-golden                   # rebuild evals/golden/copilot-golden-v1.json (seeded, byte-identical)
+just eval-copilot-redteam  # ADR 0023: attack the copilot (scripted worst-case model; --config for real models)
+uv run evals copilot-redteam-corpus           # rebuild evals/golden/copilot-redteam-v1.json (seeded, byte-identical)
 ```
 
 `just final-exam` refuses a dirty tree, a frozen file whose parameters do not hash to the value in
@@ -34,12 +36,12 @@ the lock together.
 | `pipeline.py` | `run_validation` (freeze before held-out labels), `run_exam` (lock before exam labels), seed study |
 | `drift.py` | Score-noise sensitivity, Phase 2 score-file comparison |
 | `copilot_golden.py` | ADR 0019: 60 synthetic incidents with known causes (15 each: sensor fault, process upset, possible attack, unknown), patterned on HAI |
+| `copilot_redteam.py` | ADR 0023: red team: tampered explanations against the checker, planted instructions against the whole copilot; generated corpus plus blind held-out rounds; results in `results/redteam/` |
 | `copilot_suite.py` | ADR 0019: runs the copilot on them; schema, replayed grounding, cause accuracy (bootstrap CI), cost, time, gate; optional LLM judge (`configs/copilot-judge-rubric.md`) and its calibration against human labels |
 
 ## Known limits
 
 - eTaPR parity with the actual reference code (not just the port) needs `tests/golden/etapr_reference.json`:
   generate it with `tests/golden/make_etapr_golden.py` (instructions inside); the test reading it skips until then.
-- Not done from the Phase 3 DoD: `eval_report.v1` contract in `contracts/`, data ablations (4 variants), CI
-  regression gate with `evals/baselines/`, plots.
+- No `eval_report.v1` contract, ablations or CI regression gate yet; see [`docs/ROADMAP.md`](../docs/ROADMAP.md).
 - 23.05 label files carry no per-process columns, so the exam has no per-process breakdown.

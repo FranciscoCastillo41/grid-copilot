@@ -1,6 +1,6 @@
 # Eval report `hai-21.03-lstm-20261221T215442Z`
 
-Kind: validation (challenger) * protocol ADR 0023 * HAI 21.03 * git `d024dd4` * parameters sha256 `c27d193f2839`
+Kind: validation (challenger) * protocol ADR 0025 * HAI 21.03 * git `d024dd4` * parameters sha256 `c27d193f2839`
 
 ## Frozen rules (chosen on labelled validation)
 

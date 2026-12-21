@@ -1,4 +1,4 @@
-"""ADR 0023: a causal LSTM autoencoder. It squeezes the last `window` seconds of every tag through a small
+"""ADR 0025: a causal LSTM autoencoder. It squeezes the last `window` seconds of every tag through a small
 bottleneck and rebuilds them; trained on normal operation only, it should rebuild attacks badly.
 
 The window ends at the scored second, so a score uses no future values.

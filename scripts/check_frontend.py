@@ -10,7 +10,7 @@ Always, even before dashboard/ exists:
 Once dashboard/ exists:
 3. dashboard/package.json names only allowlisted dependencies (docs/standards/07-dashboard-deps.json), pinned
    to exact versions.
-4. Source under dashboard/src (except src/gen) is TypeScript, has no raw colours, sizes, durations, z-indexes
+4. Source under dashboard/src (except src/gen) and dashboard/replay is TypeScript, has no raw colours, sizes, durations, z-indexes
    or inline style literals (tokens only), no network calls or key listeners outside their one home, no
    imports across layers, and no type-safety escapes.
 
@@ -35,6 +35,7 @@ TOKENS = Path("design/tokens.json")
 DESIGN_DOC = Path("DESIGN.md")
 DEPS_ALLOWLIST = Path("docs/standards/07-dashboard-deps.json")
 DASHBOARD = Path("dashboard")
+SCANNED = ("src", "replay")  # the console, and the public replay around it (ADR 0023)
 TS_SUFFIXES = {".ts", ".tsx", ".mts", ".cts"}
 JS_SUFFIXES = {".js", ".jsx", ".mjs", ".cjs"}
 STYLE_SUFFIXES = {".css", ".scss"}
@@ -460,7 +461,7 @@ def source_files(paths: list[Path]) -> list[Path]:
         p
         for p in paths
         if p.suffix in SOURCE_SUFFIXES
-        and "dashboard/src/" in p.as_posix()
+        and any(f"dashboard/{folder}/" in p.as_posix() for folder in SCANNED)
         and "/node_modules/" not in p.as_posix()
     ]
 
@@ -495,7 +496,7 @@ def main(argv: list[str]) -> int:
     package = DASHBOARD / "package.json"
     if package.is_file() and (whole_repo or package in files or DEPS_ALLOWLIST in files):
         problems += check_dependencies(json.loads(package.read_text()), load_allowlist())
-    targets = sorted((DASHBOARD / "src").rglob("*")) if whole_repo else files
+    targets = sorted(p for d in SCANNED for p in (DASHBOARD / d).rglob("*")) if whole_repo else files
     for path in source_files(targets):
         if path.is_file():
             problems += scan_source(path, path.read_text(), viewports)

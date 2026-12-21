@@ -51,3 +51,6 @@ Tokens  # scripts/test_check_frontend.py
 Dependencies  # scripts/test_check_frontend.py
 InstallCommand  # scripts/test_check_frontend.py
 SourceScan  # scripts/test_check_frontend.py
+# evals copilot red team (ADR 0023): fields written to the corpus and the report, read as JSON.
+golden_version  # evals/src/grid_evals/copilot_redteam.py RedTeamSet
+published_cause  # evals/src/grid_evals/copilot_redteam.py InjectionResult

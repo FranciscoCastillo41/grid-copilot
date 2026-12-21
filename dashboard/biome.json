@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "**",
+      "!src/gen",
+      "!**/*.md",
+      "!dist",
+      "!dist-mock",
+      "!dist-replay",
+      "!replay/recording.json",
+      "!test-results",
+      "!playwright-report"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "css": { "parser": { "cssModules": true } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "a11y": "error",
+      "correctness": {
+        "useExhaustiveDependencies": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "security": { "noDangerouslySetInnerHtml": "error" },
+      "style": { "noNonNullAssertion": "error" },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noConsole": { "level": "error", "options": { "allow": ["error"] } }
+      }
+    }
+  }
+}

@@ -137,7 +137,7 @@ class GraphConfig(_Strict):
 
 
 class LSTMAutoencoderConfig(_Strict):
-    """ADR 0023: causal LSTM autoencoder. Training as `CNNConfig`."""
+    """ADR 0025: causal LSTM autoencoder. Training as `CNNConfig`."""
 
     kind: Literal["lstm_ae"] = "lstm_ae"
     window: int = Field(ge=2, description="Seconds rebuilt per score, ending at the scored second")

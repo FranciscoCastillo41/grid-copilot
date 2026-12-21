@@ -1,6 +1,6 @@
 # 0003 · Use the `arrow` and `parquet` crates (not `polars`) for ingest
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-21, accepted as proposed under the project's standing rule)
 
 **Context:** The Phase 1 standard asks for an Arrow-native pipeline that writes ZSTD Parquet, deterministically, with bounded memory, and lets us choose `polars` instead via an ADR. Each new dependency needs a reason the standard library or an existing dependency is not enough.
 

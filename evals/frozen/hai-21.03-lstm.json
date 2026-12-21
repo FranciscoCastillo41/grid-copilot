@@ -1,5 +1,5 @@
 {
-  "protocol": "ADR 0023",
+  "protocol": "ADR 0025",
   "source_run_id": "hai-21.03-lstm-20261221T215442Z",
   "git_sha": "d024dd468ecf45b55bb75fa5f9e4f9e7e0782bf7",
   "dataset_version": "21.03",

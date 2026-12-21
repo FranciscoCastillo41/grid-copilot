@@ -1,4 +1,4 @@
-# ADR 0023: four LSTM autoencoder versions; the best on validation is the declared challenger. PCA copied verbatim.
+# ADR 0025: four LSTM autoencoder versions; the best on validation is the declared challenger. PCA copied verbatim.
 # Held-out 21.03 is read for the fourth time (ADR 0013, 0015 and 0016 read it), after freezing, and is labelled so.
 name: hai-21.03-lstm
 dataset_version: "21.03"
@@ -22,7 +22,7 @@ grid:
   k_min: 0.25
   k_max: 8.0
   k_steps: 64
-protocol: "ADR 0023"
+protocol: "ADR 0025"
 heldout_label: "heldout (fourth look)"
 loose:
   quantile: 0.995

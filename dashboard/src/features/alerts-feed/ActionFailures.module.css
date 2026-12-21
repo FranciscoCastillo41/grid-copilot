@@ -1,0 +1,18 @@
+.list {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-top: 1px solid var(--border-strong);
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.item strong {
+  font-weight: var(--font-weight-semibold);
+}

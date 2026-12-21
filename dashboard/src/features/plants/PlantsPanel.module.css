@@ -1,0 +1,40 @@
+.table {
+  width: calc(100% - 2 * var(--space-4));
+  margin: 0 var(--space-4);
+  /* Fixed: columns must not move when an alarm arrives. */
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.table th,
+.table td {
+  height: var(--density-row-compact);
+  padding: 0 var(--space-3) 0 0;
+  font-weight: var(--font-weight-regular);
+}
+
+.table thead th {
+  color: var(--text-tertiary);
+  font-size: var(--type-micro-size);
+  font-weight: var(--type-micro-weight);
+}
+
+.table tbody th {
+  font-weight: var(--font-weight-medium);
+}
+
+.table td {
+  color: var(--text-secondary);
+}
+
+.counts,
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.counts {
+  gap: var(--space-3);
+}

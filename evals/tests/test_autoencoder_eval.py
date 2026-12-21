@@ -1,4 +1,4 @@
-"""ADR 0023: the looser scoring on hand-worked cases, and the challenger's run on synthetic data."""
+"""ADR 0025: the looser scoring on hand-worked cases, and the challenger's run on synthetic data."""
 
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def test_run_declares_the_best_version_and_freezes_before_heldout(
         "heldout_splits": synthetic.HELDOUT,
         "grid": synthetic.small_grid(),
         "bootstrap_resamples": 1000,
-        "protocol": "ADR 0023",
+        "protocol": "ADR 0025",
         "heldout_label": "heldout (fourth look)",
         "loose": {"quantile": 0.995, "window_s": 8, "smooth_s": 5},
     }
