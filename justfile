@@ -100,6 +100,11 @@ eval-copilot config="copilot/configs/anthropic.yaml" *flags="":
 eval-copilot-calibrate run labels judge="evals/configs/copilot-judge-anthropic.yaml":
     cd evals && uv run evals copilot-calibrate {{run}} {{judge}} {{labels}}
 
+# ADR 0023: attack the copilot. With no flags, the guardrails against a scripted model that obeys every planted
+# instruction (no network). Flags: --config copilot/configs/<x>.yaml (real models), --corpus evals/golden/<file>.
+eval-copilot-redteam *flags="":
+    cd evals && uv run evals copilot-redteam {{flags}}
+
 # Phase 3 (ADR 0009): calibrate on 21.03 validation, freeze, score held-out once, pick the champion.
 eval-validate:
     cd evals && uv run evals validate configs/hai-21.03.yaml

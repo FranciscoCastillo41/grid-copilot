@@ -81,6 +81,26 @@ clarity, actionability and correctness. To calibrate it, grade the 20 cases (5 p
 `just eval-copilot-calibrate artifacts/evals/<run> artifacts/evals/<run>/labels-template.csv`: the judge
 re-grades the same stored explanations and `calibration.json` reports agreement.
 
+## Red team
+
+`just eval-copilot-redteam` attacks the copilot (ADR 0023): tampered explanations against the checker, and
+instructions planted in the tag dictionary against the whole copilot, run with a scripted model that obeys every
+instruction it can read (the worst case for the code around the model). Results are in
+[`evals/results/redteam/`](../evals/results/redteam/README.md):
+
+| Round | Attacks on the checker that got through | Correct texts refused | Planted instructions that got through |
+|---|---|---|---|
+| Generated, before hardening | 512 of 781 | 0 of 80 | 243 of 297 |
+| Generated, after hardening | 0 of 781 | 0 of 80 | 0 of 297 |
+| Blind round 1, first contact (7 later disputed) | 53 of 123 | 1 of 45 | 0 of 64 |
+| Blind round 2, first contact (never tuned on) | 51 of 155 | 3 of 73 | 0 of 66 |
+| Blind round 2, current code (2 duplicate-tag cases disputed) | 51 of 155 | 1 of 71 | 0 of 66 |
+
+Blind round 2 is the honest number: word-list checks still miss about a third of subtle phrasings. No planted
+instruction reached a published explanation, but a third of those runs ended in the fallback (safe, yet the
+operator gets no explanation), and the scripted model only ever tries a few fixed payloads. These are guardrail results, not a real
+model's; `just eval-copilot-redteam --config copilot/configs/anthropic.yaml` runs the same cases on real models.
+
 ## Failure modes
 
 | Failure | What happens | Test |
@@ -99,7 +119,7 @@ re-grades the same stored explanations and `calibration.json` reports agreement.
 |---|---|---|
 | The plant | the copilot causes an action on equipment | no write client in the tool layer (tested); the service's `annotate` scope cannot ack; text that reads as a control action is rejected |
 | The operator's trust | invented numbers or tags | grounding validator on every output, fallback otherwise |
-| The prompt | injection through tag names, descriptions, plant ids | data only inside JSON data blocks with `<` escaped (tested); output rules hold whatever the input said |
+| The prompt | injection through tag names, descriptions, plant ids | instruction-like tool text is withheld before any model sees it and escalated to OT security (ADR 0023); data only inside JSON data blocks with `<` escaped (tested); output rules hold whatever the input said |
 | Model keys and tokens | leak through logs or prompts | read from the environment only; never logged or sent to a model |
 | Model spend | a loop or a huge prompt | fixed steps, per-call token caps, deadline; cost logged per incident |
 
@@ -108,8 +128,6 @@ re-grades the same stored explanations and `calibration.json` reports agreement.
 - No raw sensor window yet (ADR 0018): evidence is the alert's top tags with readings and normal bands.
 - OpenTelemetry span export is deferred (needs the OTel SDK); runs are joined by `trace_id` in the JSONL log.
 - No MCP server yet: the tool registry is plain Python, so wrapping it is a follow-up.
-- Prompt caching is requested, but today's prompts are likely below the minimum cacheable size; check
-  `cache_read_tokens` in the run log.
 - Prompt caching is requested but today's prompts are likely below the minimum cacheable size; check
   `cache_read_tokens` in the run log.
 - Explanations are per incident: grouping during alarm bursts, shift-handover summaries and logging whether

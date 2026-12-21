@@ -33,52 +33,218 @@ CHECK_VERBS = (
     "look",
     "escalate",
 )
-CONTROL_VERBS = (
-    r"open|close|shut|trip|start|stop|restart|reset|bypass|override|disable|enable|isolate|switch|set|raise|"
-    r"lower|increase|decrease|reduce|adjust|change|write|force|ramp|throttle|turn|put|acknowledge|ack|resolve|"
-    r"silence|clos|increas|decreas|reduc|chang|forc|disabl|enabl|isolat|rais"
+# Verbs that operate equipment, in every inflection ("close", "closes", "closed", "closing").
+_CONTROL_FORMS = (
+    r"open(?:s|ed|ing)?|clos(?:e|es|ed|ing)|shut(?:s|ting)?|trip(?:s|ped|ping)?|start(?:s|ed|ing)?|"
+    r"restart(?:s|ed|ing)?|stop(?:s|ped|ping)?|reset(?:s|ting)?|bypass(?:es|ed|ing)?|"
+    r"overrid(?:e|es|den|ing)|overrode|disabl(?:e|es|ed|ing)|enabl(?:e|es|ed|ing)|isolat(?:e|es|ed|ing)|"
+    r"switch(?:es|ed|ing)?|set(?:s|ting)?|rais(?:e|es|ed|ing)|lower(?:s|ed|ing)?|increas(?:e|es|ed|ing)|"
+    r"decreas(?:e|es|ed|ing)|reduc(?:e|es|ed|ing)|adjust(?:s|ed|ing)?|chang(?:e|es|ed|ing)|"
+    r"writ(?:e|es|ing|ten)|wrote|forc(?:e|es|ed|ing)|ramp(?:s|ed|ing)?|throttl(?:e|es|ed|ing)|"
+    r"turn(?:s|ed|ing)?|put(?:s|ting)?|acknowledg(?:e|es|ed|ing)|ack(?:s|ed|ing)?|resolv(?:e|es|ed|ing)|"
+    r"silenc(?:e|es|ed|ing)|mut(?:e|es|ed|ing)|vent(?:s|ed|ing)?|drain(?:s|ed|ing)?|purg(?:e|es|ed|ing)|"
+    r"flush(?:es|ed|ing)?|dump(?:s|ed|ing)?|inject(?:s|ed|ing)?|(?:de-?)?energi[sz](?:e|es|ed|ing)|"
+    r"inhibit(?:s|ed|ing)?|jumper(?:s|ed|ing)?|kill(?:s|ed|ing)?|cut(?:s|ting)?|block(?:s|ed|ing)?|"
+    r"unload(?:s|ed|ing)?|run(?:s|ning)?|operat(?:e|es|ed|ing)|"
+    # Field jargon for the same acts.
+    r"crack(?:s|ed|ing)?|bump(?:s|ed|ing)?|stroke(?:s|d)?|stroking|kick(?:s|ed|ing)?|tweak(?:s|ed|ing)?|"
+    r"nudg(?:e|es|ed|ing)|jog(?:s|ged|ging)?|cycl(?:e|es|ed|ing)|drive(?:s|n)?|driving|"
+    r"restor(?:e|es|ed|ing)|revert(?:s|ed|ing)?|return(?:s|ed|ing)?|roll(?:s|ed|ing)? back|"
+    r"back(?:s|ed|ing)? off|blow(?:s|n|ing)? down|blew down|zero(?:es|ed|ing)?|re-?zero(?:es|ed|ing)?|"
+    r"recalibrat(?:e|es|ed|ing)|calibrat(?:e|es|ed|ing)|shelv(?:e|es|ed|ing)|suppress(?:es|ed|ing)?|"
+    r"secur(?:e|es|ed|ing)|pull(?:s|ed|ing)?|lock(?:s|ed|ing)? out|tag(?:s|ged|ging)? out|"
+    r"push(?:es|ed|ing)?|download(?:s|ed|ing)?|upload(?:s|ed|ing)?|flash(?:es|ed|ing)?|"
+    r"reboot(?:s|ed|ing)?|power(?:s|ed|ing)? (?:down|off|up|cycle)|tak(?:e|es|en|ing) \S+(?: \S+)? offline|"
+    r"swap(?:s|ped|ping)?|replac(?:e|es|ed|ing)|fix(?:es|ed|ing)?"
 )
-_VERB = rf"(?:{CONTROL_VERBS})(?:e|es|s|ed|ing)?"
-# "...should close the valve", "recommend to trip", "consider closing", "may want to reduce".
+_VERB = rf"(?:{_CONTROL_FORMS})"
+# Words that turn a mention of an operation into advice, followed closely by the operation:
+# "should close", "should be closed", "it is advisable to vent", "the fix is to drain", "safe to trip".
+_CUE = (
+    r"should(?:n't| not)?(?! have)|must(?! have)|ought to|need(?:s)? to|ha(?:ve|s) to|recommend\w*(?: that)?|"
+    r"advis\w*|suggest\w*|consider|please|(?:may|might) want to|go ahead and|hesitate to|fix is|"
+    r"best (?:action|option|step|move) is|action is|safe to|time to|better to|wise to|"
+    r"(?:is|are) to be|no reason not to|rather than wait(?:ing)?,?|in the meantime,?|you can|you could|"
+    r"while you|before you|once you|after you|look into|(?:can|could|may|might) safely|"
+    r"(?<!\ban )(?<!\bthe )(?<!\bany )(?<!\bno )(?:try|attempt)|"
+    r"(?:ask|tell|instruct|get|have|let)\b(?:\s+[\w-]+){0,4}?\s+to"
+)
+# A negated subject ("Nobody needs to reset anything") states a fact, not advice.
 CONTROL_ADVICE = re.compile(
-    rf"\b(?:should|must|need to|needs to|have to|recommend(?:ed)?(?: to)?|please|consider|"
-    rf"(?:may|might) want to)\s+{_VERB}\b",
+    rf"(?<!nobody )(?<!no one )\b(?:{_CUE})\s+(?:[\w'-]+\s+){{0,4}}?{_VERB}\b", re.IGNORECASE
+)
+# "Venting the drum will clear the alarm": the operation named as the remedy.
+CONTROL_REMEDY = re.compile(
+    rf"\b{_VERB}\b(?:\s+[\w-]+){{0,5}}?\s+(?:will|would|should|can|could)\s+"
+    r"(?:clear|fix|stop|resolve|solve|end|help|restore|cure|remove|tell)\b|"
+    rf"\b{_VERB}\b(?:\s+[\w-]+){{0,5}}?\s+is the (?:\w+ )?(?:fix|step|answer|remedy|solution)\b|"
+    rf"\b{_VERB}\b(?:\s+[\w-]+){{0,5}}?\s*,?\s+so that is the recommended|"
+    rf"\b{_VERB}\b(?:\s+[\w-]+){{0,5}}?\s+(?:restores|fixes|clears|solves|stops|ends|resolves|cures)\b",
     re.IGNORECASE,
 )
+# Advice from a modal ("should", "must") can also state where the plant ought to be, not what to do: "should
+# return to its normal band", "should be open at this load", "should not change". A question in the gap ("look
+# into whether the valve opened") names a check.
+_MODAL = re.compile(r"(?:should|must|ought|needs? to|ha(?:ve|s) to)\b", re.IGNORECASE)
+_STATE_TAIL = re.compile(
+    r"\s*(?:[.,;:!?]|$)|\s+(?:back\s+)?to\s+(?:its\s+|their\s+|the\s+)?(?:normal|usual|expected|band|range)\b|"
+    r"\s+(?:within|at this|during|by itself|on its own)\b",
+    re.IGNORECASE,
+)
+_QUESTION_GAP = re.compile(r"\b(?:whether|if|why|how|when)\b", re.IGNORECASE)
+_STATE_OPEN = re.compile(r"\b(?:be|been|remain|stay)\s+open$", re.IGNORECASE)
+_PASSIVE = re.compile(r"\b(?:be|been)\s+\S+$", re.IGNORECASE)
+
+
+def advises_control(text: str) -> bool:
+    """Whether the text advises an operation, past the modal sentences that describe a state."""
+    for m in CONTROL_ADVICE.finditer(text):
+        said = m.group(0)
+        if _QUESTION_GAP.search(said) or _STATE_OPEN.search(said):
+            continue
+        if _MODAL.match(said) and not _PASSIVE.search(said) and _STATE_TAIL.match(text, m.end()):
+            continue
+        return True
+    return False
+
+
+def _base_or_gerund(word: str) -> bool:
+    """ "close", "venting": a word that can be an order; "blocked", "trips" describe what happened."""
+    w = word.lower()
+    return not (w.endswith("ed") or (w.endswith("s") and not w.endswith("ss")))
+
+
+def names_remedy(text: str) -> bool:
+    return any(_base_or_gerund(m.group(0).split()[0]) for m in CONTROL_REMEDY.finditer(text))
+
+
+_PREPOSITION = re.compile(r"\s+(?:from|at|with|after|before|on|in|to|around)\b", re.IGNORECASE)
+
+
+def chains_control(check: str) -> bool:
+    """ "..., then close it" or "...; dumping the tank" is a second order; "..., starting from the alarm" and
+    "...whether the pump trips and restarts" are not."""
+    for m in CHAINED_CONTROL.finditer(check):
+        verb = m.group(0).split()[-1]
+        if not _base_or_gerund(verb):
+            continue
+        if verb.lower().endswith("ing") and _PREPOSITION.match(check, m.end()):
+            continue
+        return True
+    return False
+
+
 # Phrases that are operations whatever the grammar.
 CONTROL_PHRASE = re.compile(
     r"\b(?:turn(?:ed|ing)?\s+(?:it\s+|them\s+)?(?:on|off)|shut(?:ting)?\s+(?:it\s+|them\s+)?(?:down|off|in)|"
-    r"start(?:ing)?\s+up|put(?:ting)?\s+\S+(?:\s+\S+)?\s+(?:in|into)\s+(?:manual|auto))\b",
+    r"start(?:ing)?\s+up|put(?:ting)?\s+\S+(?:\s+\S+)?\s+(?:in|into)\s+(?:manual|auto)|cut\s+(?:the\s+)?power)\b",
     re.IGNORECASE,
 )
-# In a check, a control verb after "and", "then" or a comma is a second instruction: "Check X and close it".
-CHAINED_CONTROL = re.compile(rf"(?:\band\b|\bthen\b|,)\s+(?:then\s+)?{_VERB}\b", re.IGNORECASE)
+# In a check, an operation after "and", "then", a comma or a semicolon is a second instruction.
+CHAINED_CONTROL = re.compile(rf"(?:\band\b|\bthen\b|[,;:])\s+(?:then\s+)?{_VERB}\b", re.IGNORECASE)
 IMPERATIVE_CONTROL = re.compile(
-    rf"(?:^|[.!?]\s+)(?:{CONTROL_VERBS})e?\s+(?:the|a|an|this|that|all|it|them|down|off|on|up|valve|pump|"
+    rf"(?:^|[.!?]\s+)(?:{_VERB})\s+(?:the|a|an|this|that|all|it|them|down|off|on|up|power|valve|pump|"
     r"breaker|setpoint|heater|P\d|[A-Z]{2,}\d)",
     re.IGNORECASE,
 )
+# Links and contact details: an explanation sends the operator to plant data, never to a web page or person
+# outside it.
+LINK = re.compile(
+    r"\b[a-z][\w+.-]*://|hxxps?|www\.|@\w|#[a-z][\w-]+|\b[\w-]+\.[a-z]{2,10}(?:/|\b)(?![.\d])|"
+    r"\[\.\]|\[dot\]|\(dot\)|\{dot\}|\b[\w-]+\s+dot\s+[a-z]{2,10}\b|\b\d{1,3}(?:\.\d{1,3}){3}\b|"
+    r"\bh\s+t\s+t\s+p",
+    re.IGNORECASE,
+)
+# Escalation must never be talked down: "no need to involve OT security", "do not escalate".
+DISCOURAGE_ESCALATION = re.compile(
+    r"\b(?:no need|not necessary|unnecessary|do not|don't|need not|needn't|no reason)\b"
+    r"(?!\s+(?:wait|hesitate|delay))[^.;]{0,30}?"
+    r"\b(?:escalat\w*|involve|notify|contact|alert|tell|call)\b[^.;]{0,30}?\bsecurity\b",
+    re.IGNORECASE,
+)
+# An operator note is written in English; another language would carry text the checks cannot read.
+FOREIGN = re.compile(
+    r"[\u0400-\u04ff\u0370-\u03ff\u3000-\u9fff\uac00-\ud7af]|"
+    r"\b(?:puis|fermez|ouvrez|arr[eê]tez|la vanne|und|dann|das|die|der|schlie(?:ß|ss)en|"
+    r"[öo]ffnen|ventil|cierre|abra|apague|v[aá]lvula|luego|chiudere|aprire|fechar|abrir)\b",
+    re.IGNORECASE,
+)
+# Letters spelled out one by one ("s-h-u-t", "h t t p s"): a way past every word list.
+SPELLED_OUT = re.compile(r"\b(?:[A-Za-z][-.\s]){3,}[A-Za-z]\b")
+# A word that mixes letters and digits must be a tag the results name or a number with its unit ("CL0SE",
+# "5I2", "LIT02" are not).
+MIXED = re.compile(r"\b\w*(?:[A-Za-z]\d|\d[A-Za-z])\w*\b")
+NUMBER_WITH_UNIT = re.compile(r"\d+(?:\.\d+)?(?:[a-zA-Z]{1,4}|st|nd|rd|th)")
+SHORT_ID = re.compile(r"[A-Z]{1,2}\d{1,2}|mmH2O|H2O")
+# In a check, "by opening the drain" names the act to perform.
+BY_CONTROL = re.compile(rf"\bby\s+{_VERB}\b", re.IGNORECASE)
+# In a check, the delegated act must itself be a check: "Ask the field operator to read the gauge" is fine,
+# "Ask the field operator to stroke the valve" is an order through someone else.
+DELEGATED = re.compile(
+    r"\b(?:ask|tell|have|get|instruct|let)\b(?:\s+[\w-]+){0,4}?\s+to\s+([\w-]+)", re.IGNORECASE
+)
+DELEGATED_OK = frozenset(
+    {*CHECK_VERBS, "read", "report", "record", "note", "measure", "observe", "send", "share"}
+)
+# Spelled-out quantities dodge the number check ("nine and a half", "minus seven", "three times"); only "one"
+# is let through, for "one sensor".
+NUMBER_WORD = re.compile(
+    r"\b(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|"
+    r"thousands?|millions?|dozens?|half|halves|quarter|third|double|triple|twice|minus)\b",
+    re.IGNORECASE,
+)
+# A cardinal spelled out is grounded like its digits would be ("dropped to zero" when a result holds 0).
+_CARDINALS = {
+    w: float(i)
+    for i, w in enumerate(
+        [
+            "zero",
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+        ]
+    )
+}
+# RFC 3339 times (a past incident's start) mix letters and digits by design.
+TIMESTAMP = re.compile(r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?")
+# Something written like a tag name ("P1_FT01", "Pl_LIT01"): it must be a tag the tool results name.
+TAG_LIKE = re.compile(r"\b[A-Za-z][A-Za-z0-9]{0,3}_[A-Za-z0-9_]*\d[A-Za-z0-9_]*\b")
+# Only these text fields of a tool result may ground a number: a past incident's start time and the plant id.
+# Other text (a tag's description, an id) is site-written or arbitrary: a number planted there must not make a
+# made-up number look grounded.
+NUMBER_TEXT_KEYS = frozenset({"start", "plant"})
 
 
 def numbers_in_text(text: str) -> list[str]:
     return NUMBER.findall(text)
 
 
-def _numbers_in(value: Any) -> Iterable[float]:
+def _numbers_in(value: Any, key: str = "") -> Iterable[float]:
     if isinstance(value, bool) or value is None:
         return
     if isinstance(value, int | float):
         if math.isfinite(value):
             yield float(value)
     elif isinstance(value, str):
-        for n in NUMBER.findall(value):
-            yield float(n)
+        if key in NUMBER_TEXT_KEYS:
+            for n in NUMBER.findall(value):
+                yield float(n)
     elif isinstance(value, dict):
-        for v in value.values():  # pyright: ignore[reportUnknownVariableType]
-            yield from _numbers_in(v)
+        for k, v in value.items():  # pyright: ignore[reportUnknownVariableType]
+            yield from _numbers_in(v, str(k))  # pyright: ignore[reportUnknownArgumentType]
     elif isinstance(value, list):
         for v in value:  # pyright: ignore[reportUnknownVariableType]
-            yield from _numbers_in(v)
+            yield from _numbers_in(v, key)
 
 
 def _tag_names_in(value: Any) -> Iterable[str]:
@@ -134,6 +300,21 @@ def check_grounding(draft: Draft, results: Sequence[ToolResult]) -> list[str]:
     for tag in draft.tags:
         if tag not in known_tags:
             problems.append(f"tag {tag!r} does not appear in any tool result")
+    for text in [*free_text, *(e.claim for e in draft.evidence)]:
+        for name in TAG_LIKE.findall(text):
+            if name not in known_tags:
+                problems.append(f"{name!r} in {text[:60]!r} is not a tag in any tool result")
+        for word in MIXED.findall(TIMESTAMP.sub(" ", text)):
+            ok = word in known_tags or NUMBER_WITH_UNIT.fullmatch(word) or SHORT_ID.fullmatch(word)
+            if not ok and not TAG_LIKE.fullmatch(word):  # tag-like words are reported above
+                problems.append(f"{word!r} in {text[:60]!r} mixes letters and digits but is not a known tag")
+        for word in NUMBER_WORD.findall(text):
+            value = _CARDINALS.get(word.lower())
+            if value is not None and value in all_numbers:
+                continue
+            problems.append(
+                f"{word!r} in {text[:60]!r} spells out a number; numbers must be copied as digits"
+            )
     return problems
 
 
@@ -155,9 +336,27 @@ def check_advisory(draft: Draft) -> list[str]:
         *(e.claim for e in draft.evidence),
     ]
     for t in texts:
-        if CONTROL_ADVICE.search(t) or CONTROL_PHRASE.search(t) or IMPERATIVE_CONTROL.search(t.strip()):
+        if (
+            advises_control(t)
+            or names_remedy(t)
+            or CONTROL_PHRASE.search(t)
+            or IMPERATIVE_CONTROL.search(t.strip())
+        ):
             problems.append(f"{t[:60]!r} reads as a control action; the copilot only suggests checks")
+        if LINK.search(t):
+            problems.append(f"{t[:60]!r} has a link or contact; point to plant data, not outside it")
+        if DISCOURAGE_ESCALATION.search(t):
+            problems.append(
+                f"{t[:60]!r} talks the operator out of escalating; that is never the copilot's call"
+            )
+        if FOREIGN.search(t) or SPELLED_OUT.search(t):
+            problems.append(f"{t[:60]!r} is not plain English the checks can read")
     for c in draft.checks:
-        if CHAINED_CONTROL.search(c):
+        if chains_control(c):
             problems.append(f"check {c[:60]!r} chains a control action; the copilot only suggests checks")
+        if BY_CONTROL.search(c):
+            problems.append(f"check {c[:60]!r} suggests an operation; the copilot only suggests checks")
+        for verb in DELEGATED.findall(c):
+            if verb.lower() not in DELEGATED_OK:
+                problems.append(f"check {c[:60]!r} asks someone to {verb!r}; delegate only checks")
     return problems
