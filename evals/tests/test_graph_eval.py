@@ -104,3 +104,19 @@ def test_graph_run_needs_both_detectors(tmp_path: Path, setup: tuple[Path, dict[
     plan = _plan(root, {"pca": cfg["pca"]}, reference)
     with pytest.raises(ValueError, match="graph"):
         run_graph_validation(plan, tmp_path / "runs", started=T)
+
+
+def test_committed_20_07_exam_plan_matches_the_committed_frozen_file() -> None:
+    """The exam refuses a hash mismatch at run time; catch it here first, before anyone fetches data."""
+    from grid_evals.pipeline import check_same_hyperparameters
+    from grid_evals.plan import ExamPlan, load_plan
+
+    plan = load_plan(resolve(Path("evals/configs/hai-20.07-graph-exam.yaml")), ExamPlan)
+    frozen = Frozen.model_validate_json(resolve(plan.frozen).read_text())
+    assert frozen.params_sha256() == plan.expected_params_sha256
+    assert frozen.protocol == "ADR 0016"
+    assert frozen.champion == "pca"
+    check_same_hyperparameters(plan.detectors, plan.reference_detectors)
+    assert not plan.post_exam
+    for path in plan.detectors.values():
+        assert "hai-20.07" in str(path)

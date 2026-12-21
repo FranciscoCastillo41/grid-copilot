@@ -1,0 +1,19 @@
+# ADR 0016 item 5: the graph detector's final exam on HAI 20.07 (never read by this project). Runs once, and only
+# after Francisco says go (`just graph-exam`): pca and graph are retrained on 20.07 train1-2 with the 21.03 configs
+# (same seed and hyperparameters), anchors are recomputed on the 20.07 train tail, and the parameters frozen on
+# 21.03 validation (evals/frozen/hai-21.03-graph.json) are applied as-is.
+name: hai-20.07-graph-exam
+dataset_version: "20.07"
+data_root: data/processed/hai/20.07
+detectors:
+  pca: model/configs/hai-20.07/pca.yaml
+  graph: model/configs/hai-20.07/graph.yaml
+exam_splits: [test1, test2]
+frozen: evals/frozen/hai-21.03-graph.json
+bootstrap_resamples: 2000
+# Refuse to run unless the frozen choices hash to what the 21.03 graph validation report recorded.
+expected_params_sha256: "5188da1d7af1de49e145e258bfa3cfb6191adfc05ac4ef7b5a83a64754db6204"
+reference_detectors:
+  pca: model/configs/pca.yaml
+  graph: model/configs/graph.yaml
+results_dir: evals/results

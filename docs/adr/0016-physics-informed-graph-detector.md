@@ -90,6 +90,26 @@ files, and per-process labels (`attack_P1..P3`). Only its header line was read, 
   P1 tag's forecast; only the P4 tags (3 hops) reach the other processes. So the processes are close to
   independent forecasters that share the P4 coupling, not one coupled plant.
 
+- *Run:* `hai-21.03-graph-20261221T163735Z`, git `8fe2730` (clean), parameters sha256 `5188da1d…`, frozen
+  2026-12-21 16:55:49 UTC. 115 nodes (69 observed: 57 tags and 12 physics checks; `P1_PCV02Z ← P1_PCV02D` skipped,
+  its demand is constant), 167 edges, 19,585 parameters, 20 epochs (about 1 min each on a 4-core cloud CPU).
+  No development pass: the run was the first real-data result, with every choice made by the rule above.
+- *22.04 contact:* while this run was training, the coordinator relayed the layered 22.04 exam result (PCA F1
+  0.499, gated vote 0.381; the physics-pair checks alarmed almost nonstop on 22.04 test files). Nothing in this
+  model, its configs or its choice was changed after that message, and 22.04 remains unused here (item 6). The same
+  risk applies to this model's physics nodes on any new plant; the 20.07 exam would show it.
+
+**Result** (held-out 21.03, third look; `evals/results/hai-21.03-graph.md`): the graph detector does **not** beat
+PCA. Chosen line 2.66 × anchor. eTaPR F1 0.216 [0.065, 0.372] vs PCA 0.743 [0.651, 0.818]; paired difference
+−0.526 [−0.668, −0.381]. 14/25 events caught vs 21/25, 1.08 vs 0.36 false alarms/day (paired difference +0.72
+[−0.52, +2.47], no clear difference). It ranks seconds as well as PCA (AUROC 0.949 vs 0.951) and is precise when it
+alarms (point precision 0.87), but its normal-time score has heavy tails (the max over 69 nodes), so the
+false-alarm budget puts its line high and recall falls (eTaPR recall 0.14 vs 0.65). Validation told the same story
+(F1 0.228 vs 0.547). Localisation: every caught event pointed at a labelled process (10/10 validation, 14/14
+held-out), against 9/10 and 12/14 for always naming P1, the most-attacked process: right, but little better than
+the chance line on these piles. **PCA stays champion.** The 20.07 exam plan is committed
+(`evals/configs/hai-20.07-graph-exam.yaml`, pinned to the hash above) and has not been run.
+
 **Alternatives considered:**
 - *Physics loss (penalise forecasts that break the balance):* needs the balance's true coefficients; HAI publishes
   none, and fitted ones are already the physics nodes. Adds a loss weight to tune on 25 events.
