@@ -12,7 +12,7 @@ listed the 23.05 exam as pending; the bench skill and CLAUDE.md pointed at a `be
 existed). The goal is to keep it that way automatically.
 
 **Decision:** a new `just check-hygiene` recipe, part of `just check`, so it runs on every PR in GitHub-hosted CI
-and on the Mac:
+and on the Mac (item 4 runs in `just check-alerts` and CI's golangci-lint step, where Go linting already lives):
 1. **Python dead code: vulture 2.16** over every package at once (contracts, model, evals, copilot when it
    exists, `ingest/bench`, `scripts`), at confidence 60 so unused functions, classes and attributes count, not
    only unused imports. One run across packages, because `evals` uses `model`. Pydantic `model_config`, Typer

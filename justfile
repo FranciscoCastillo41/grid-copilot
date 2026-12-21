@@ -28,7 +28,7 @@ check: check-contracts check-ingest check-model check-evals check-infer check-al
 # run by uv/cargo without entering any lockfile.
 check-hygiene:
     uvx vulture@2.16 $(for d in contracts/python model evals copilot; do [ -d $d ] && echo $d/src $d/tests; done) ingest/bench scripts --min-confidence 60 --ignore-names model_config --ignore-decorators "@app.command,@pytest.fixture"
-    for p in contracts/python:sensor_frame model:grid_model evals:grid_evals copilot:grid_copilot; do d=${p%%:*}; [ -d $d ] || continue; (cd $d && uv run -q --with deptry==0.25.1 deptry . --known-first-party ${p##*:}); done
+    for p in contracts/python:sensor_frame model:grid_model evals:grid_evals copilot:grid_copilot; do d=${p%%:*}; [ -d $d ] || continue; (cd $d && uv run --locked -q --with deptry==0.25.1 deptry . --known-first-party ${p##*:}); done
     command -v cargo-machete >/dev/null || { echo "missing cargo-machete: cargo install cargo-machete@0.9.1 --locked"; exit 1; }
     for d in ingest serve/infer; do [ -d $d ] && (cd $d && cargo machete --with-metadata) || [ ! -d $d ]; done
     python3 -I scripts/check_orphans.py

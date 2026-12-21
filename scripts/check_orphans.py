@@ -6,7 +6,8 @@ Rules:
    ADR or another script). An unnamed script is either dead or undocumented; both get fixed, not allowlisted.
 2. Every public justfile recipe either has a comment line right above it (shown by `just --list`) or is run by
    another recipe.
-3. Every repo path the justfile names (a script, config, or Python file) exists.
+3. Every repo path the justfile names outside comments (a script, config, or Python file) exists, relative to
+   the repo root or to a directory its recipe cds into.
 """
 
 import re
@@ -16,9 +17,11 @@ from pathlib import Path
 
 SCRIPT_DIRS = ("scripts/", "ingest/bench/")
 PATH_TOKEN = re.compile(
-    r"(?<![\w./{-])((?:scripts|configs|evals|model|ingest|serve)/[\w./-]+\.(?:sh|py|yaml|json))"
+    r"(?<![\w./{-])((?:scripts|configs|evals|model|ingest|serve)/[\w./-]+\.(?:sh|py|yaml|yml|json|toml))(?![\w.])"
 )
-COMPONENT_DIRS = ("", "evals/", "model/", "ingest/", "serve/alerts/", "contracts/python/")
+CD_DIR = re.compile(r"\bcd ([\w./-]+)")
+# A recipe header: name, parameters (quoted defaults may hold ':' or '='), then a ':' that is not ':='.
+RECIPE_LINE = re.compile(r"""^([a-z][\w-]*)\b((?:[^:"']|"[^"]*"|'[^']*')*):(?!=)(.*)$""")
 
 
 def tracked_files() -> list[str]:
@@ -30,10 +33,10 @@ def unreferenced_scripts(files: list[str]) -> list[str]:
     texts = {f: Path(f).read_text(errors="ignore") for f in files if Path(f).is_file()}
     orphans = []
     for script in (f for f in files if f.startswith(SCRIPT_DIRS)):
-        name = Path(script).name
-        stem = Path(script).stem
+        name = re.compile(rf"(?<![\w.-]){re.escape(Path(script).name)}(?![\w.-])")
+        module = re.compile(rf"\bimport {re.escape(Path(script).stem)}\b")
         named = any(
-            other != script and (name in text or (script.endswith(".py") and f"import {stem}" in text))
+            other != script and (name.search(text) or (script.endswith(".py") and module.search(text)))
             for other, text in texts.items()
         )
         if not named:
@@ -43,26 +46,32 @@ def unreferenced_scripts(files: list[str]) -> list[str]:
 
 def undocumented_recipes(justfile: str) -> list[str]:
     lines = justfile.splitlines()
-    recipe_line = re.compile(r"^([a-z][\w-]*)(?:\s[^:=]*)?:(?!=)(.*)$")
     recipes: dict[str, bool] = {}
     used_as_dependency: set[str] = set()
     for i, line in enumerate(lines):
-        match = recipe_line.match(line)
-        if not match or line.startswith(("set ", "    ")):
+        match = RECIPE_LINE.match(line)
+        if not match or line.startswith("set "):
             continue
-        name, deps = match.group(1), match.group(2)
+        name, deps = match.group(1), match.group(3)
         recipes[name] = i > 0 and lines[i - 1].startswith("#")
         used_as_dependency.update(re.findall(r"\(?\b([a-z][\w-]*)\b", deps))
     return [name for name, documented in recipes.items() if not documented and name not in used_as_dependency]
 
 
 def missing_paths(justfile: str) -> list[str]:
-    missing = []
+    # Split into recipes (a header plus its indented body), so a parameter default in the header resolves
+    # against the directory the body cds into.
+    blocks: list[list[str]] = [[]]
     for line in justfile.splitlines():
-        if line.lstrip().startswith("#"):
-            continue
-        for token in PATH_TOKEN.findall(line):
-            if not any(Path(prefix + token).exists() for prefix in COMPONENT_DIRS):
+        if line and not line[0].isspace():
+            blocks.append([])
+        if not line.lstrip().startswith("#"):
+            blocks[-1].append(line)
+    missing = []
+    for block in blocks:
+        prefixes = ["", *(f"{d.rstrip('/')}/" for line in block for d in CD_DIR.findall(line))]
+        for token in (t for line in block for t in PATH_TOKEN.findall(line)):
+            if not any(Path(prefix + token).exists() for prefix in prefixes):
                 missing.append(token)
     return missing
 
