@@ -5,6 +5,7 @@ description = "Phase 3: honest scoring of HAI anomaly detectors (eTaPR, false al
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "grid-copilot",
   "grid-model",
   "numpy>=2.1",
   "polars>=1.20",
@@ -16,7 +17,8 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-# Both are packages in this repo, not third-party dependencies.
+# Packages in this repo, not third-party dependencies.
+grid-copilot = { path = "../copilot", editable = true }
 grid-model = { path = "../model", editable = true }
 sensor-frame = { path = "../contracts/python", editable = true }
 

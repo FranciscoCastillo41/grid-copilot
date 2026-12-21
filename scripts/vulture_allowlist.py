@@ -36,3 +36,9 @@ schema_  # copilot/src/grid_copilot/explanation.py Explanation ("schema" in JSON
 generator  # copilot/src/grid_copilot/explanation.py Explanation
 # pytest hook: pytest calls it by name from conftest.py.
 pytest_addoption  # copilot/tests/conftest.py
+# evals copilot suite (ADR 0019): fields written to the golden JSON and the report, read as JSON or by getattr.
+note  # evals/src/grid_evals/copilot_golden.py GoldenSet
+clarity  # evals/src/grid_evals/copilot_suite.py JudgeScore
+actionability  # evals/src/grid_evals/copilot_suite.py JudgeScore
+correctness  # evals/src/grid_evals/copilot_suite.py JudgeScore
+rationale  # evals/src/grid_evals/copilot_suite.py JudgeScore

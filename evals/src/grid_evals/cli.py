@@ -1,17 +1,26 @@
-"""`evals validate | layered | graph | exam | recalibrate | seeds | compare-scores`."""
+"""`evals validate | layered | graph | exam | recalibrate | seeds | compare-scores | copilot*`."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from pathlib import Path
 
 import typer
+import yaml
+from grid_copilot.agent import Agent, Copilot, Role
+from grid_copilot.config import ModelProfile, load_config
+from grid_copilot.llm import make_llm
+from grid_copilot.prompting import load_prompts
+from grid_copilot.tools import StaticAlertsReader, load_eval_reports
 
+from grid_evals.copilot_golden import build_golden, load_golden, write_golden
+from grid_evals.copilot_suite import Judge, calibrate_run, read_labels, run_suite, write_report
 from grid_evals.drift import compare_scores
 from grid_evals.graph import GraphPlan, run_graph_validation
 from grid_evals.layered import LayeredPlan, run_layered_validation
-from grid_evals.pipeline import run_exam, run_validation, seed_study
+from grid_evals.pipeline import git_state, run_exam, run_validation, seed_study
 from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, load_plan, resolve
 from grid_evals.recalibrate import run_recalibration
 
@@ -79,3 +88,89 @@ def compare(run_a: Path, run_b: Path) -> None:
     tb = json.loads((run_b / "run.json").read_text())["threshold"]["value"]
     result = compare_scores(run_a / "test_scores.parquet", run_b / "test_scores.parquet", ta, tb)
     typer.echo(result.model_dump_json(indent=2))
+
+
+GOLDEN = Path("evals/golden/copilot-golden-v1.json")
+TAG_DICTIONARY = Path("serve/alerts/configs/tags-hai.json")
+JUDGE_RUBRIC = Path("evals/configs/copilot-judge-rubric.md")
+
+
+@app.command("copilot-golden")
+def copilot_golden(out: Path = GOLDEN) -> None:
+    """ADR 0019: rebuild the copilot's golden set (seeded, byte for byte) from the HAI tag dictionary."""
+    golden = build_golden(json.loads(resolve(TAG_DICTIONARY).read_text()))
+    write_golden(golden, resolve(out))
+    typer.echo(f"golden: {resolve(out)} ({len(golden.cases)} incidents)")
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _judge(profile_path: Path) -> Judge:
+    profile = ModelProfile.model_validate(yaml.safe_load(resolve(profile_path).read_text()))
+    return Judge(make_llm(profile), profile, resolve(JUDGE_RUBRIC).read_text())
+
+
+@app.command()
+def copilot(config: Path, golden: Path = GOLDEN, judge: Path | None = None, out: Path = RUNS) -> None:
+    """ADR 0019: run the copilot on every golden incident; schema, grounding, cause, cost, time. Exit 1 if the
+    gate fails. --judge: a YAML model profile for the LLM judge (calibrate it with copilot-calibrate)."""
+    _logging()
+    cfg = load_config(resolve(config))
+    gs = load_golden(resolve(golden))
+    reports = load_eval_reports(cfg.eval_reports)
+    prompts = load_prompts()
+    m = cfg.models
+    agents: dict[Role, Agent] = {
+        "triage": Agent(make_llm(m.triage), m.triage),
+        "investigator": Agent(make_llm(m.investigator), m.investigator),
+        "explainer": Agent(make_llm(m.explainer), m.explainer),
+    }
+
+    def make(reader: StaticAlertsReader) -> Copilot:
+        return Copilot(reader=reader, agents=agents, prompts=prompts, budget=cfg.budget, eval_reports=reports)
+
+    judge_model = _judge(judge) if judge is not None else None
+    results, records = run_suite(gs, make, reports, judge_model)
+    sha, dirty = git_state()
+    meta = {
+        "git_sha": sha,
+        "git_dirty": dirty,
+        "copilot_config": str(config),
+        "copilot_config_sha256": _sha256(resolve(config)),
+        "models": {r: a.llm.model for r, a in agents.items()},
+        "prompt_sha256": prompts.sha256,
+        "judge": None
+        if judge is None
+        else {
+            "config": str(judge),
+            "config_sha256": _sha256(resolve(judge)),
+            "rubric_sha256": _sha256(resolve(JUDGE_RUBRIC)),
+        },
+        "dataset_version": f"{gs.version} (synthetic, patterned on HAI 21.03)",
+    }
+    name = f"copilot-{resolve(config).stem}"
+    report = write_report(
+        resolve(out), name, meta, resolve(golden), gs, reports, results, records, judge_model is not None
+    )
+    typer.echo(f"report: {resolve(out) / report['run_id'] / 'report.md'}")
+    if not report["summary"]["gate_passed"]:
+        raise typer.Exit(1)
+
+
+@app.command("copilot-calibrate")
+def copilot_calibrate(run_dir: Path, judge: Path, labels: Path, golden: Path = GOLDEN) -> None:
+    """ADR 0019: re-judge a copilot run's stored explanations for the cases a person labelled (the filled
+    labels-template.csv) and write the judge's agreement with them to calibration.json."""
+    _logging()
+    report = json.loads((resolve(run_dir) / "report.json").read_text())
+    cfg = load_config(resolve(Path(report["copilot_config"])))
+    out = calibrate_run(
+        resolve(run_dir),
+        resolve(golden),
+        load_eval_reports(cfg.eval_reports),
+        _judge(judge),
+        read_labels(resolve(labels)),
+    )
+    typer.echo(json.dumps(out, indent=1))

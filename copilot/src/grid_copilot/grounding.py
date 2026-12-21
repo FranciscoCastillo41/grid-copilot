@@ -105,6 +105,11 @@ def grounded(written: str, pool: Iterable[float]) -> bool:
 
 def check_draft(draft: Draft, results: Sequence[ToolResult]) -> list[str]:
     """Every problem found; empty means the draft may reach an operator."""
+    return check_grounding(draft, results) + check_advisory(draft)
+
+
+def check_grounding(draft: Draft, results: Sequence[ToolResult]) -> list[str]:
+    """Numbers, tags and sources that no successful tool result of this incident supports."""
     problems: list[str] = []
     ok = {r.id: r for r in results if r.ok}
     all_numbers = [x for r in ok.values() for x in _numbers_in(r.data)]
@@ -129,8 +134,6 @@ def check_draft(draft: Draft, results: Sequence[ToolResult]) -> list[str]:
     for tag in draft.tags:
         if tag not in known_tags:
             problems.append(f"tag {tag!r} does not appear in any tool result")
-
-    problems.extend(check_advisory(draft))
     return problems
 
 
