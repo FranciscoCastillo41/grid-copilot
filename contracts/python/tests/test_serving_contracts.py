@@ -193,13 +193,14 @@ def test_explanation_schema_rejects() -> None:
     bad_cause["cause"]["class"] = "operator_error"
     bad_source = copy.deepcopy(exp)
     bad_source["evidence"][0]["sources"] = ["tool-1"]
-    for bad in (
+    bads: list[dict[str, Any]] = [
         {**exp, "schema": "explanation.v2"},
         {**exp, "surprise": 1},
         {**exp, "checks": []},
         {**exp, "priority": "urgent"},
         bad_cause,
         bad_source,
-    ):
+    ]
+    for bad in bads:
         with pytest.raises(ValidationError):
             v.validate(bad)
