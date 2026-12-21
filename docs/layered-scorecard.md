@@ -49,7 +49,7 @@ the champion. The clean test is HAI 22.04 (below).
 
 | Command | What | Status |
 |---|---|---|
-| `just layered-exam` | **Clean final exam on HAI 22.04** (never read): fetch from Kaggle, verify against upstream SHA-256, ingest, retrain, apply the frozen file (now ADR 0015's v2), read labels once | not run; waits for the recalibration study |
+| `just layered-exam` | **Clean final exam on HAI 22.04** (never read): fetch from Kaggle, verify against upstream SHA-256, ingest, retrain, apply the frozen file (now ADR 0015's v2), read labels once | **done 2026-12-21**, see below |
 | `just layered-post-exam` | Frozen layered detector on HAI 23.05, labelled **post-exam, not a clean test** | not run |
 
 ## ADR 0015: the alarm-hold fix (held-out 21.03, **second look**)
@@ -78,3 +78,33 @@ git `df5e35a`, report [`evals/results/hai-21.03-layered-v2.md`](../evals/results
 - **Frozen for 22.04:** `evals/frozen/hai-21.03-layered-v2.json` (sha256 `a0508526…`). The 22.04 exam and the 23.05
   post-exam plans now point at it; the ADR 0013 frozen file stays as the record and is never examined. 22.04 is still
   untouched; it waits for the recalibration study's results.
+
+## Final exam: HAI 22.04 (clean, run once)
+
+Run `hai-22.04-layered-exam-20261221T160724Z` on the Mac, git `b076592` (clean), frozen v2 parameters sha256
+`a0508526…`, labels read once at 16:46:00 UTC (lock `evals/results/hai-22.04-layered-exam-22.04-a05085266c78.lock`).
+All 10 files matched upstream's Git LFS SHA-256. 22.04 test1–4: 58 attacks, 4.0 normal days, no per-process labels.
+Report: [`evals/results/hai-22.04-layered-exam.md`](../evals/results/hai-22.04-layered-exam.md).
+
+| Candidate (frozen on 21.03) | eTaPR F1 | Caught | FA/day | Median TTD | F1 minus PCA (paired) |
+|---|---|---|---|---|---|
+| **PCA** (champion) | **0.499** [0.382, 0.605] | 28/58 | 1.98 [0.51, 3.86] | 28 s | – |
+| Subsystem PCA | 0.509 [0.390, 0.611] | 30/58 | 3.22 [1.13, 5.79] | 28 s | +0.010 [−0.038, +0.066] |
+| Gated vote (ADR 0015, declared) | 0.381 [0.264, 0.495] | 29/58 | 1.73 [0.75, 3.36] | 28 s | −0.119 [−0.243, +0.007] |
+| Held vote (ADR 0013) | 0.304 [0.190, 0.420] | 30/58 | 2.47 [0.83, 4.43] | 30 s | −0.196 [−0.335, −0.056] |
+| Physics checks | 0.010 | 41/58 | 0.49 | 0 s | −0.490 [−0.599, −0.379] |
+| Slow drift | 0.000 | 2/58 | 0.00 | 224 s | −0.499 [−0.605, −0.382] |
+
+**PCA stays champion.** What the clean test says:
+
+- **The frozen 21.03 recipe transfers to 22.04 better than to 23.05**: PCA F1 0.499 here against 0.221 on the 23.05
+  exam (0.743 on 21.03 held-out). It still roughly halves, at about 2 false alarms/day.
+- **The gated vote is not clearly worse than PCA** (CI just reaches zero) and has a similar false-alarm rate, but
+  it is not better either. The held vote is clearly worse. The ADR 0015 fix helped in the same direction as on 21.03.
+- **Subsystem PCA ties PCA again** (+0.010), now on 58 attacks, with more false alarms.
+- **The physics layer broke on 22.04**: point precision 0.03, point recall 0.62 and only 2 false-alarm events mean
+  it alarmed almost continuously through the test files. A relationship learned on 22.04 train (this time all 12
+  pairs, including `P1_PCV02Z ← P1_PCV02D`, which is constant in 21.03) does not hold in 22.04 test. Physics
+  residuals need per-site checks before they can vote; that is the next thing to look at, not something to tune on
+  this pile.
+- Every number here is single-shot: 22.04 is now spent for this design, like 23.05 is for ADR 0009.
