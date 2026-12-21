@@ -71,7 +71,7 @@ check-dashboard:
     cd dashboard && pnpm run gen:api --check && pnpm run gen:explanation --check
     cd dashboard && pnpm run lint && pnpm exec tsc --noEmit && pnpm exec vitest run && pnpm exec knip
     cd dashboard && pnpm run build && pnpm exec size-limit
-    cd dashboard && pnpm run build:mock && pnpm exec playwright test --trace off
+    cd dashboard && pnpm run build:mock && pnpm run build:replay && pnpm exec playwright test --trace off
 
 # Benchmarks for every hot-path component; compare with ingest/BENCHMARKS.md and serve/BENCHMARKS.md.
 bench: bench-ingest bench-infer bench-alerts
@@ -152,6 +152,16 @@ dashboard-mock:
 # Dashboard against a running alert service (`just alerts` in another terminal): http://localhost:5173
 dashboard:
     cd dashboard && pnpm run dev
+
+# The public replay (ADR 0023): recorded attacks in the console, no server: http://localhost:4173/grid-copilot/
+replay:
+    cd dashboard && pnpm run build:replay && pnpm exec vite preview --mode replay --outDir dist-replay/grid-copilot
+
+# Record the replay again from the real detector and alert service. Needs `just fetch-hai`, `just ingest` and
+# `just alerts-parity` first; writes dashboard/replay/recording.json.
+record-replay:
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    uv run --locked --all-packages python scripts/record_replay.py
 
 # Dashboard end-to-end: the built console against the real alert service replaying the committed fixtures, on a
 # fresh store. Alarm arrives by itself, is acknowledged from the keyboard, and is on screen within a second.

@@ -44,7 +44,7 @@ export function SimilarIncidents({ incident, onSelect }: Props) {
                       .filter((tag) => mine.has(tag))
                       .join(', ')}
                   </span>
-                  <span>
+                  <span className={styles.lasted}>
                     {earlier.end_ts_ms === undefined
                       ? 'no end recorded'
                       : `lasted ${formatDuration(earlier.end_ts_ms - earlier.start_ts_ms)}`}

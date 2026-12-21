@@ -196,6 +196,10 @@ class SourceScan(unittest.TestCase):
     def test_javascript_rejected(self) -> None:
         self.assertTrue(any("[typescript]" in p for p in scan("ui/B.jsx", "export const B = 1;")))
 
+    def test_the_public_replay_is_checked_too(self) -> None:
+        found = cf.source_files([Path("dashboard/replay/bar.css"), Path("dashboard/mocks/data.ts")])
+        self.assertEqual(found, [Path("dashboard/replay/bar.css")])
+
     def test_generated_tokens_exempt(self) -> None:
         self.assert_clean("gen/tokens.css", "--bg-canvas: oklch(0.935 0.004 85); --space-3: 12px;")
 

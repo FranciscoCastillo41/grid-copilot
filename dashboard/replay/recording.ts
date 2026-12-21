@@ -1,0 +1,20 @@
+import { z } from 'zod';
+import { explanationSchema, incidentSchema, plantListSchema, tagListSchema } from '@/api/schemas';
+import file from './recording.json?raw';
+
+const span = { start_ts_ms: z.number(), end_ts_ms: z.number() };
+
+const recordingSchema = z.object({
+  plant: plantListSchema.shape.plants.element.pick({ id: true, model: true, line: true }),
+  tags: tagListSchema.shape.tags,
+  /** When the labels say each attack of the last test file ran. */
+  attacks: z.array(z.object({ id: z.string(), ...span })),
+  /** Every alarm the service raised on the five test files, oldest first, with its events. */
+  incidents: z.array(incidentSchema),
+  explanations: z.array(explanationSchema),
+});
+
+export type Recording = z.infer<typeof recordingSchema>;
+
+/** What `just record-replay` wrote. */
+export const readRecording = (): Recording => recordingSchema.parse(JSON.parse(file));

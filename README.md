@@ -34,7 +34,7 @@ This project uses the **HAI (HIL-based Augmented ICS) security dataset** by the 
 <https://github.com/icsdataset/hai>, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 The dataset itself is not in this repository: `just fetch-hai` downloads it into the gitignored `data/raw/`.
 
-Two small samples of HAI 21.03 are committed as test fixtures, plus a tag dictionary taken from its documentation.
+Two small samples of HAI 21.03 are committed as test fixtures, plus a recording made from its test files and a tag dictionary taken from its documentation.
 They are not covered by the Apache license; they stay under CC BY-SA 4.0, and so does anything derived from them:
 
 | Path | What it is | Changes from the original |
@@ -42,6 +42,7 @@ They are not covered by the Apache license; they stay under CC BY-SA 4.0, and so
 | `ingest/tests/fixtures/hai-21.03/` | 600-second slices of `train1` and `test1` | trimmed rows only |
 | `contracts/fixtures/sensor_frame/` | `sensor_frame.v1` Parquet built from those slices | converted by `ingest/` |
 | `serve/alerts/configs/tags-hai.json` | Tag descriptions, units and ranges from the HAI technical details (table "HAI data points", upstream commit `2a814ce`) | units normalised (℃ to °C, ㎛ to µm); old 21.03 tag names mapped to the documented ones (`same_as`) |
+| `dashboard/replay/recording.json` | Alarms, readings and attack times from the five test files, for the public replay (ADR 0023) | scored by this project's detector |
 
 Each fixture folder has a `NOTICE.md` with the exact rows taken and the upstream commit; the tag dictionary names
 its source inside the file.

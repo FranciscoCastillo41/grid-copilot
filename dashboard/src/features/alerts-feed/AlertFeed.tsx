@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useEffect, useRef } from 'react';
 import { streamQuery } from '@/api/stream';
 import type { FeedRow, SectionKey } from '@/lib/feed';
+import { RECORDED } from '@/lib/recorded';
 import { Button } from '@/ui/Button';
 import { Failure } from '@/ui/Failure';
 import { Message } from '@/ui/Message';
@@ -12,6 +13,9 @@ import styles from './AlertFeed.module.css';
 import { FeedList } from './FeedList';
 import { FeedStatus } from './FeedStatus';
 import type { useFeed } from './useFeed';
+
+/** What the header says while events arrive. */
+const LIVE = RECORDED ? 'Recording' : 'Live';
 
 type Props = {
   feed: ReturnType<typeof useFeed>;
@@ -66,7 +70,7 @@ export function AlertFeed({
       : burst !== null && view !== 'resolved'
         ? `Burst: ${burst} alarms in 10 min, grouped`
         : stream?.kind === 'live'
-          ? 'Live'
+          ? LIVE
           : '';
   const at = plant === null ? '' : ` at ${plant}`;
 

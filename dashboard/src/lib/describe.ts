@@ -82,6 +82,6 @@ export function describeEvent({ event }: Schemas['StoredEvent']): string {
     case 'resolved':
       return `Resolved by ${who}${verdict}`;
     case 'explained':
-      return 'Explained by the copilot';
+      return 'Explanation added';
   }
 }

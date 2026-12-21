@@ -18,5 +18,5 @@
     "resolveJsonModule": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "mocks", "tests", "*.ts"]
+  "include": ["src", "mocks", "replay", "tests", "*.ts"]
 }

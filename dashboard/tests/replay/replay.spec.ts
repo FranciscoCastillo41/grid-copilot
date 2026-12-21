@@ -1,0 +1,83 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+/** Lets whatever the console put off with a timer happen. The replay itself is paused. */
+const settle = (page: Page) => page.clock.runFor(1_000);
+
+/** Opens the replay with time in the test's hands, and plays to just after the first alarm. */
+async function openAtFirstAlarm(page: Page): Promise<void> {
+  await page.clock.install({ time: new Date('2026-12-21T12:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-12-21T12:00:01Z'));
+  await page.goto('./');
+  await expect(page.getByText('attack 1 of 12')).toBeVisible();
+  await page.clock.runFor(9_000);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await settle(page);
+}
+
+test('a visitor watches an attack, opens the alarm and acknowledges it, with nothing but static files', async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+  await openAtFirstAlarm(page);
+  await expect(page.getByText('Alarm 50 s after it began.')).toBeVisible();
+
+  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await settle(page);
+  await expect(page.getByText(/example text, no model/)).toBeVisible();
+  await expect(page).toHaveScreenshot('alarm.png');
+
+  await page.keyboard.press('a');
+  await page.getByLabel('Your name').fill('Ana');
+  await page.keyboard.press('Enter');
+  await settle(page);
+  await expect(page.getByText('Acknowledged by Ana').first()).toBeVisible();
+  expect(asked.filter((path) => !path.startsWith('/grid-copilot/'))).toEqual([]);
+});
+
+test('says what is real and what is not, without accessibility problems', async ({ page }) => {
+  await openAtFirstAlarm(page);
+  await page.getByRole('button', { name: 'About' }).click();
+  await expect(page.getByRole('dialog', { name: 'About this replay' })).toContainText('CC BY-SA 4.0');
+  await expect(page).toHaveScreenshot('about.png');
+  // axe waits on timers of its own.
+  await page.clock.resume();
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});
+
+test('fits a phone, and keeps saying it is a recording', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openAtFirstAlarm(page);
+  await expect(page.getByRole('button', { name: /P2_VT01/ })).toBeInViewport();
+  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await settle(page);
+  await expect(page.getByRole('button', { name: 'Acknowledge A' })).toBeInViewport();
+  await expect(page).toHaveScreenshot('phone.png');
+  // Everything that could scroll sideways: the page, the panes' bodies and the row of buttons under the copilot.
+  const tooWide = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('html, main *')]
+        .filter((e) => e.matches('html, footer') || getComputedStyle(e).overflowX === 'auto')
+        .filter((e) => e.scrollWidth > e.clientWidth)
+        .map((e) => e.className || e.tagName),
+    );
+  expect(await tooWide()).toEqual([]);
+
+  await page.mouse.wheel(0, 5_000);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.getByText('not a live one')).toBeInViewport();
+  await page.getByRole('button', { name: 'About' }).click();
+  await settle(page);
+  const about = await page.getByRole('dialog', { name: 'About this replay' }).boundingBox();
+  expect((about?.x ?? 0) + (about?.width ?? 999)).toBeLessThanOrEqual(360);
+});
+
+test('reaches the end and offers to start over', async ({ page }) => {
+  await openAtFirstAlarm(page);
+  for (let i = 0; i < 12; i += 1) await page.getByRole('button', { name: 'Next attack' }).click();
+  await expect(page.getByText('The detector caught 10 of 12.')).toBeVisible();
+  await page.getByRole('button', { name: 'Start over' }).click();
+  await expect(page.getByText('attack 1 of 12')).toBeVisible();
+});

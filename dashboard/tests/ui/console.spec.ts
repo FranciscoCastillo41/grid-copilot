@@ -78,7 +78,7 @@ const screens: readonly Screen[] = [
     name: 'cyberattack',
     scenario: 'shift',
     url: STALE,
-    ready: 'Read the reservoir level at the site glass.',
+    ready: 'Read the tank level at the site glass.',
   },
   { name: 'pending', scenario: 'shift', url: PENDING, ready: 'Opened, low' },
   { name: 'unreadable', scenario: 'copilot-down', url: PENDING, ready: 'Opened, low' },
@@ -107,7 +107,7 @@ const screens: readonly Screen[] = [
     name: 'field-message',
     scenario: 'shift',
     url: FIRST,
-    ready: 'Look for a matching rise in the P1_LIT01 trend.',
+    ready: 'Look for a matching fall in the P1_LIT01 trend.',
     act: async (page) => {
       await page.keyboard.press('c');
       await page.getByLabel('Field message, not sent').waitFor();
@@ -117,7 +117,7 @@ const screens: readonly Screen[] = [
     name: 'security-pack',
     scenario: 'shift',
     url: STALE,
-    ready: 'Read the reservoir level at the site glass.',
+    ready: 'Read the tank level at the site glass.',
     act: async (page) => {
       await page.keyboard.press('s');
       await page.getByLabel('OT security pack, not sent').waitFor();

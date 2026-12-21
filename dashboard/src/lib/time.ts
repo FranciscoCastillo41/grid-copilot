@@ -1,3 +1,5 @@
+import { TIME_ZONE } from './recorded';
+
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -20,10 +22,16 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(ms / HOUR)} h${minutes > 0 ? ` ${minutes} min` : ''}`;
 }
 
-const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const zone = TIME_ZONE ? { timeZone: TIME_ZONE } : {};
+const clock = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  ...zone,
+});
+const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...zone });
 
-/** 24-hour local time with seconds: "13:21:42". */
+/** 24-hour plant time with seconds: "13:21:42". */
 export const formatClock = (ts: number): string => clock.format(ts);
 
 /** The clock time, with the date in front when `ts` is not on the same day as `reference`. */

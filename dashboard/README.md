@@ -11,6 +11,7 @@ What each screen is for: [`docs/design/operator-dashboard.md`](../docs/design/op
 ```bash
 just dashboard-mock               # made-up plants, no service needed: http://localhost:5173
 just alerts & just dashboard      # the real alert service on the committed fixtures
+just replay                       # the public replay: http://localhost:4173/grid-copilot/
 ```
 
 With mocked data, pick a scenario in the browser console and reload: `sessionStorage.scenario = 'flood'` (also
@@ -19,11 +20,17 @@ With mocked data, pick a scenario in the browser console and reload: `sessionSto
 The browser only talks to its own origin, under `/api`. The server in front forwards to `ALERTS_URL` (default
 `http://127.0.0.1:8080`) and adds the token from `ALERTS_API_TOKEN` (scope `ack`), so the token never reaches the page.
 
+## Public replay
+
+`replay/` is the console with recorded attacks in it, as plain files that GitHub Pages can serve (ADR 0023). The alarms
+come from the real detector and alert service on HAI 21.03; the explanations are examples and say so. `just record-replay`
+makes the recording again. The data is CC BY-SA 4.0: see [`replay/NOTICE.md`](replay/NOTICE.md).
+
 ## Test
 
 | Command | Checks |
 |---|---|
-| `just check-dashboard` | generated code, lint, types, unit and keyboard tests, unused code, bundle size, screenshots and axe in both themes, speed budgets |
+| `just check-dashboard` | generated code, lint, types, unit and keyboard tests, unused code, bundle size, screenshots and axe in both themes, speed budgets, and the public replay as a visitor uses it |
 | `just e2e` | the built console against the real alert service |
 | `pnpm exec playwright test --project=ui --update-snapshots` | redraws the screenshots (Linux only; a changed one is a question for review) |
 

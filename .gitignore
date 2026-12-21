@@ -27,5 +27,6 @@ bin/
 node_modules/
 dashboard/dist/
 dashboard/dist-mock/
+dashboard/dist-replay/
 dashboard/test-results/
 dashboard/playwright-report/

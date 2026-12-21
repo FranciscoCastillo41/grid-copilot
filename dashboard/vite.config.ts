@@ -1,15 +1,35 @@
 import react from '@vitejs/plugin-react';
 import { msw } from 'msw/vite';
-import { loadEnv, type Plugin } from 'vite';
+import { loadEnv, type Plugin, type PluginOption } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-/** `--mode mock` starts MSW before the app, from an entry outside src, so the real bundle never contains it. */
-const mockEntry: Plugin = {
-  name: 'mock-entry',
-  transformIndexHtml: {
-    order: 'pre',
-    handler: (html) => html.replace('/src/app/main.tsx', '/mocks/main.ts'),
-  },
+/**
+ * Starts the console from an entry outside src, so the real bundle contains none of it: `--mode mock` answers with
+ * sample alarms through MSW, `--mode replay` with recorded ones and no server at all (ADR 0023).
+ */
+const entry = (file: string): Plugin => ({
+  name: 'other-entry',
+  transformIndexHtml: { order: 'pre', handler: (html) => html.replace('/src/app/main.tsx', file) },
+});
+
+/** Where GitHub Pages serves the replay. */
+const REPLAY_BASE = '/grid-copilot/';
+const REPLAY_DESCRIPTION =
+  'Real alarms from recorded attacks on the HAI industrial testbed, played through an operator console you can use.';
+
+const describeReplay: Plugin = {
+  name: 'describe-replay',
+  transformIndexHtml: () =>
+    [
+      { name: 'description', content: REPLAY_DESCRIPTION },
+      { property: 'og:title', content: 'Grid copilot: recorded attacks, replayed' },
+      { property: 'og:description', content: REPLAY_DESCRIPTION },
+    ].map((attrs) => ({ tag: 'meta', attrs })),
+};
+
+const pluginsFor = (mode: string): PluginOption[] => {
+  if (mode === 'mock') return [entry('/mocks/main.ts'), msw({ mode: 'worker-only' })];
+  return mode === 'replay' ? [entry('/replay/main.tsx'), describeReplay] : [];
 };
 
 export default defineConfig(({ mode }) => {
@@ -24,7 +44,8 @@ export default defineConfig(({ mode }) => {
     },
   };
   return {
-    plugins: [react(), ...(mode === 'mock' ? [mockEntry, msw({ mode: 'worker-only' })] : [])],
+    base: mode === 'replay' ? REPLAY_BASE : '/',
+    plugins: [react(), ...pluginsFor(mode)],
     publicDir: false as const,
     resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
     server: { proxy },

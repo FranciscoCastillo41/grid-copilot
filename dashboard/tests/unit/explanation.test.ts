@@ -44,9 +44,9 @@ describe('messages without a copilot', () => {
       "hai-01, boiler. Alarm since 14:27:56.
 
       Readings at 14:28:00:
-      - P1_FT03 (Measured flowrate of the return water tank): 412.8 l/h, normal 285.3 to 335.3 l/h
-      - P1_FCV03Z (Current position of the FCV03 valve): 58.7 %, normal 42.0 to 54.4 %
-      - P1_LIT01 (Water level of the return water tank): 468.0 mm, normal 458.0 to 483.0 mm
+      - P1_FT03 (Measured flowrate of the return water tank): 558.8 mmH2O, normal 212.0 to 348.0 mmH2O
+      - P1_FCV03Z (Current position of the FCV03 valve): 63.0 %, normal 45.3 to 72.5 %
+      - P1_LIT01 (Water level of the return water tank): 397.5 mm, normal 374.3 to 432.3 mm
 
       Please check:
       1. Compare P1_FT03 with its local gauge.
@@ -67,9 +67,9 @@ describe('messages without a copilot', () => {
       Anomaly score: 8.42 at its peak, alarm line 2.95
 
       Readings at 2026-12-21T14:28:00.000Z:
-      - P1_FT03 (Measured flowrate of the return water tank): 412.8 l/h, normal 285.3 to 335.3 l/h
-      - P1_FCV03Z (Current position of the FCV03 valve): 58.7 %, normal 42.0 to 54.4 %
-      - P1_LIT01 (Water level of the return water tank): 468.0 mm, normal 458.0 to 483.0 mm
+      - P1_FT03 (Measured flowrate of the return water tank): 558.8 mmH2O, normal 212.0 to 348.0 mmH2O
+      - P1_FCV03Z (Current position of the FCV03 valve): 63.0 %, normal 45.3 to 72.5 %
+      - P1_LIT01 (Water level of the return water tank): 397.5 mm, normal 374.3 to 432.3 mm
 
       Copilot: no explanation.
 
@@ -114,7 +114,7 @@ describe('messages never claim more than is known', () => {
 
   it('an answer lends the field message its checks', () => {
     expect(fieldMessage({ ...facts, answer })).toContain(
-      '2. Look for a matching rise in the P1_LIT01 trend.',
+      '2. Look for a matching fall in the P1_LIT01 trend.',
     );
   });
 });

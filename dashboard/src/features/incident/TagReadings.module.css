@@ -40,6 +40,18 @@ td.note {
   display: table-cell;
 }
 
+/* On a phone the column heads may wrap, so that the last column stays on screen. */
+@media (width < 1280px) {
+  .table thead .number {
+    white-space: normal;
+  }
+
+  .table th,
+  .table td {
+    padding-right: var(--space-2);
+  }
+}
+
 .table th:last-child,
 .table td:last-child {
   padding-right: 0;

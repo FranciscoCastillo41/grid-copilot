@@ -38,16 +38,17 @@ const tag = (
   range: null,
 });
 
-// Descriptions follow serve/alerts/configs/tags-hai.json; the levels are made up for the mock.
+// Descriptions follow serve/alerts/configs/tags-hai.json; the levels are near the training data's, rounded, except P3_LIT01,
+// which the data does not hold in the unit the manual gives.
 export const tags: readonly Schemas['Tag'][] = [
-  tag('P1_FT03', 'P1 boiler', 'Measured flowrate of the return water tank', 'l/h', 310.25, 12.5),
-  tag('P1_FCV03Z', 'P1 boiler', 'Current position of the FCV03 valve', '%', 48.2, 3.1),
-  tag('P1_LIT01', 'P1 boiler', 'Water level of the return water tank', 'mm', 470.5, 6.25),
-  tag('P1_PIT01', 'P1 boiler', 'Heat-exchanger outlet pressure', 'bar', 1.32, 0.05),
-  tag('P1_TIT01', 'P1 boiler', 'Heat-exchanger outlet temperature', '°C', 35.4, 0.4),
-  tag('P2_VT01', 'P2 turbine', 'Phase lag signal of the key phasor probe', 'rad/s', 11.8, 0.2),
-  tag('P2_SIT01', 'P2 turbine', 'Current turbine RPM measured by the speed probe', 'RPM', 780, 6),
-  tag('P3_LT01', 'P3 water treatment', 'Water level of the upper reservoir', '%', 62, 4),
+  tag('P1_FT03', 'P1 boiler', 'Measured flowrate of the return water tank', 'mmH2O', 280, 34),
+  tag('P1_FCV03Z', 'P1 boiler', 'Current position of the FCV03 valve', '%', 58.9, 6.8),
+  tag('P1_LIT01', 'P1 boiler', 'Water level of the return water tank', 'mm', 403.3, 14.5),
+  tag('P1_PIT01', 'P1 boiler', 'Heat-exchanger outlet pressure', 'bar', 1.38, 0.06),
+  tag('P1_TIT01', 'P1 boiler', 'Heat-exchanger outlet temperature', '°C', 35.7, 0.6),
+  tag('P2_VT01', 'P2 turbine', 'Phase lag signal of the key phasor probe', 'rad/s', 11.92, 0.07),
+  tag('P2_SIT01', 'P2 turbine', 'Current turbine RPM measured by speed probe', 'RPM', 783.5, 5.2),
+  tag('P3_LIT01', 'P3 water treatment', 'Water level of the upper water tank', '%', 62, 4),
 ];
 
 const reading = (name: string, sigmas: number, z = Math.abs(sigmas)): Reading => {
@@ -84,36 +85,40 @@ const explained = (
   ...spec,
 });
 
+// Piping as in the published HAI graph (ADR 0016): P1_FT01 flows into the return tank, P1_FT03 out through the valve
+// P1_FCV03Z, and P1_LIT01 is the level between them.
 const SENSOR_FAULT: ExplanationSpec = {
   summary:
-    'The return flow P1_FT03 reads 412.8 l/h, far above its normal 310.3, while the tank it feeds has barely moved. The flow sensor is the likelier fault.',
+    'The flow out of the return tank, P1_FT03, reads 558.8 mmH2O, twice its normal 280.0. The outlet valve has not opened further and the tank level has barely moved, so the flow sensor is the likelier fault.',
   cause: {
     class: 'sensor_fault',
     confidence: 'medium',
-    reasoning: 'A real flow this high would fill the tank, and its level is in its normal band.',
+    reasoning:
+      'A real outflow this high would need a wider valve and would lower the level. Neither happened.',
   },
   evidence: [
-    { claim: 'P1_FT03 read 412.8 l/h against a normal of 310.3 give or take 12.5.', sources: ['T1', 'T3'] },
-    { claim: 'P1_LIT01 read 468.0 mm, inside its normal band.', sources: ['T1', 'T3'] },
+    { claim: 'P1_FT03 read 558.8 mmH2O against a normal of 280.0 give or take 34.0.', sources: ['T1', 'T3'] },
+    { claim: 'The outlet valve P1_FCV03Z is at 63.0 %, inside its normal band.', sources: ['T1', 'T3'] },
+    { claim: 'The tank level P1_LIT01 read 397.5 mm, inside its normal band.', sources: ['T1', 'T3'] },
     { claim: 'An earlier alarm on P1_FT03 was judged a false alarm.', sources: ['T4'] },
   ],
-  checks: ['Compare P1_FT03 with the local flow gauge.', 'Look for a matching rise in the P1_LIT01 trend.'],
-  rule_out: 'A high local gauge and a rising tank level would mean the flow is real.',
+  checks: ['Compare P1_FT03 with the local flow gauge.', 'Look for a matching fall in the P1_LIT01 trend.'],
+  rule_out: 'A high local gauge and a falling tank level would mean the flow is real.',
 };
 
 const CYBER: ExplanationSpec = {
   summary:
-    'The upper reservoir level P3_LT01 dropped to 46.8 % with no matching change elsewhere. The pattern fits a changed signal as well as a real drop.',
+    'The upper tank level P3_LIT01 dropped to 46.8 % with no matching change elsewhere. The pattern fits a changed signal as well as a real drop.',
   cause: {
     class: 'possible_cyberattack',
     confidence: 'low',
-    reasoning: 'The level changed in one step, and nothing that feeds the reservoir moved.',
+    reasoning: 'The level changed in one step, and nothing that feeds the tank moved.',
   },
   evidence: [
-    { claim: 'P3_LT01 read 46.8 % against a normal of 62.0 give or take 4.0.', sources: ['T1', 'T3'] },
+    { claim: 'P3_LIT01 read 46.8 % against a normal of 62.0 give or take 4.0.', sources: ['T1', 'T3'] },
   ],
-  checks: ['Read the reservoir level at the site glass.', 'Escalate to OT security.'],
-  rule_out: 'A site glass that agrees with P3_LT01 would mean the level really dropped.',
+  checks: ['Read the tank level at the site glass.', 'Escalate to OT security.'],
+  rule_out: 'A site glass that agrees with P3_LIT01 would mean the level really dropped.',
 };
 
 // Worded as the copilot's own fallback (contracts/fixtures/explanation/fallback.json).
@@ -125,7 +130,7 @@ const FALLBACK: ExplanationSpec = {
     confidence: 'low',
     reasoning: "No checked analysis is available; only the detector's evidence is shown.",
   },
-  evidence: [{ claim: 'P1_FT03 read 412.8 against a normal of 310.3 give or take 12.5.', sources: ['T1'] }],
+  evidence: [{ claim: 'P1_FT03 read 558.8 against a normal of 280.0 give or take 34.0.', sources: ['T1'] }],
   checks: ['Compare P1_FT03 with a local gauge or a redundant sensor, and with its trend on the HMI.'],
   rule_out: 'If the reading agrees with the local gauge, a sensor glitch is the likelier cause.',
 };
@@ -216,9 +221,9 @@ export function incident(spec: Spec): Incident {
   return { ...base, events };
 }
 
-const flow = [reading('P1_FT03', 8.2), reading('P1_FCV03Z', 3.4), reading('P1_LIT01', -0.4, 2.6)];
+const flow = [reading('P1_FT03', 8.2), reading('P1_FCV03Z', 0.6, 3.4), reading('P1_LIT01', -0.4, 2.6)];
 const speed = [reading('P2_VT01', 4.6), reading('P2_SIT01', -3.1)];
-const level = [reading('P3_LT01', -3.8)];
+const level = [reading('P3_LIT01', -3.8)];
 
 /** A normal shift: one urgent, one low, one in hand, two that cleared. */
 export const shift = (): Incident[] => [

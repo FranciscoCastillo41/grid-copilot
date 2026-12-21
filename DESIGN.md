@@ -391,6 +391,16 @@ The footer holds **Field message** (`C`) and **OT security pack** (`S`): text re
 labelled "not sent". They follow the facts until the operator edits them, give the time of every reading, and say when
 the data has stopped. The console sends nothing; a person does.
 
+### 8.12 Replay bar
+
+Only on the public replay (ADR 0023), above the console and never part of it. First line: that this is a recording, the
+plant time and which attack. Second line: what the attackers did and where the detector stands, "Under way, no alarm
+yet", "Alarm 50 s after it began" or "Missed". Buttons: **Pause**, **Speed**, **Next attack**, **About** (what is real,
+what is not, whose data). Each attack ends with time standing still until the visitor moves on. `bg.raised` with a
+`border.strong` hairline below; no alarm colours, because it is not an alarm. It is outside the console, so its buttons
+are deliberately not in the keymap or the palette. The feed says "Recording" where it says "Live" elsewhere, and times
+are the testbed's (Korea), so they match the dataset's manual.
+
 ## 9. Icons
 
 One stroke icon set at `stroke.line`, `density.icon.sm` / `density.icon.md`, in `text.secondary` (or `text.primary`
