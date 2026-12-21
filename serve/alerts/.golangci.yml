@@ -8,6 +8,8 @@ linters:
     - wrapcheck
     - bodyclose
     - noctx
+    # ADR 0017: parameters every caller passes the same value (dead flexibility). `unused` is on by default.
+    - unparam
   settings:
     wrapcheck:
       # ctx.Err() is returned as is so callers can match context.Canceled.

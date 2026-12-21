@@ -22,8 +22,9 @@ Shared: `contracts/` (schemas between phases, source of truth), `docs/adr/` (dec
 
 - `just check` : fmt check + lint + typecheck + tests for every component that exists. This is the gate.
 - `just check-<ingest|model|evals|infer|alerts|copilot|dashboard>` : same, one component. Use this while iterating.
+- `just check-hygiene` : dead code, unused dependencies, orphaned scripts and recipes (ADR 0017). Part of `just check`.
 - `just fmt` : format everything.
-- `just bench` / `just eval` : benchmarks and eval suite; both compare against committed baselines.
+- `just bench` / `just eval` : benchmarks (compare with `ingest/BENCHMARKS.md`, `serve/BENCHMARKS.md`) and the eval smoke suite.
 
 ## How to work
 

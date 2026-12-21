@@ -11,7 +11,7 @@ Open items, Phase 2 DoD (see `model/README.md`): ONNX export + parity test + mod
 Rust/Python windowing golden test (needs `serve/infer`), CI smoke-train.
 
 Phase 3 (ADR 0009): split fixed before results; rules frozen on 21.03 test2+test4; champion PCA. Held-out 21.03:
-21/25 caught, 0.36 FA/day, median TTD 24 s (`docs/phase3-scorecard.md`). Next: `just final-exam` on the Mac.
+21/25 caught, 0.36 FA/day, median TTD 24 s (`docs/phase3-scorecard.md`). Final exam run once (above).
 Follow-up (ADR 0012, not the exam): per-site recalibration on 23.05, two whole-file folds, learning curve over
 labelled attacks, shift diagnosis; `just eval-recal` on the Mac writes `evals/results/hai-23.05-recal.md`,
 `evals/sites/*.json` (per-site params for Phase 4) and the scorecard's recal block. Why 21.03 and 23.05 differ
@@ -33,7 +33,7 @@ look F1 0.638 at 0.36 FA/day, still below PCA (paired −0.105 [−0.229, −0.0
 |---|---|---|
 | 1 Data pipeline | in progress | |
 | 2 Mini model | in progress: 1/6 DoD items pass (reproducibility) | 2026-12-19 |
-| 3 Evals | in progress: harness + 21.03 results; exam pending | 2026-12-19 |
+| 3 Evals | in progress: harness, 21.03 results and the 23.05 exam done; regression gate open | 2026-12-19 |
 | 4 Serving | in progress: Go alert service built (ADR 0011); parity, chaos, load, race and fuzz tests pass; compose and full-HAI parity pending | 2026-12-20 |
 | Dashboard | not started | |
 | 5 Agents | not started | |
