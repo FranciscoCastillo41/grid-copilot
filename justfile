@@ -89,6 +89,16 @@ eval suite="smoke":
     [ "{{suite}}" = smoke ] || { echo "unknown suite {{suite}}: use smoke, or just eval-validate"; exit 1; }
     [ -d evals ] && (cd evals && uv run pytest -q) || echo "skip evals"
 
+# Phase 5 (ADR 0019): the copilot on the 60-incident golden set with a real model (needs its key or endpoint).
+# Writes artifacts/evals/copilot-<config>-<time>/ (report, runs.jsonl, a sheet to label 20 cases); exits 1 if the
+# gate fails. Extra flag: --judge evals/configs/copilot-judge-anthropic.yaml.
+eval-copilot config="copilot/configs/anthropic.yaml" *flags="":
+    cd evals && uv run evals copilot {{config}} {{flags}}
+
+# Re-judge a copilot run's stored explanations for the cases you labelled (its filled labels-template.csv).
+eval-copilot-calibrate run labels judge="evals/configs/copilot-judge-anthropic.yaml":
+    cd evals && uv run evals copilot-calibrate {{run}} {{judge}} {{labels}}
+
 # Phase 3 (ADR 0009): calibrate on 21.03 validation, freeze, score held-out once, pick the champion.
 eval-validate:
     cd evals && uv run evals validate configs/hai-21.03.yaml

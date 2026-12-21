@@ -64,6 +64,23 @@ ok), each model call (tokens in, out and cached, latency, cost), validator resul
 just check-copilot      # ruff, pyright strict, pytest (no network: models and the service are mocked)
 ```
 
+## Evaluate
+
+```bash
+just eval                                   # includes the copilot suite on scripted models (CI, no network)
+just eval-copilot copilot/configs/anthropic.yaml --judge evals/configs/copilot-judge-anthropic.yaml
+```
+
+`just eval-copilot` runs the copilot on the 60-incident golden set (`evals/golden/copilot-golden-v1.json`, 15
+each of sensor fault, process upset, possible attack and unknown, patterned on HAI) and reports schema validity,
+grounding (the tool calls replayed and every number checked again), cause accuracy with a bootstrap interval
+(fallbacks count as wrong), fallbacks, time and cost per incident. The gate fails the run unless schema,
+grounding and advisory-only are all 100% and at most 10% of incidents fall back. With `--judge`, an LLM grades
+clarity, actionability and correctness. To calibrate it, grade the 20 cases (5 per class) in the run's
+`labels-todo.md` in its `labels-template.csv`, then
+`just eval-copilot-calibrate artifacts/evals/<run> artifacts/evals/<run>/labels-template.csv`: the judge
+re-grades the same stored explanations and `calibration.json` reports agreement.
+
 ## Failure modes
 
 | Failure | What happens | Test |

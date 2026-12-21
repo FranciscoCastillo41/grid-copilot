@@ -56,13 +56,17 @@ tracking and a golden eval set. Constraints that shape the design:
    call (arguments, latency, ok), every model call (tokens in and out, cached tokens, latency, cost estimate),
    validator results, the final explanation and the outcome. OpenTelemetry span export stays deferred (as in
    ADR 0018: it needs the OTel SDK). The eval report gives cost and time per incident for Phase 6.
-8. **Evals in the Phase 3 harness.** `evals copilot <config>`: a golden set of 60 incidents (20 per cause class
-   that has a pattern, plus unknowns) built by a seeded generator from HAI's attack patterns (setpoint and
-   command manipulation with hidden feedback) and injected sensor faults (stuck, spike, out of range) and
-   process upsets (setpoint change with consistent response). Checks: schema valid, grounding (target 100%),
-   processes and tags named, cause accuracy with a bootstrap interval, no control actions, cost and time per
-   incident. An LLM judge with a written rubric runs when a judge model is configured; its agreement with
-   Francisco's own labels on 20 cases is reported once he labels them. CI runs the suite with a scripted model
+8. **Evals in the Phase 3 harness.** `evals copilot <config>`: a golden set of 60 synthetic incidents, 15 per
+   cause class (sensor fault, process upset, possible cyberattack, unknown), built by a seeded generator from
+   HAI's attack patterns (setpoint and command manipulation with hidden feedback), injected sensor faults
+   (stuck, spike, out of range), process upsets (a demand change the loop follows) and weak or stale alarms.
+   Where the evidence cannot separate two causes (spoofed valve feedback vs a failed position transmitter)
+   the case accepts both. Checks: schema valid, grounding on replayed tool calls, processes and tags named,
+   cause accuracy with a bootstrap interval (a fallback counts as wrong), no control actions, attacks
+   escalated, cost and time per incident. Gate: schema, grounding and advisory-only at 100%, and at most 10%
+   fallbacks (an all-fallback run would otherwise pass). An LLM judge with a written rubric runs when a judge
+   model is configured; `evals copilot-calibrate` re-judges the run's stored explanations for the 20 cases
+   (5 per class) Francisco labels and reports agreement. CI runs the suite with a scripted model
    (no network); real runs happen where a model is reachable (the Mac or the site).
 9. **Dependencies:** `anthropic` (the official SDK; raw HTTP would re-implement error types and request
    shapes), `httpx2` (the SDK's own HTTP client since anthropic 1.0, so no second HTTP library; used for the

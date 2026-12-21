@@ -1,0 +1,9 @@
+# LLM judge for `just eval-copilot` (ADR 0019 item 8): a model profile, as in copilot/configs/.
+# A different, stronger model than the copilot's explainer, so it does not grade its own writing.
+# Price: platform.claude.com pricing, read 2026-12-21.
+provider: anthropic
+model: claude-opus-5-5
+max_output_tokens: 1024
+timeout_s: 60
+effort: medium
+prices: {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00, as_of: "2026-12-21", source: "platform.claude.com pricing"}

@@ -13,6 +13,8 @@ just eval-seeds        # CNN drift study: 5 seeds, validation only (~1 h)
 just final-exam        # ONCE, on the Mac: fetch + ingest 23.05, retrain, apply evals/frozen/hai-21.03.json
 just eval-recal        # ADR 0012 follow-up, NOT the exam: per-site recalibration on 23.05 (Mac, after the exam)
 uv run evals compare-scores <run A> <run B>   # Phase 2 runs of one config on two machines
+just eval-copilot      # Phase 5 (ADR 0019): the copilot on the golden set with a real model (see copilot/configs)
+uv run evals copilot-golden                   # rebuild evals/golden/copilot-golden-v1.json (seeded, byte-identical)
 ```
 
 `just final-exam` refuses a dirty tree, a frozen file whose parameters do not hash to the value in
@@ -31,6 +33,8 @@ the lock together.
 | `calibrate.py` | Max validation eTaPR F1 under 1 FA/day with a ±1-grid-step knife-edge guard |
 | `pipeline.py` | `run_validation` (freeze before held-out labels), `run_exam` (lock before exam labels), seed study |
 | `drift.py` | Score-noise sensitivity, Phase 2 score-file comparison |
+| `copilot_golden.py` | ADR 0019: 60 synthetic incidents with known causes (15 each: sensor fault, process upset, possible attack, unknown), patterned on HAI |
+| `copilot_suite.py` | ADR 0019: runs the copilot on them; schema, replayed grounding, cause accuracy (bootstrap CI), cost, time, gate; optional LLM judge (`configs/copilot-judge-rubric.md`) and its calibration against human labels |
 
 ## Known limits
 
