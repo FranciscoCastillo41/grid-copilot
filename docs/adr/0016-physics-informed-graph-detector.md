@@ -32,9 +32,11 @@ files, and per-process labels (`attack_P1..P3`). Only its header line was read, 
 1. **Model `graph` (`model/src/grid_model/models/graph.py`), a causal one-second-ahead forecaster on a fixed graph.**
    - *Observed nodes:* every varying tag, plus one **physics node** per relation: the residual (target minus
      prediction) of a lagged linear model fitted on fit data, reusing `physics.LagModels` (ADR 0013). Relations: the
-     12 pairs of `model/configs/physics.yaml` (valve position ← demand, converted flow ← raw flow, flow ← its valve),
-     lags {0, 1, 2, 3, 5, 10, 20, 30} s; and one **mass balance** of the return water tank TK03 (inlet flow FT01,
-     outlet flow FT03, level LIT01, per the published graph): `P1_LIT01 ← P1_LIT01, P1_FT01, P1_FT03` at lags
+     12 pairs of ADR 0013 with its lags {0, 1, 2, 3, 5, 10, 20, 30} s (valve position ← demand, converted flow ← raw
+     flow, flow ← valve), except that each flow is paired with the valve the published graph puts on its line:
+     `FT01 ← PCV01Z`, `FT02 ← FCV01Z`, `FT03 ← FCV03Z` (ADR 0013 paired them by number; the graph shows FT01 after
+     PCV01 and FT02 after FCV01; `model/configs/physics.yaml` is not changed). Plus one **mass balance** of the
+     return water tank TK03 (inlet flow FT01, outlet flow FT03, level LIT01, per the published graph): `P1_LIT01 ← P1_LIT01, P1_FT01, P1_FT03` at lags
      {1, 2, 3, 5, 10, 20, 30} s (no lag 0, so the level is predicted from its past and the flows, a discrete
      "level change = in − out"). Relations with a missing or constant tag are skipped and recorded.
    - *Hidden nodes* (learned state, no input): one per device of the published boiler graph, and one hub per
@@ -46,11 +48,13 @@ files, and per-process labels (`attack_P1..P3`). Only its header line was read, 
    - *Network:* each observed node's last 60 s (its own series only) go through a shared MLP (60 → 32 → 32, ReLU),
      plus a learned 32-d node embedding; hidden nodes start from their embedding alone. Three rounds of single-head
      dot-product attention restricted to the edges (masked softmax), each `h ← LayerNorm(h + ReLU(W·attn(h)))`.
-     A linear head gives each observed node's change from its last value (as the CNN: persistence prior).
-     About 15k parameters. Only linear, matmul, softmax, LayerNorm and masking ops, all of which export to ONNX.
-   - *Training (as ADR 0006's CNN):* MSE over observed nodes, Adam lr 1e-3, batch 256, every 10th window, at most
+     A linear head gives each tag's change from its last value (as the CNN: persistence prior).
+     About 20k parameters. Only linear, matmul, softmax, LayerNorm and masking ops, all of which export to ONNX.
+   - *Training (as ADR 0006's CNN):* MSE over the tags' forecasts, Adam lr 1e-3, batch 256, every 10th window, at most
      20 epochs, early stopping on train-tail loss (patience 3), seed 7, 4 threads, deterministic algorithms.
-   - *Score:* the worst observed node's forecast error in units of its error spread on the train tail (as the CNN).
+   - *Score:* the worst observed node's evidence in units of its spread on the train tail: a tag's forecast error
+     (as the CNN), and a physics node's own residual, which should be 0. A physics node is an input to the graph
+     but is not forecast: a one-second forecast would copy a sustained break after its first second.
      *Localisation:* the same per-node ratio, max within each process (physics nodes belong to P1); the process
      with the largest smoothed value is "where" the alarm is.
    All hyperparameters above are fixed here, not tuned.
