@@ -127,6 +127,25 @@ def render_markdown(report: dict[str, Any], choices: dict[str, Choice]) -> str:
                 f"| {pile} | {x['caught_events']} | {x['correct']} "
                 f"| {x['chance_correct']} ({x['chance_process'] or '-'}) |"
             )
+    if loose := report.get("loose_scoring"):
+        lines += [
+            "",
+            "## Looser scoring (reported, never selected on)",
+            "",
+            f"Line = {loose['quantile']:.1%} quantile of each detector's attack-free validation scores. "
+            f"An alarm up to {loose['window_s'] - 1} s after an attack still counts as catching it. "
+            "False alarms/day stay strict: alarms overlapping no attack.",
+            "",
+            "| Pile | Candidate | Events caught | Median delay s | False alarms/day |",
+            "|---|---|---|---|---|",
+        ]
+        for pile, rows in loose["piles"].items():
+            for name, x in rows.items():
+                delay = "-" if x["median_delay_s"] is None else f"{x['median_delay_s']:.0f}"
+                lines.append(
+                    f"| {pile} | {name} | {x['caught']}/{x['events']} | {delay} "
+                    f"| {x['false_alarms_per_day']:.2f} |"
+                )
     lines += ["", f"**Champion:** {report['champion']}. {report['champion_reason']}", ""]
     if report.get("sensitivity"):
         lines += [

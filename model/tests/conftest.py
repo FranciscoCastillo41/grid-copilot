@@ -223,6 +223,19 @@ def model_section(kind: str) -> dict[str, Any]:
             "links": [["A", "C"]],
             "hub_links": [],
         },
+        "lstm_ae": {
+            "kind": "lstm_ae",
+            "window": 8,
+            "hidden": 8,
+            "latent": 4,
+            "score": "worst_tag",
+            "epochs": 3,
+            "batch_size": 64,
+            "learning_rate": 0.01,
+            "train_stride": 4,
+            "patience": 2,
+            "threads": 1,
+        },
     }
     return sections[kind]
 
