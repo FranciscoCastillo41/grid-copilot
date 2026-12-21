@@ -24,7 +24,7 @@ release is used only as the optimistic case, because the detector's rules were t
 
 {{staffing_table}}
 
-Staffing is an assumption from the run-cost model. An operator hour costs {{operator_hourly}} loaded.
+Staffing is an assumption. An operator hour costs {{operator_hourly}} loaded.
 
 ## One plant on its own
 
@@ -33,26 +33,43 @@ Staffing is an assumption from the run-cost model. An operator hour costs {{oper
 One plant carries {{plant_run_month}} a month of fixed cost that a fleet shares: per plant, the fleet costs
 {{fleet_run_per_plant}} a year to run.
 
-## Cross-check against a commercial service
+## Stricter detector scores
+
+The "caught" count is generous: one alarm second during an attack is enough. eTaPR F1 (0 to 1) also rewards overlap
+in time and punishes false alarms. Brackets are 95% intervals.
+
+| Test | eTaPR F1 |
+|---|---|
+| 21.03, held-out files | {{f1_home}} |
+| 22.04 exam | {{f1_2204}} |
+| 23.05 exam | {{f1_2305}} |
+
+## Compared with a commercial service
 
 [GE said in 2015](https://www.ge.com/news/press-releases/ges-monitoring-diagnostic-center-turning-fleet-knowledge-action-saved-70-million)
-that its remote monitoring saved customers an estimated $70 million in 2014 across 502 sites: about {{ge_per_site}} per
-site, or {{ge_share}} of our base outage cost. It is a vendor's own claim, for a mature service with specialist engineers and
-different sensors. Our base case claims {{base_outage_value}} per plant. If a plant already has such a service, much of this value is
+that its remote monitoring saved customers an estimated {{ge_total}} in 2014 across {{ge_sites}} sites: about {{ge_per_site}} per
+site, or {{ge_share}} of our base outage cost (older dollars). Our base case claims {{base_outage_value}} per plant, or {{effective_share}}. It is a vendor's own claim, for a mature service with specialist engineers and
+different sensors. If a plant already has such a service, much of this value is
 already taken.
 
 ## Is the language model worth it?
 
-Yes, on almost any assumption. An explanation pays for itself if it saves {{seconds_saved}} seconds of operator time.
-That holds only if it is right: a wrong explanation costs trust, which is why the copilot falls back to the raw alert
-when a number cannot be traced to its source.
+Probably: it pays for itself if it saves {{seconds_saved}} seconds of operator time per alert. Neither the time saved nor the
+quality has been measured yet, and a wrong explanation costs trust. Code checks that every number has a source, which
+does not prove the diagnosis is right.
 
 ## What would change this
 
-- `just eval-copilot` on a real model replaces the language-model cost and adds explanation quality.
-- A better detector: replace the eval report and run `just business`. The documents follow, and CI fails until they do.
-- The [run-cost study](https://claude.ai/artifact/XNpmePeYPEJfdmdhvkrejd) (private link) also covers 300 substations. They are left out here:
-  the detector has only been tested on power-plant data.
+- The first `just eval-copilot` run on a real model: put its cost per incident in `inputs.py` and add its quality scores.
+- A better detector: replace the eval report and run `just business`. CI fails until the documents match,
+  and the command refuses to run if the result changes the story, so that a person rewrites the words.
+- Substations are left out: the detector has only been tested on power-plant data.
+
+## What leaves the site
+
+The priced setup sends each alert's tag names and readings to a hosted language model; raw history stays at the plant
+(ADR 0014). The copilot can use an open model on the plant's own server instead. That needs a GPU server, which is
+**not** in these costs.
 
 ## Not counted
 

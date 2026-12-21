@@ -13,7 +13,7 @@ INK, QUIET, AXIS = "#191919", "#666666", "#b5b5b5"
 def _text(x: float, y: float, words: str, *, size: int = 13, fill: str = INK, anchor: str = "start") -> str:
     return (
         f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" '
-        'stroke="#ffffff" stroke-width="4" paint-order="stroke">'
+        'stroke="#ffffff" stroke-width="8" paint-order="stroke">'
         f"{escape(words)}</text>"
     )
 

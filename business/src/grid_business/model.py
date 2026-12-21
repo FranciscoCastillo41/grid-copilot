@@ -19,6 +19,7 @@ class Assumptions:
     avoidable_share: float
     catch_rate: float
     false_alarms: float
+    units_per_plant: float
     minutes_with_copilot: float
     attack_probability: float
     people_factor: float
@@ -31,7 +32,6 @@ def at(ranges: dict[str, Range], case: str) -> Assumptions:
 
 @dataclass(frozen=True)
 class Result:
-    plants: int
     # Run cost
     people: float
     edge: float
@@ -75,7 +75,7 @@ class Result:
 
 
 def run(d: Deployment, a: Assumptions) -> Result:
-    alerts = d.plants * C.units_per_plant.value * a.false_alarms * DAYS_PER_YEAR
+    alerts = d.plants * a.units_per_plant * a.false_alarms * DAYS_PER_YEAR
     hours = alerts * a.minutes_with_copilot / 60
     pay = (
         d.engineers * C.engineer_wage.value
@@ -86,7 +86,6 @@ def run(d: Deployment, a: Assumptions) -> Result:
         C.edge_hardware.value + C.edge_install.value
     ) / C.edge_life_years.value + C.edge_hardware.value * C.edge_support.value
     return Result(
-        plants=d.plants,
         people=pay * C.loading.value * a.people_factor,
         edge=d.plants * edge_per_plant,
         cloud=C.cloud_per_year.value + d.plants * C.storage_per_plant.value,
@@ -109,7 +108,6 @@ def run(d: Deployment, a: Assumptions) -> Result:
 @dataclass(frozen=True)
 class Swing:
     key: str
-    label: str
     net_low: float
     net_high: float
 
@@ -124,7 +122,6 @@ def tornado(d: Deployment, ranges: dict[str, Range]) -> list[Swing]:
     swings = [
         Swing(
             key,
-            r.label,
             run(d, replace(base, **{key: r.low})).net,
             run(d, replace(base, **{key: r.high})).net,
         )
@@ -149,10 +146,15 @@ def break_even_plants(d: Deployment, base: Assumptions) -> float:
 
 
 def pilot_cost(d: Deployment, base: Assumptions, days: int) -> float:
-    """Cost of a pilot: its share of a year's run cost, the full edge PC and the onboarding."""
+    """Its share of a year's run cost, the full edge PC and the onboarding; not the plant's own staff time."""
     r = run(d, base)
     hardware = d.plants * (C.edge_hardware.value + C.edge_install.value)
     return (r.run_cost - r.edge) * days / DAYS_PER_YEAR + hardware + r.onboarding
+
+
+def break_even_share_at(d: Deployment, base: Assumptions, targets: dict[str, float]) -> float:
+    """The avoidable share a fleet needs once every other pilot target is met."""
+    return break_even_input(d, replace(base, **targets), "avoidable_share")
 
 
 def break_even_seconds_saved(base: Assumptions) -> float:

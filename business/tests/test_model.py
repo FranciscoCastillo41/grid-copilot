@@ -22,6 +22,7 @@ def test_one_plant_by_hand() -> None:
         avoidable_share=0.1,
         catch_rate=0.5,
         false_alarms=2,
+        units_per_plant=5,
         minutes_with_copilot=6,
         attack_probability=0.01,
         people_factor=1,
@@ -74,5 +75,11 @@ def test_payback_only_exists_when_the_case_pays() -> None:
     assert best.payback_months == pytest.approx(12 * best.onboarding / best.net)
 
 
-def test_pilot_targets_would_make_a_fleet_pay() -> None:
+def test_a_fleet_pays_with_every_pilot_target_at_its_limit() -> None:
     assert model.run(FLEET, replace(BASE, **PILOT_TARGET)).net > 0
+
+
+def test_the_other_targets_are_not_enough_without_the_avoidable_share() -> None:
+    needed = model.break_even_share_at(FLEET, BASE, PILOT_TARGET)
+    assert RANGES["avoidable_share"].low < needed < PILOT_TARGET["avoidable_share"]
+    assert model.run(FLEET, replace(BASE, **{**PILOT_TARGET, "avoidable_share": needed - 0.01})).net < 0

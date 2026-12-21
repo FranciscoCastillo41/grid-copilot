@@ -14,11 +14,14 @@ time, and which sites it covers. Each has an easy answer that flatters the produ
    the cost smaller; it is never added to the value. The hours it saves against an unexplained alert are reported
    on their own.
 3. **Outage value starts from a yearly cost per plant** (EPRI and Strategic Power Systems) times an avoidable share
-   times the catch rate. GE's published saving per monitored site is a cross-check, not an input.
-4. **Scope is one plant and a 30-plant fleet.** Substations stay out: the detector was only tested on plant data.
-5. **Documents are templates filled by code.** `just business` writes them from `evals/results/*.json` and
+   times the catch rate. GE's published saving per monitored site is a comparison, not an input.
+4. **The pilot gates on the avoidable share too**, the biggest guess: the other targets alone could pass while a
+   fleet still loses money. Tested with all four targets exactly at their limits.
+5. **Scope is one plant and a 30-plant fleet.** Substations stay out: the detector was only tested on plant data.
+6. **Documents are templates filled by code.** `just business` writes them from `evals/results/*.json` and
    `inputs.py`. A test in `check-business` compares the committed files, so CI fails on drift; another refuses
-   hand-typed dollar amounts and percentages in the one-page case. Standard library only at run time.
+   hand-typed dollar amounts and percentages in the one-page case. If new results flip the story (the base case
+   pays, or the exams beat the home result), rendering stops until a person rewrites the words. Standard library only at run time.
 
 **Alternatives considered:**
 - *Plan on the best result (84% caught, 0.36 false alarms a day):* a better story, but the exams already showed it

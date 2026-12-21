@@ -2,8 +2,8 @@
 # Business case: Grid Monitoring Copilot
 
 **Not ready to buy, worth a pilot.** On today's evidence a 30-plant fleet would lose about
-$315k a year and a single plant about $156k. The fleet breaks even if the detector catches
-46% of events instead of 37%. A 90-day pilot can show whether real plants get there.
+$315k a year and a single plant about $156k. The fleet covers its
+yearly cost if the detector catches about 46% of events instead of 37%. A 90-day pilot can show whether real plants get there.
 
 ## 1. The problem
 
@@ -33,7 +33,8 @@ Tested on HAI, a public dataset from a power-plant testbed with staged attacks. 
 
 The exams are later versions of the testbed, each scored once with the rules already fixed. We plan on the two
 exams together: 41 of 110 caught (37%) and 2.1 false alarms a day.
-Explanation quality is **not measured yet**: the test set of incidents is built, the first real-model run is pending.
+A catch means an alarm at any
+point during the attack; stricter scores are in the [appendix](appendix.md#stricter-detector-scores). Explanation quality is **not measured yet**: the test set of incidents is built, the first real-model run is pending.
 
 ## 4. What it costs to run
 
@@ -58,9 +59,9 @@ language model costs about 2.2 cents per alert (an estimate), or $209 a month fo
 | Value: outage cost avoided | $257k | $1.31M | $11.8M |
 | Value: attack losses avoided | $0 | $31k | $701k |
 | Cost: running the system | $1.24M | $1.01M | $557k |
-| Cost: operators handling its alerts | $1.39M | $653k | $45k |
-| **Net per year** | **−$2.37M** | **−$315k** | **$11.9M** |
-| Return on cost | −90% | −19% | over 10× |
+| Cost: operators handling its alerts | $2.22M | $653k | $27k |
+| **Net per year** | **−$3.20M** | **−$315k** | **$12.0M** |
+| Return on cost | −93% | −19% | over 10× |
 | Payback of onboarding | never | never | under 1 month |
 
 Cautious and optimistic set every input to its worst or best value at once, so they are outer limits, not forecasts.
@@ -76,11 +77,11 @@ plant per year, worth $22k, for $84 of language-model use.
 
 The three inputs that matter most: share of events caught; share of outage cost avoidable; yearly outage cost of a plant.
 
-Any one of these alone brings the fleet to break-even:
+Any one of these, with the rest unchanged, lets the fleet cover its yearly cost:
 
-- catch 46% of events (today 37%);
-- cut handling to 2.6 minutes per alert (assumed 5);
-- cut false alarms to 1.1 per process unit per day (today 2.1);
+- catch about 46% of events (today 37%);
+- cut handling to about 2.6 minutes per alert (assumed 5);
+- cut false alarms to about 1.1 per process unit per day (today 2.1);
 - spread the same team over 45 plants (assumed 30).
 
 ## 7. Risks and limits
@@ -88,21 +89,27 @@ Any one of these alone brings the fleet to break-even:
 - **The data is from a testbed.** It has staged attacks, not real equipment failures. We assume faults are caught as
   often as attacks; nothing has tested that.
 - **Results drop on a changed plant:** from 84% caught at home to 37% on the exams.
-- **The avoidable share of outage cost (10%) is an assumption**, and plants with good monitoring have less left to gain.
+- **The avoidable share of outage cost (10%) is an assumption**, as is catching a failure early enough to act. Plants with good monitoring have less left to gain.
+- **Fewer false alarms have so far meant fewer catches.** Tuning the alarm line to the 23.05 site cut false alarms from
+  2.2 to 1.3 a day but catches from 13 to 8 of 52 (run `hai-23.05-recal-20261220T012743Z`). At that
+  setting the fleet would lose about $848k a year. The detector itself has to improve.
 - It does not by itself meet NERC CIP-015, the US rule on monitoring control *networks*; this watches sensor values.
 
 ## 8. Next step: a 90-day pilot at one plant
 
-Read-only, on data the plant already stores, for about $65k. The first weeks learn what normal looks like, with
-alerts hidden from operators. Expand only if all three targets are met:
+Read-only, on data the plant already stores, for about $65k plus the plant's own staff time. The first weeks learn what normal looks like, with
+alerts hidden from operators. Expand only if all four targets are met at one
+fixed alarm setting:
 
 | Measure | Target | How it is measured |
 |---|---|---|
 | False alarms per process unit per day | 1 or fewer | Operators mark each alert real or false |
 | Operator minutes per alert | 4 or fewer | Time from opening an alert to a verdict, with and without the explanation |
-| Past failures caught early | 50% or more | Replay two years of stored data against the plant's outage log |
+| Past failures caught early enough to act | 50% or more, of at least 20 | Replay stored data against outage logs, from several plants if one has too few; the plant sets the lead time first |
+| Outage cost a perfect warning would have avoided | 8% or more | Engineers review the same outage logs |
 
-At those targets the fleet nets about $547k a year. The outage log also replaces our biggest guess, the
-avoidable share, with the plant's own number.
+Exactly at those four limits the fleet nets about $195k a year. Bringing 30 plants live costs about
+$439k once, so payback would be 27 months. The last target is the one that matters most: below about 7%,
+the fleet loses money even if the other three are met.
 
 Every assumption and source: [appendix](appendix.md). Live walkthrough: [demo script](demo-script.md).

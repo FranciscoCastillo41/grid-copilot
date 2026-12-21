@@ -49,7 +49,24 @@ ASM = (
     "ASM Consortium, 2005",
     "https://process.honeywell.com/content/dam/process/en/documents/document-lists/doc_asm-consortium/white-papers/February%2028%202005%20-%20Acheiving%20Effective%20Alarm%20System%20Performance%20Benchmarking.pdf",
 )
-COST_MODEL = "run-cost model, prices of 2026-12-19"
+BLS_ENGINEER = (
+    "BLS, May 2025",
+    "https://www.bls.gov/ooh/computer-and-information-technology/software-developers.htm",
+)
+BLS_SECURITY = (
+    "BLS, May 2025",
+    "https://www.bls.gov/ooh/computer-and-information-technology/information-security-analysts.htm",
+)
+BLS_TECHNICIAN = (
+    "BLS, May 2025",
+    "https://www.bls.gov/OOH/installation-maintenance-and-repair/electrical-and-electronics-installers-and-repairers.htm",
+)
+CDW = (
+    "CDW, December 2026",
+    "https://www.cdw.com/product/advantech-uno-2484g-v2-wall-mount-core-i7-1185g7e-1.8-ghz-8-gb-no-h/9010710",
+)
+AWS = ("Vantage, December 2026", "https://instances.vantage.sh/aws/ec2/m8g.xlarge")
+S3 = ("CloudZero, July 2026", "https://www.cloudzero.com/blog/s3-pricing")
 
 # GE's claim for its remote monitoring service in 2014: the cross-check on the avoidable share.
 GE_SAVINGS_USD = 70_000_000
@@ -77,17 +94,18 @@ def ranges(evidence: Evidence) -> dict[str, Range]:
             0.05,
             0.10,
             0.20,
-            "Assumption. Cross-check: GE's claimed saving per monitored site, see below",
+            "Assumption. The GE comparison below shows what a mature service claims",
             (GE,),
         ),
         "catch_rate": Range(
-            "Share of those events the detector catches in time",
+            "Share of those events the detector catches, early enough to act",
             "pct",
             exam_2305.catch_rate.value,
             evidence.exam_catch_rate,
             home.catch_rate.value,
             f"Eval runs `{exam_2305.run_id}` (cautious), both exams pooled, {exams} (base), `{home.run_id}` "
-            "(optimistic). Assumption: faults are caught as often as HAI's staged attacks",
+            "(optimistic). The evals count any alarm during an attack. Two untested assumptions: faults are "
+            "caught as often as staged attacks, and early enough to act",
         ),
         "false_alarms": Range(
             "False alarms per day, per monitored process unit",
@@ -96,6 +114,15 @@ def ranges(evidence: Evidence) -> dict[str, Range]:
             evidence.exam_false_alarms_per_day,
             home.false_alarms_per_day.value,
             "The same eval runs, in the same order",
+        ),
+        "units_per_plant": Range(
+            "Process units monitored per plant, each the size of the HAI testbed",
+            "number",
+            8,
+            5,
+            3,
+            "Assumption: the critical units only. More units mean more alerts; value is held fixed, so this "
+            "shows the alert burden only",
         ),
         "minutes_with_copilot": Range(
             "Operator minutes per alert, with the explanation",
@@ -128,19 +155,13 @@ def ranges(evidence: Evidence) -> dict[str, Range]:
             0.022,
             0.0055,
             "Estimates, not measured: the run-cost model (cautious), then scripted runs of the Claude and "
-            "DeepSeek configurations. `just eval-copilot` replaces them",
+            "DeepSeek configurations. To be updated by hand after the first `just eval-copilot` run",
         ),
     }
 
 
 @dataclass(frozen=True)
 class Constants:
-    units_per_plant: Fixed = Fixed(
-        "Process units monitored per plant, each the size of the HAI testbed",
-        5,
-        "number",
-        "Assumption: the critical units only",
-    )
     minutes_without_copilot: Fixed = Fixed(
         "Operator minutes per alert, without an explanation",
         10,
@@ -152,7 +173,7 @@ class Constants:
     operator_wage: Fixed = Fixed(
         "Power plant operator, median pay per year", 102_040, "usd", "Sourced", (BLS,)
     )
-    loading: Fixed = Fixed("Benefits and overhead on top of pay", 1.4, "times", "Assumption, " + COST_MODEL)
+    loading: Fixed = Fixed("Benefits and overhead on top of pay", 1.4, "times", "Assumption")
     attack_loss: Fixed = Fixed(
         "Loss from one successful attack",
         5_560_000,
@@ -164,31 +185,41 @@ class Constants:
         "Share of that loss avoided when the attack is caught", 0.5, "pct", "Assumption"
     )
     onboarding_weeks: Fixed = Fixed(
-        "Engineer weeks to bring one plant live, once", 4, "number", "Assumption (ADR 0014)"
+        "Engineer weeks to bring one plant live, once", 4, "number", "Assumption, on top of the platform team"
     )
     engineer_wage: Fixed = Fixed(
-        "Software engineer, median pay per year", 135_980, "usd", "BLS May 2025, " + COST_MODEL
+        "Software engineer, median pay per year", 135_980, "usd", "Sourced", (BLS_ENGINEER,)
     )
     security_wage: Fixed = Fixed(
-        "Security engineer, median pay per year", 129_180, "usd", "BLS May 2025, " + COST_MODEL
+        "Security engineer, median pay per year", 129_180, "usd", "Sourced", (BLS_SECURITY,)
     )
     technician_wage: Fixed = Fixed(
-        "Field technician, median pay per year", 103_020, "usd", "BLS May 2025, " + COST_MODEL
+        "Field technician, median pay per year", 103_020, "usd", "Sourced", (BLS_TECHNICIAN,)
     )
-    edge_hardware: Fixed = Fixed("Industrial PC per plant", 3_000, "usd", "Part sourced (CDW), " + COST_MODEL)
-    edge_install: Fixed = Fixed("Installing it", 4_000, "usd", "Assumption, " + COST_MODEL)
-    edge_life_years: Fixed = Fixed("Years it lasts", 5, "number", "Assumption, " + COST_MODEL)
-    edge_support: Fixed = Fixed(
-        "Spares and support per year, share of hardware", 0.10, "pct", "Assumption, " + COST_MODEL
+    edge_hardware: Fixed = Fixed(
+        "Industrial PC per plant",
+        3_000,
+        "usd",
+        "Sourced for the bare PC ($2,390); storage and memory are an assumption",
+        (CDW,),
     )
+    edge_install: Fixed = Fixed("Installing it", 4_000, "usd", "Assumption")
+    edge_life_years: Fixed = Fixed("Years it lasts", 5, "number", "Assumption")
+    edge_support: Fixed = Fixed("Spares and support per year, share of hardware", 0.10, "pct", "Assumption")
     cloud_per_year: Fixed = Fixed(
         "Central servers per year (three m8g.xlarge plus 50% for database and monitoring)",
         7_077,
         "usd",
-        "AWS list price, " + COST_MODEL,
+        "Server price sourced; sizing and the 50% are assumptions",
+        (AWS,),
     )
     storage_per_plant: Fixed = Fixed(
-        "Seven years of sensor history, per plant and year", 29, "usd", "AWS list price, " + COST_MODEL
+        "Seven years of sensor history, per plant and year",
+        29,
+        "usd",
+        "Prices sourced; retention is an assumption. "
+        "Stands in for on-site disks, as raw data stays at the plant",
+        (S3,),
     )
 
 
@@ -197,7 +228,7 @@ CONSTANTS = Constants()
 
 @dataclass(frozen=True)
 class Deployment:
-    """Staffing and audit budgets are assumptions from the run-cost model."""
+    """Staffing and audit budgets are assumptions."""
 
     name: str
     plants: int
@@ -209,7 +240,13 @@ class Deployment:
 
 PILOT_DAYS = 90
 # What the pilot must show, set at values where a 30-plant fleet clears its costs (tested).
-PILOT_TARGET = {"false_alarms": 1.0, "minutes_with_copilot": 4.0, "catch_rate": 0.5}
+PILOT_TARGET = {
+    "false_alarms": 1.0,
+    "minutes_with_copilot": 4.0,
+    "catch_rate": 0.5,
+    "avoidable_share": 0.08,
+}
+PILOT_MIN_FAILURES = 20
 
 ONE_PLANT = Deployment("One plant", 1, 0.5, 0.25, 0.1, 15_000)
 FLEET = Deployment("30-plant fleet", 30, 3, 1, 1, 50_000)

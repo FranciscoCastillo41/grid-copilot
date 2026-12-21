@@ -2,8 +2,8 @@
 # Business case: Grid Monitoring Copilot
 
 **Not ready to buy, worth a pilot.** On today's evidence a {{fleet_plants}}-plant fleet would lose about
-{{fleet_loss}} a year and a single plant about {{plant_loss}}. The fleet breaks even if the detector catches
-{{be_catch}} of events instead of {{exam_catch}}. A {{pilot_days}}-day pilot can show whether real plants get there.
+{{fleet_loss}} a year and a single plant about {{plant_loss}}. The fleet covers its
+yearly cost if the detector catches about {{be_catch}} of events instead of {{exam_catch}}. A {{pilot_days}}-day pilot can show whether real plants get there.
 
 ## 1. The problem
 
@@ -33,7 +33,8 @@ Tested on HAI, a public dataset from a power-plant testbed with staged attacks. 
 
 The exams are later versions of the testbed, each scored once with the rules already fixed. We plan on the two
 exams together: {{exam_caught}} of {{exam_attacks}} caught ({{exam_catch}}) and {{exam_fa}} false alarms a day.
-Explanation quality is **not measured yet**: the test set of incidents is built, the first real-model run is pending.
+A catch means an alarm at any
+point during the attack; stricter scores are in the [appendix](appendix.md#stricter-detector-scores). Explanation quality is **not measured yet**: the test set of incidents is built, the first real-model run is pending.
 
 ## 4. What it costs to run
 
@@ -61,11 +62,11 @@ plant per year, worth {{hours_saved_usd}}, for {{llm_plant_year}} of language-mo
 
 The three inputs that matter most: {{top_inputs}}.
 
-Any one of these alone brings the fleet to break-even:
+Any one of these, with the rest unchanged, lets the fleet cover its yearly cost:
 
-- catch {{be_catch}} of events (today {{exam_catch}});
-- cut handling to {{be_minutes}} minutes per alert (assumed {{minutes_with}});
-- cut false alarms to {{be_fa}} per process unit per day (today {{exam_fa}});
+- catch about {{be_catch}} of events (today {{exam_catch}});
+- cut handling to about {{be_minutes}} minutes per alert (assumed {{minutes_with}});
+- cut false alarms to about {{be_fa}} per process unit per day (today {{exam_fa}});
 - spread the same team over {{be_plants}} plants (assumed {{fleet_plants}}).
 
 ## 7. Risks and limits
@@ -73,21 +74,27 @@ Any one of these alone brings the fleet to break-even:
 - **The data is from a testbed.** It has staged attacks, not real equipment failures. We assume faults are caught as
   often as attacks; nothing has tested that.
 - **Results drop on a changed plant:** from {{home_catch}} caught at home to {{exam_catch}} on the exams.
-- **The avoidable share of outage cost ({{base_share}}) is an assumption**, and plants with good monitoring have less left to gain.
+- **The avoidable share of outage cost ({{base_share}}) is an assumption**, as is catching a failure early enough to act. Plants with good monitoring have less left to gain.
+- **Fewer false alarms have so far meant fewer catches.** Tuning the alarm line to the 23.05 site cut false alarms from
+  {{recal_fa_from}} to {{recal_fa}} a day but catches from {{recal_from}} to {{recal_caught}} of {{recal_attacks}} (run {{recal_run}}). At that
+  setting the fleet would lose about {{recal_loss}} a year. The detector itself has to improve.
 - It does not by itself meet NERC CIP-015, the US rule on monitoring control *networks*; this watches sensor values.
 
 ## 8. Next step: a {{pilot_days}}-day pilot at one plant
 
-Read-only, on data the plant already stores, for about {{pilot_cost}}. The first weeks learn what normal looks like, with
-alerts hidden from operators. Expand only if all three targets are met:
+Read-only, on data the plant already stores, for about {{pilot_cost}} plus the plant's own staff time. The first weeks learn what normal looks like, with
+alerts hidden from operators. Expand only if all four targets are met at one
+fixed alarm setting:
 
 | Measure | Target | How it is measured |
 |---|---|---|
 | False alarms per process unit per day | {{target_fa}} or fewer | Operators mark each alert real or false |
 | Operator minutes per alert | {{target_minutes}} or fewer | Time from opening an alert to a verdict, with and without the explanation |
-| Past failures caught early | {{target_catch}} or more | Replay two years of stored data against the plant's outage log |
+| Past failures caught early enough to act | {{target_catch}} or more, of at least {{target_failures}} | Replay stored data against outage logs, from several plants if one has too few; the plant sets the lead time first |
+| Outage cost a perfect warning would have avoided | {{target_share}} or more | Engineers review the same outage logs |
 
-At those targets the fleet nets about {{target_net}} a year. The outage log also replaces our biggest guess, the
-avoidable share, with the plant's own number.
+Exactly at those four limits the fleet nets about {{target_net}} a year. Bringing {{fleet_plants}} plants live costs about
+{{onboarding_fleet}} once, so payback would be {{target_payback}}. The last target is the one that matters most: below about {{target_share_be}},
+the fleet loses money even if the other three are met.
 
 Every assumption and source: [appendix](appendix.md). Live walkthrough: [demo script](demo-script.md).

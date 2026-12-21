@@ -20,6 +20,7 @@ SHORT_LABELS = {
     "avoidable_share": "Share of outage cost avoidable",
     "catch_rate": "Share of events caught",
     "false_alarms": "False alarms per unit and day",
+    "units_per_plant": "Units monitored per plant",
     "minutes_with_copilot": "Operator minutes per alert",
     "attack_probability": "Chance of an attack per year",
     "people_factor": "Platform team size",
@@ -153,14 +154,26 @@ def _staffing_table() -> str:
     )
 
 
+def _require_the_story(ev: Evidence, fleet: Result, plant: Result) -> None:
+    """The templates' words assume a losing base case and exams below the home result. When that changes, a
+    person rewrites them: new numbers inside old sentences would mislead."""
+    if fleet.net >= 0 or plant.net >= 0 or ev.exam_catch_rate >= ev.home.catch_rate.value:
+        raise ValueError("the results changed the story: rewrite business/templates and this check")
+
+
 def values(ev: Evidence) -> dict[str, str]:
     ranges = inputs.ranges(ev)
     base = model.at(ranges, "base")
     plant = [model.run(ONE_PLANT, model.at(ranges, c)) for c in CASES]
     fleet = [model.run(FLEET, model.at(ranges, c)) for c in CASES]
-    target = model.replace(base, **inputs.PILOT_TARGET)
+    _require_the_story(ev, fleet[1], plant[1])
+    at_target = model.run(FLEET, model.replace(base, **inputs.PILOT_TARGET))
+    recal = model.replace(
+        base,
+        catch_rate=ev.recal_2305.catch_rate.value,
+        false_alarms=ev.recal_2305.false_alarms_per_day.value,
+    )
     ge_per_site = inputs.GE_SAVINGS_USD / inputs.GE_SITES
-    per_plant = model.run(FLEET, base)
     top = [SHORT_LABELS[s.key].lower() for s in model.tornado(FLEET, ranges)[:3]]
     return {
         "row_home": _run_row("21.03, held-out files", ev.home),
@@ -177,7 +190,7 @@ def values(ev: Evidence) -> dict[str, str]:
         "fleet_plants": str(FLEET.plants),
         "plant_loss": money(-plant[1].net),
         "fleet_loss": money(-fleet[1].net),
-        "fleet_run_per_plant": money(per_plant.run_cost / FLEET.plants),
+        "fleet_run_per_plant": money(fleet[1].run_cost / FLEET.plants),
         "plant_run_month": money(plant[1].run_cost / 12),
         "fleet_run_month": money(fleet[1].run_cost / 12),
         "llm_fleet_month": money(fleet[1].llm / 12),
@@ -204,7 +217,25 @@ def values(ev: Evidence) -> dict[str, str]:
         "target_fa": f"{inputs.PILOT_TARGET['false_alarms']:g}",
         "target_minutes": f"{inputs.PILOT_TARGET['minutes_with_copilot']:g}",
         "target_catch": percent(inputs.PILOT_TARGET["catch_rate"]),
-        "target_net": money(model.run(FLEET, target).net),
+        "target_net": money(at_target.net),
+        "target_share": percent(inputs.PILOT_TARGET["avoidable_share"]),
+        "target_share_be": percent(model.break_even_share_at(FLEET, base, inputs.PILOT_TARGET)),
+        "target_failures": str(inputs.PILOT_MIN_FAILURES),
+        "target_payback": _payback(at_target),
+        "onboarding_fleet": money(fleet[1].onboarding),
+        "recal_caught": str(ev.recal_2305.caught),
+        "recal_attacks": str(ev.recal_2305.attacks),
+        "recal_from": str(ev.exam_2305.caught),
+        "recal_fa": f"{ev.recal_2305.false_alarms_per_day.value:.1f}",
+        "recal_fa_from": f"{ev.exam_2305.false_alarms_per_day.value:.1f}",
+        "recal_run": f"`{ev.recal_2305.run_id}`",
+        "recal_loss": money(-model.run(FLEET, recal).net),
+        "f1_home": _span(ev.home.etapr_f1, 2),
+        "f1_2204": _span(ev.exam_2204.etapr_f1, 2),
+        "f1_2305": _span(ev.exam_2305.etapr_f1, 2),
+        "ge_total": f"${inputs.GE_SAVINGS_USD / 1e6:.0f} million",
+        "ge_sites": str(inputs.GE_SITES),
+        "effective_share": f"{base.avoidable_share * base.catch_rate:.1%}",
         "range_table": _range_table(ranges),
         "constant_table": _constant_table(),
         "staffing_table": _staffing_table(),
@@ -219,7 +250,7 @@ def documents(ev: Evidence) -> dict[Path, str]:
     known = values(ev)
     ranges = inputs.ranges(ev)
     base = model.run(FLEET, model.at(ranges, "base")).net
-    title = f"Three unknowns decide whether a {FLEET.plants}-plant fleet pays"
+    title = f"What moves the yearly net of a {FLEET.plants}-plant fleet"
     chart = tornado_svg(title, model.tornado(FLEET, ranges), SHORT_LABELS, base, money)
     pages = {BUSINESS / t.name: fill(t.read_text(), known) for t in sorted(TEMPLATES.glob("*.md"))}
     return {**pages, BUSINESS / "tornado.svg": chart}
