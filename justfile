@@ -13,6 +13,11 @@ setup:
     [ -d serve/alerts ] && (cd serve/alerts && go mod download) || true
     [ -d dashboard ] && (cd dashboard && pnpm install --frozen-lockfile) || true
 
+# Generated dashboard code (never edited by hand): design tokens to CSS and TS, the API contract to types.
+gen:
+    python3 -I scripts/gen_tokens.py
+    cd dashboard && pnpm run gen
+
 # Format every component in place.
 fmt:
     for d in ingest serve/infer; do [ -d $d ] && (cd $d && cargo fmt) || true; done
@@ -59,8 +64,14 @@ check-frontend:
     python3 -I scripts/test_check_frontend.py
     python3 -I scripts/check_frontend.py
 
+# Generated code up to date, lint, types, tests, unused code (knip), bundle budget, then the built console against
+# mocked data: visual snapshots (Linux only, so a Mac runs this in the Playwright container), axe, and budgets.
 check-dashboard:
-    [ -d dashboard ] || { echo "skip dashboard"; exit 0; }; cd dashboard && pnpm exec biome ci . && pnpm exec tsc --noEmit && pnpm test --run && pnpm exec knip && pnpm run build && pnpm exec size-limit && pnpm exec playwright test --project=ui
+    python3 -I scripts/gen_tokens.py --check
+    cd dashboard && pnpm run gen --check
+    cd dashboard && pnpm run lint && pnpm exec tsc --noEmit && pnpm exec vitest run && pnpm exec knip
+    cd dashboard && pnpm run build && pnpm exec size-limit
+    cd dashboard && pnpm run build:mock && pnpm exec playwright test --trace off
 
 # Benchmarks for every hot-path component; compare with ingest/BENCHMARKS.md and serve/BENCHMARKS.md.
 bench: bench-ingest bench-infer bench-alerts
@@ -129,13 +140,26 @@ eval-recal:
 business:
     cd business && uv run business
 
-# Dashboard end-to-end tests against `docker compose up` (needs the dashboard and Docker).
+# Dashboard with mocked data, no alert service needed: http://localhost:5173
+dashboard-mock:
+    cd dashboard && pnpm run dev:mock
+
+# Dashboard against a running alert service (`just alerts` in another terminal): http://localhost:5173
+dashboard:
+    cd dashboard && pnpm run dev
+
+# Dashboard end-to-end: the built console against the real alert service replaying the committed fixtures, on a
+# fresh store. Alarm arrives by itself, is acknowledged from the keyboard, and is on screen within a second.
 e2e:
-    docker compose up -d --wait && (cd dashboard && pnpm exec playwright test); docker compose down
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    mkdir -p data/alerts
+    rm -f data/alerts/e2e.db data/alerts/e2e.db-shm data/alerts/e2e.db-wal
+    cd dashboard && pnpm run build && pnpm exec playwright test -c playwright.e2e.config.ts --trace off
 
 # Phase 4: run the alert service (default: committed fixtures, HAI test1 + one synthetic plant) on :8080.
 alerts config="serve/alerts/configs/fixture.json":
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    mkdir -p data/alerts
     bin/alerts serve -config {{config}}
 
 # Phase 4: export the real HAI PCA champion (fit_pipeline, train splits only) for the alert service, then check

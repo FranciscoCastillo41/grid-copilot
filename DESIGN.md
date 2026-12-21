@@ -60,10 +60,10 @@ The light theme's canvas is a light grey, not white, to cut glare on control-roo
 | `bg.surface` | L 0.962 | L 0.205 | Panels: alert feed, plant view, copilot. |
 | `bg.raised` | L 0.982 | L 0.245 | Overlays: command palette, popovers, menus, toasts. |
 | `bg.hover` | L 0.905 | L 0.250 | Row or control under the pointer. |
-| `bg.selected` | L 0.885 | L 0.285 | Selected row (with the accent bar, never alone). |
-| `border.subtle` | L 0.880 | L 0.280 | Rare dividers inside a panel. Decorative only. |
-| `border.strong` | L 0.780 | L 0.380 | Panel edges where spacing cannot separate. |
-| `border.control` | L 0.580 | L 0.560 | Edges of inputs, checkboxes, toggles (3:1 against every background). |
+| `bg.selected` | L 0.885 | L 0.285 | Selected row (with the accent bar, never alone); the sidebar line in use (with medium weight). |
+| `border.subtle` | L 0.880 | L 0.280 | The hairline between panes, rare dividers inside a panel. Decorative only. |
+| `border.strong` | L 0.780 | L 0.380 | Edges where spacing cannot separate; keycaps. |
+| `border.control` | L 0.580 | L 0.560 | Edges of buttons, form inputs, checkboxes, toggles (3:1 against every background). The feed's filter has none: its text names it. |
 | `text.primary` | L 0.230 | L 0.930 | Values, titles, row text. |
 | `text.secondary` | L 0.400 | L 0.760 | Labels, units, secondary columns. |
 | `text.tertiary` | L 0.480 | L 0.660 | Timestamps, metadata, placeholders. Still AA (≥ 4.5:1) on every background. |
@@ -100,9 +100,9 @@ Alarm states (the glyph never changes shape, so priority stays readable in every
 
 | State (alerts API) | Glyph | Row |
 |---|---|---|
-| Active, unacknowledged | Filled | Severity bar shown; text `text.primary`, `font.weight.medium`; state word NEW |
-| Active, acknowledged | Filled (unchanged, so priority stays readable) | No severity bar; regular weight; state word ACKED |
-| Cleared (`end_reason` set), not yet resolved | Same shape as an outline in `text.tertiary`, mark in `text.tertiary` | "Cleared 4 min ago" in `text.secondary` |
+| Active, unacknowledged | Filled | Severity bar shown; text `text.primary`, `font.weight.medium`; under the heading New |
+| Active, acknowledged | Filled (unchanged, so priority stays readable) | No severity bar; regular weight; under the heading Acknowledged |
+| Cleared (`end_reason` set), not yet resolved | Same shape as an outline in `text.tertiary`, mark in `text.tertiary` | Under the heading Cleared: when, and "lasted 94 s" |
 | Resolved | No glyph | Shown only in history views |
 
 The glyph is either filled in its alarm colour (with `alarm.edge` and `alarm.*.on`, all contrast-checked) or a
@@ -129,7 +129,7 @@ priority (for example a P3) is a contract change (`alert.v1` severity) and needs
 | Token | Value | Use |
 |---|---|---|
 | `font.family.sans` | Inter 4 (variable), system fallback | All UI text. Self-hosted, no font CDN. |
-| `font.family.display` | Inter Display (Inter's optical display size) | Only `type.heading` and `type.kpi`. |
+| `font.family.display` | Inter, whose optical size axis draws the display shapes at these sizes by itself. Never "Inter Display" by name: it is not shipped, so only machines that have it installed would show it | Only `type.heading` and `type.kpi`. |
 | `font.family.mono` | JetBrains Mono, system mono fallback | Tag names (`P1_FT03`), ids, raw values in the raw-data view. |
 | `font.weight.regular` | 400 | Body. |
 | `font.weight.medium` | 510 | Row titles, unacknowledged alarms, labels in micro size. |
@@ -141,8 +141,8 @@ priority (for example a P3) is a contract change (`alert.v1` severity) and needs
 | `type.small` | 12 / 16 | Metadata, timestamps, units. |
 | `type.base` | 13 / 20 | Default UI text, rows, controls. |
 | `type.prose` | 14 / 22 | The copilot's explanation and other paragraphs, max 72 characters per line. |
-| `type.title` | 15 / 22, semibold | Panel and incident titles. |
-| `type.heading` | 20 / 28, semibold | Page heading (one per view). |
+| `type.title` | 15 / 22, semibold | Panel titles. |
+| `type.heading` | 20 / 28, semibold | The incident's title, or a page heading: one per view. |
 | `type.kpi` | 28 / 34, medium | Level 1 overview numbers only. |
 
 Every number uses tabular figures (`font-variant-numeric: tabular-nums`) so live values do not jitter. Values
@@ -196,7 +196,8 @@ detail never covers the alert feed: an operator always sees new alarms arrive.
 | `focus.ring` | 2px | Width of the focus outline, in `accent`. |
 | `focus.offset` | 2px | Gap between the focused element and its ring. |
 
-Elevation is mostly lightness: canvas, surface, raised, each a step lighter in both themes. No gradients, no
+Elevation is mostly lightness: canvas, surface, raised, each a step lighter in both themes. The panes share one
+surface, split by a hairline: never a grid of floating cards. No gradients, no
 glass, no 3D bevels on equipment (HPHMI: no 3D or decorative animation).
 
 ## 6. Motion
@@ -216,18 +217,21 @@ spinners for anything under 300 ms (show nothing; then a static skeleton).
 
 | Token | Value | Use |
 |---|---|---|
-| `density.row.compact` | 32px | Default row height: alert feed, tag tables. |
+| `density.row.compact` | 32px | Default row height: tag tables, menus. |
 | `density.row.comfortable` | 40px | Optional user setting; also touch screens. |
+| `density.row.feed` | 48px | Alert feed rows, on two lines: a `density.pane.feed` column cannot hold tag, meaning, plant, state and age on one line without cutting the meaning off. |
 | `density.control.sm` | 24px | Inline buttons in rows, chips. Also the minimum target size (WCAG 2.5.8). |
 | `density.control.md` | 28px | Default buttons and inputs. |
 | `density.icon.sm` | 14px | Icons inside rows and nav. |
 | `density.icon.md` | 16px | Icons in headers and buttons. |
 | `density.glyph.alarm` | 16px | Alarm glyph, always this size in rows; may scale up on the mimic, never down. |
 | `density.pane.nav` | 220px | Left navigation. |
+| `density.pane.nav-collapsed` | 48px | Left navigation as icons only, below `density.viewport.wide`, so the incident keeps a readable width. |
 | `density.pane.feed` | 360px | Alert feed. |
 | `density.pane.copilot` | 400px | Copilot panel. |
 | `density.pane.palette` | 640px | Command palette width. |
 | `density.viewport.min` | 1280px | Smallest layout without stacking. |
+| `density.viewport.wide` | 1440px | From here up the navigation shows labels. |
 | `z.base` | 0 | Content. |
 | `z.sticky` | 10 | Sticky headers in lists. |
 | `z.overlay` | 100 | Popovers, menus. |
@@ -242,25 +246,37 @@ state below, and a visual snapshot in both themes.
 ### 8.1 Alarm glyph
 
 `density.glyph.alarm` square box. Shape per priority (2.3), mark centred in `type.micro`, fill `alarm.<p>`, mark
-`alarm.<p>.on`, outline `alarm.edge`. Has `role="img"` and an accessible name: "Priority 1 alarm, high". Used
+`alarm.<p>.on`, outline `alarm.edge`. The triangle fills the box and its mark is 0.8 of that size, so it stays inside
+the sides. Has `role="img"` and an accessible name: "Priority 1 alarm, high". Used
 everywhere an alarm appears; nothing else may draw alarm colour.
 
 ### 8.2 Alert row (feed)
 
-Height `density.row.compact`, padding `space.2`. Left to right: severity bar (`stroke.bar`) in the alarm colour while unacknowledged; glyph;
-plant and subsystem (`text.secondary`); title: top tag in mono plus a short description (`text.primary`,
-truncated with a tooltip); duration ("94 s", tabular); state word (NEW, ACKED, CLEARED) in `type.micro`;
-relative time (`text.tertiary`, right-aligned). Hover `bg.hover`; selected `bg.selected` plus a `stroke.bar` `accent`
-bar on the inside edge (selection is never colour alone either). Sorted by priority, then newest first, as the
-standard requires. A new alarm is inserted without moving the row under the pointer or the selection.
+Height `density.row.feed`, padding `space.2`. Severity bar (`stroke.bar`) in the alarm colour while unacknowledged;
+glyph; then two lines. Line one: top tag in mono plus what it measures (`text.primary`, truncated, full text in the
+incident) and the relative time (`text.tertiary`, right-aligned; the time it opened when the plant's data is stale). Line two: the stale glyph if the plant's data stopped, plant, process and duration ("94 s",
+tabular, once it has ended) in `text.secondary`. The state is not repeated in words on every row: the section heading,
+weight, bar and glyph show it, and screen readers hear it. Hover `bg.hover`; selected
+`bg.selected` plus a `stroke.bar` `accent` bar on the inside edge (selection is never colour alone either).
+
+Three sections with a count: New, Acknowledged, Cleared. Inside each, sorted by priority, then newest first. When a
+new alarm lands above what the operator is reading, the scroll position moves with it, so the row under the pointer
+stays put, and a button says how many alarms are above.
+
+**Burst group row** (more than 10 alarms in 10 minutes, `docs/design/operator-dashboard.md` 3.2): same height and
+anatomy; the glyph is the highest priority inside, the title "Boiler: 6 alarms", line two the plant and a count per
+priority. It opens in place. Acknowledging acts on one alarm at a time; there is no bulk acknowledge.
 
 ### 8.3 Incident panel
 
 Header: glyph, priority word, title, plant, "since 13:21:42 (4 min)", state, and actions with their shortcut
-hints (Ack `A`, Verdict `V`, Resolve `R`). Then, in order, each section a `type.title` heading:
+hints (Ack `A`, Verdict `V`, Resolve `R`). The title is `type.heading`; a button that cannot be used is not shown. Then, in order, each section under a quiet
+`type.small` medium `text.secondary` label, so the title and the readings lead:
 1. **What happened**: one sentence from the alert (score over its line, duration).
-2. **Where**: subsystem and the top tags, each as a value row: tag, live value with unit, a horizontal bar with
-   the `range.normal` band and the alarm line marked, and the deviation in standard deviations.
+2. **Where**: the top tags, each as a value row: tag, what it measures, the reading with unit, a horizontal bar with
+   the `range.normal` band (training mean ± 2 standard deviations) and a marker at the reading, and the deviation in
+   standard deviations. A tag inside its band but ranked high says so: it is out of step with the other sensors. The
+   alarm line belongs to the plant's score, not to a tag, so it is never drawn on a tag's bar.
 3. **Trend**: an embedded trend chart (8.4) of the top tags, the alarm window shaded.
 4. **Copilot explanation**: labelled "Advisory · model, time", `type.prose`, each claim linked to its evidence
    (a tag, a time range). A "Raw data" link opens Level 4. If no explanation yet: "Explanation pending", never a
@@ -291,7 +307,8 @@ animation of flow, no colour fill for state, no photos or 3D. Clicking an instru
 ### 8.6 Command palette
 
 Opens with ⌘K / Ctrl K from anywhere, in the top third of the screen, `density.pane.palette` wide, `bg.raised`,
-`shadow.overlay`, `radius.lg`, over a scrim. One input; results grouped (Go to, Alerts, Plants, Tags, Actions)
+`shadow.overlay`, `radius.lg`, over a transparent scrim that only catches clicks: the alarms
+behind stay readable. One input; results grouped (Go to, Alerts, Plants, Tags, Actions)
 and ranked by the current view; each result shows its shortcut on the right. Fuzzy match, arrow keys and Enter,
 Esc closes and returns focus. Every command in the app is in the palette; the palette is the contract that
 nothing is mouse-only.
@@ -306,14 +323,18 @@ input) are handled by that widget's own `onKeyDown`. Shortcuts are single keys w
 |---|---|
 | `⌘K` / `Ctrl K` | Command palette |
 | `J` / `K` | Next / previous alert in the feed |
-| `Enter` | Open the selected alert |
+| `N` | Next new (unacknowledged) alarm |
+| `Enter` | Open the selected alert (moves focus into it) or burst group |
 | `Esc` | Close the top overlay, then the detail |
 | `A` | Acknowledge the selected alert |
 | `V` | Record a verdict (real / false alarm) |
 | `R` | Resolve (only once cleared) |
 | `L` | Show the live trend of the selected alert's top tags |
 | `E` | Focus the copilot explanation |
-| `G` then `A` / `P` / `F` | Go to alerts / plant / fleet |
+| `G` then `A` | All active alarms |
+| `G` then `O` | Overview of every plant |
+| `[` | Fold or unfold the sidebar |
+| `G` then `T` | Switch light or dark |
 | `/` | Filter the feed |
 | `?` | Keyboard help |
 
@@ -322,15 +343,27 @@ A new shortcut is added to this table in the same PR, must not collide, and must
 ### 8.8 Freshness and degraded state
 
 Every live panel header shows "Updated 2 s ago". When data is older than twice its expected interval, or the
-stream drops, a banner spans the panel: the `alarm.stale` glyph, "STALE", what is stale and since when, and
-"Retrying in 5 s". Values in a stale panel stay visible but are marked with the dashed outline; they are never
-blanked and never shown as if live. A degraded state is never hidden (standard non-negotiable).
+stream drops, a borderless `bg.hover` banner spans the panel: the `alarm.stale` glyph, "STALE", what is stale and since when, and
+"Retrying in 5 s". Values in a stale panel stay visible under the banner, with the time they were read;
+nothing is counted from them (no ages, no "still in alarm"). They are never blanked and never shown as if live. A degraded state is never hidden (standard non-negotiable).
 
 ### 8.9 Panel states
 
-Every data panel has five designed states: **loading** (static skeleton in the final layout, no layout shift),
+Every data panel has five designed states: **loading** (static skeleton in the final layout, no layout shift, shown only after twice `motion.duration.base`),
 **empty** ("No active alarms. Last alarm 3 h ago." in `text.secondary`, no illustration), **error** (what failed,
 the request id, a Retry button), **stale** (8.8), and **live**.
+
+### 8.10 Sidebar
+
+`density.pane.nav` wide on `bg.canvas`, no border, `density.control.md` lines: the quietest thing on screen. Top to
+bottom: search (the palette), overview, the alarm views with counts, every plant with its worst alarm's glyph, its
+count and the stale glyph if its data stopped, then shortcuts, fold and the operator's name. `[` folds it to
+`density.pane.nav-collapsed`: icons with tooltips, and a plant in alarm or stale shows its marks, full size, in place
+of its icon. The line in use has `bg.selected` and medium weight. Shortcuts appear on hover and
+focus. A count that is not known is left out,
+never shown as 0. It folds by itself below
+`density.viewport.wide` until the operator chooses. Narrowing the feed to a view or plant never hides a new alarm
+silently: the feed says how many are outside the view, with a button to show them.
 
 ## 9. Icons
 

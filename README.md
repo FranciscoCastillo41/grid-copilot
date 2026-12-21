@@ -2,7 +2,8 @@
 
 Detects equipment faults and cyberattacks in power-plant sensor data (the HAI industrial control dataset), raises
 live alerts, and will explain each alert to an operator in plain English. Built in phases: a Rust ingest pipeline
-(`ingest/`), anomaly detectors (`model/`), honest evaluation (`evals/`), and a Go alert service (`serve/alerts`).
+(`ingest/`), anomaly detectors (`model/`), honest evaluation (`evals/`), a Go alert service (`serve/alerts`) and an
+operator dashboard (`dashboard/`).
 Where each phase stands: [`docs/STATUS.md`](docs/STATUS.md). Decisions: [`docs/adr/`](docs/adr/).
 
 ## What's here

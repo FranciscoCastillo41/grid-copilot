@@ -1,0 +1,34 @@
+.filter {
+  flex: none;
+  height: var(--density-control-md);
+  margin: 0 var(--space-2) var(--space-1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.filter:hover {
+  background: var(--bg-hover);
+}
+
+.filter:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+.filter::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* A filter must never make a new alarm disappear without a word. */
+.hidden {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  color: var(--text-secondary);
+}

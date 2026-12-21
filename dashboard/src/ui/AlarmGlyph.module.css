@@ -1,0 +1,51 @@
+.glyph {
+  flex: none;
+  width: var(--density-glyph-alarm);
+  height: var(--density-glyph-alarm);
+  stroke: var(--alarm-edge);
+  overflow: visible;
+}
+
+.glyph text {
+  stroke: none;
+  font-size: var(--type-micro-size);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The triangle is narrow where the mark sits: a smaller mark keeps clear of its sides. */
+.glyph .triangle {
+  font-size: calc(0.8 * var(--type-micro-size));
+}
+
+.p1 {
+  fill: var(--alarm-p1);
+}
+
+.p1 text {
+  fill: var(--alarm-p1-on);
+}
+
+.p2 {
+  fill: var(--alarm-p2);
+}
+
+.p2 text {
+  fill: var(--alarm-p2-on);
+}
+
+.stale {
+  fill: var(--alarm-stale);
+}
+
+.stale text {
+  fill: var(--alarm-stale-on);
+}
+
+.cleared {
+  fill: none;
+  stroke: var(--text-tertiary);
+}
+
+.cleared text {
+  fill: var(--text-tertiary);
+}
