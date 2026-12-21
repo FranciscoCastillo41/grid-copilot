@@ -1,0 +1,21 @@
+.bar {
+  display: block;
+  width: 100%;
+  height: var(--density-icon-md);
+}
+
+.axis {
+  stroke: var(--border-strong);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.band {
+  fill: var(--range-normal);
+}
+
+.marker {
+  stroke: var(--trend-primary);
+  stroke-width: var(--stroke-bar);
+  vector-effect: non-scaling-stroke;
+}

@@ -1,0 +1,105 @@
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--density-row-feed);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--bg-hover);
+}
+
+.row[aria-current="true"] {
+  background: var(--bg-selected);
+  box-shadow: inset calc(-1 * var(--stroke-bar)) 0 var(--accent);
+}
+
+.row:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring));
+}
+
+.grouped {
+  padding-left: var(--space-6);
+}
+
+/* The severity bar: only while nobody has acknowledged. */
+.isNew::before {
+  position: absolute;
+  inset: var(--space-1-5) auto var(--space-1-5) 0;
+  width: var(--stroke-bar);
+  border-radius: var(--radius-full);
+  background: var(--severity);
+  content: "";
+}
+
+.p1 {
+  --severity: var(--alarm-p1);
+}
+
+.p2 {
+  --severity: var(--alarm-p2);
+}
+
+.lines {
+  flex: 1;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.title,
+.place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  font-family: var(--font-family-mono);
+  font-size: var(--type-small-size);
+}
+
+.place,
+.time,
+.state {
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.place {
+  color: var(--text-secondary);
+}
+
+.time,
+.state {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.state {
+  font-size: var(--type-micro-size);
+  font-weight: var(--type-micro-weight);
+  text-transform: uppercase;
+}
+
+.isNew .state {
+  color: var(--text-primary);
+}
+
+.isNew .title {
+  font-weight: var(--font-weight-medium);
+}

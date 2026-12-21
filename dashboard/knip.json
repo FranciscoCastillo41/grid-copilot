@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": ["src/app/main.tsx", "mocks/main.ts", "playwright.e2e.config.ts", "tests/**/*.spec.ts"],
+  "project": ["src/**", "mocks/**", "tests/**", "*.ts"],
+  "ignoreIssues": { "src/gen/**": ["exports", "types"] }
+}

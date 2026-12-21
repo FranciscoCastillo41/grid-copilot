@@ -44,6 +44,10 @@ jobs:
         if: hashFiles('dashboard/package.json') != ''
         with: { node-version: lts/* }
       - run: just setup
+      - if: hashFiles('dashboard/package.json') != ''
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: dashboard
       - run: just check
       # No argument: works with both the current and the Phase 3 `eval` recipe.
       - run: just eval
+      - run: just e2e

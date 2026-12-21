@@ -1,0 +1,24 @@
+import { useSyncExternalStore } from 'react';
+
+const TICK = 1000;
+const listeners = new Set<() => void>();
+let now = Date.now();
+let timer: ReturnType<typeof setInterval> | undefined;
+
+function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0) {
+    now = Date.now();
+    timer = setInterval(() => {
+      now = Date.now();
+      for (const notify of listeners) notify();
+    }, TICK);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) clearInterval(timer);
+  };
+}
+
+/** Wall-clock time, one tick a second shared by the whole page. For freshness only: alarm ages use plant time. */
+export const useNow = (): number => useSyncExternalStore(subscribe, () => now);

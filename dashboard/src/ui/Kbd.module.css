@@ -1,0 +1,14 @@
+.keys {
+  display: inline-flex;
+  gap: var(--space-0-5);
+}
+
+.key {
+  min-width: var(--density-glyph-alarm);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font: var(--type-micro-weight) var(--type-micro-size) / var(--type-micro-line) var(--font-family-sans);
+  text-align: center;
+}
