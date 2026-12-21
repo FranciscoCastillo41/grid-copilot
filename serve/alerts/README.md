@@ -94,15 +94,26 @@ and unit, every operation an example, and errors are RFC 9457 `application/probl
 | `GET /incidents?plant=&status=&severity=&opened_since=&opened_until=&limit=&cursor=&view=summary` | Most recently opened first; cursor pages; `view=summary` is a compact row without evidence |
 | `GET /incidents/{id}` | Incident with its full event history |
 | `POST /incidents/{id}/ack` `{operator, note?, verdict?: real\|false_alarm\|unsure}` | 201 first time; 200 with the original on repeat |
+| `POST /incidents/{id}/verdict` `{operator, verdict, note?}` | Revise the verdict (the latest wins; all stay in the log); 200 if unchanged |
+| `POST /incidents/{id}/resolve` `{operator, note?, verdict?}` | Close a cleared incident in this system (also acknowledges); 409 `incident_active` while it is still in alarm; 200 with the original on repeat |
+| `POST /incidents/{id}/explanations` `{explanation: {schema, ...}}` | The copilot's explanation, stored as sent (scope `annotate`, at most 32 KiB); 200 with the original for an identical repeat; at most 20 per episode (409 `explanation_limit`) |
+| `GET /plants` | Each plant's state, last frame and its age in seconds, frame counts, open incident, model and line |
+| `GET /plants/{id}/tags` | Each input tag: process, used by the model, normal band, and from `tag_dictionary` its description, unit and range |
 | `GET /stream` | SSE of `alert.v1` events; `id:` is the log seq; resumes from `Last-Event-ID` or `?after=` |
 | `GET /healthz`, `GET /readyz` | Liveness; readiness (store reachable, every plant running or done, model per plant) |
 | `GET /openapi.json` | The contract above |
 | `GET /metrics` | Prometheus |
 
-Auth: bearer tokens in config, stored only as sha256, each with a scope. `read` can list, fetch and stream (an
-agent or the Phase 5 copilot); `ack` can also acknowledge. With no tokens the service refuses a non-loopback
-`http_addr`. `/healthz`, `/readyz`, `/openapi.json` and `/metrics` stay open for probes, scrapers and clients
-that need the spec before they have a token.
+Auth: bearer tokens in config, stored only as sha256, each with a scope. Every scope can list, fetch and stream.
+`ack` (an operator console) can also acknowledge, give verdicts and resolve. `annotate` (the Phase 5 copilot) can
+also attach explanations and nothing else; `ack` cannot attach explanations. Every API event records the token's
+name as `client`. With no tokens the service refuses a non-loopback `http_addr`. `/healthz`, `/readyz`,
+`/openapi.json` and `/metrics` stay open for probes, scrapers and clients that need the spec before they have a
+token.
+
+Every event carries a `trace_id` (stable across replays); webhooks send it as a W3C `traceparent` header (ADR
+0018). Alert evidence gives each top tag's raw reading and its normal band, so an explanation can quote numbers
+without the raw data.
 
 ## Metrics
 
@@ -112,7 +123,7 @@ that need the spec before they have a token.
 | `alerts_source_lag_seconds` | Backpressure |
 | `alerts_score`, `alerts_open_incidents` | Current state |
 | `alerts_incident_events_total{kind,severity}` | Incident activity (alarms per hour) |
-| `alerts_operator_verdicts_total{verdict}` | `false_alarm / total` is the live false-alarm rate |
+| `alerts_operator_verdicts_total{verdict}` | Verdicts given, revisions included (`none` = an ack without one); the per-incident current verdict is in the API |
 | `alerts_suppressed_seconds_total` | Seconds suppressed by maintenance windows |
 | `alerts_sensor_to_visible_seconds` | End-to-end latency |
 | `alerts_store_commit_seconds` | Store transaction time |
@@ -151,10 +162,10 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 | Control system | The alert service is used to act on the plant | No write path exists: it only reads frames and writes its own SQLite file and outbound webhooks |
 | Model and threshold | A swapped artifact or edited threshold silently changes what alarms | sha256 pins in config; refuses mismatches and unknown fields; provenance on every event |
 | Sensor stream | Malformed or hostile frames (NaN, missing tags, duplicates, time travel) | Manifest and hash checks on replay; NaN never alarms and is counted; duplicates and out-of-order frames are ignored; gaps close incidents |
-| Audit log | An incident is edited or deleted after the fact | Append-only table enforced by triggers; acknowledgements are new events, never updates |
+| Audit log | An incident is edited or deleted after the fact | Append-only table enforced by triggers; acknowledgements, verdicts, resolutions and explanations are new events, never updates, each naming the token that wrote it |
 | Operators | Alarm floods or double pages erode trust | Debounce, hysteresis, grouping, maintenance suppression; idempotency keys on every delivery |
 | Service availability | Slow consumers or scoring lag exhaust memory | Bounded queues, explicit shedding with a metric, slow SSE clients dropped |
-| API | Unauthenticated ack or reading incident data | Bearer tokens with read/ack scopes, compared in constant time, stored as sha256; no tokens means loopback only; request bodies capped and strictly decoded. **Gap:** no TLS in process; terminate it at the plant's reverse proxy |
+| API | Unauthenticated ack or reading incident data | Bearer tokens with read/ack/annotate scopes (the copilot's `annotate` can never acknowledge or resolve), compared in constant time, stored as sha256; no tokens means loopback only; request bodies capped and strictly decoded. **Gap:** no TLS in process; terminate it at the plant's reverse proxy |
 | Webhook targets | Secrets in config or logs | Config holds URLs only; no secrets are read or logged. Signed webhooks are a follow-up |
 | Container | Privilege escalation | Distroless static image, non-root user, read-only root filesystem, one writable volume |
 
@@ -164,7 +175,10 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
   a frozen rule rather than serving something else.
 - Severity is derived from the score alone. Per-process grouping (P1–P4) and asset-based routing need tag
   metadata.
-- No OpenTelemetry traces yet (logs carry the incident id), and no Grafana dashboard JSON yet.
+- Events carry a W3C `trace_id` and webhooks a `traceparent`, but spans are not exported to an OpenTelemetry
+  collector yet (that needs the OTel SDK, a new dependency). No Grafana dashboard JSON yet.
+- Evidence holds each top tag's reading at the event second, not a history window (ADR 0018). The tag dictionary
+  covers 76 of the 79 HAI 21.03 tags.
 - `docker compose up` was first run on the Mac on 2026-12-19: healthy, `/healthz` and `/readyz` 200, the API 401
   without the token and 200 with it. CI does not build the image, so a Dockerfile change needs that run again.
 - SQLite allows one writer process. A fleet-wide store would be Postgres behind the same `store` API.

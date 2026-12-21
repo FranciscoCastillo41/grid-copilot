@@ -58,7 +58,7 @@ type Token struct {
 	Name      string `json:"name"`
 	SHA256    string `json:"sha256"`
 	SHA256Env string `json:"sha256_env"`
-	Scope     string `json:"scope"` // read | ack
+	Scope     string `json:"scope"` // read | ack | annotate
 }
 
 // Auth lists the API tokens. Empty means no authentication, which is only allowed on a loopback address.
@@ -144,6 +144,9 @@ type Config struct {
 	RetryMax        Duration `json:"retry_max"`
 	LogLevel        string   `json:"log_level"`
 	Auth            Auth     `json:"auth"`
+	// TagDictionary is a JSON file describing each tag (what it measures, unit, range), served on
+	// GET /plants/{id}/tags. Optional: without it tags carry only the model's normal band.
+	TagDictionary string `json:"tag_dictionary"`
 }
 
 // Load reads and validates a config file, filling defaults.
@@ -281,8 +284,8 @@ func (c *Config) validateAuth() []error {
 		if b, err := hex.DecodeString(t.SHA256); err != nil || len(b) != 32 {
 			errs = append(errs, fmt.Errorf("token %s: sha256 must be 64 hex characters (the hash, never the token)", t.Name))
 		}
-		if t.Scope != "read" && t.Scope != "ack" {
-			errs = append(errs, fmt.Errorf("token %s: scope %q (read | ack)", t.Name, t.Scope))
+		if t.Scope != "read" && t.Scope != "ack" && t.Scope != "annotate" {
+			errs = append(errs, fmt.Errorf("token %s: scope %q (read | ack | annotate)", t.Name, t.Scope))
 		}
 	}
 	return errs

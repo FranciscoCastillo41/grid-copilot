@@ -16,5 +16,6 @@
     {"name": "ticket", "url": "http://127.0.0.1:9099/ticket", "severities": ["low", "high"], "kinds": ["opened", "cleared"], "timeout": "5s", "max_attempts": 8}
   ],
   "exit_when_done": false,
-  "log_level": "info"
+  "log_level": "info",
+  "tag_dictionary": "serve/alerts/configs/tags-hai.json"
 }

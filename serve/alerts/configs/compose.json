@@ -61,5 +61,6 @@
   ],
   "routes": [],
   "exit_when_done": false,
-  "log_level": "info"
+  "log_level": "info",
+  "tag_dictionary": "/work/serve/alerts/configs/tags-hai.json"
 }

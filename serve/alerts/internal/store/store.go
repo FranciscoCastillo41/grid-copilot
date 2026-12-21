@@ -4,6 +4,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -212,10 +213,46 @@ func (s *Store) LoadCheckpoint(ctx context.Context, plant string) (Checkpoint, b
 	return cp, true, nil
 }
 
-// Acknowledge records an operator's acknowledgement. The first acknowledgement of an episode wins; a repeat
-// returns it unchanged (created=false), so a double-click or a retried request never writes twice. After a
-// reopen the incident can be acknowledged again.
-func (s *Store) Acknowledge(ctx context.Context, id, operator, note, verdict string) (Stored, bool, error) {
+// Action is an event written through the API: an operator's acknowledgement, verdict or resolution, or the
+// copilot's explanation. Client is the name of the token that sent it.
+type Action struct {
+	Kind        incident.Kind // Acknowledged | Verdict | Resolved | Explained
+	Operator    string
+	Note        string
+	Verdict     string
+	Client      string
+	Explanation json.RawMessage
+}
+
+// ErrBadAction means the action's kind cannot be written through the API.
+var ErrBadAction = errors.New("not an API event kind")
+
+// ErrStillActive means a resolution was asked for an incident that has not cleared: resolving a live alarm
+// would hide it (and any escalation after it) from the open and acknowledged views.
+var ErrStillActive = errors.New("incident has not cleared")
+
+// ErrExplanationLimit means the episode already holds MaxExplanations explanations.
+var ErrExplanationLimit = errors.New("explanation limit reached")
+
+// MaxExplanations caps the distinct explanations per episode, so an annotate token cannot grow the
+// append-only log without bound.
+const MaxExplanations = 20
+
+// Record appends an API event to an incident. Repeats are not errors and write nothing (created=false, the
+// standing event returned), so a double-click or a retried request never writes twice:
+//   - acknowledged: the first acknowledgement (or resolution) of an episode stands;
+//   - resolved: the first resolution of an episode stands;
+//   - verdict: a verdict equal to the current one stands; a different one is appended and becomes current;
+//   - explained: an identical explanation (the same JSON value, whatever its whitespace or key order) stands;
+//     a different one is appended, as the copilot may explain again with more evidence, up to MaxExplanations
+//     (then ErrExplanationLimit).
+//
+// Only a cleared incident can be resolved (ErrStillActive otherwise). A reopened incident is a new episode: it
+// needs acknowledging, a verdict and resolving again.
+func (s *Store) Record(ctx context.Context, id string, a Action) (Stored, bool, error) {
+	if a.Kind.FromEngine() || a.Kind == "" {
+		return Stored{}, false, fmt.Errorf("%w: %q", ErrBadAction, a.Kind)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Stored{}, false, fmt.Errorf("begin: %w", err)
@@ -229,35 +266,95 @@ func (s *Store) Acknowledge(ctx context.Context, id, operator, note, verdict str
 		return Stored{}, false, ErrNotFound
 	}
 	inc := Fold(evs)
-	if inc.Acked {
-		for i := len(evs) - 1; i >= 0; i-- {
-			if evs[i].Event.Kind == incident.Acknowledged {
-				return evs[i], false, nil
-			}
-		}
+	standing, ok, explained := standingEvent(evs, a)
+	if ok {
+		return standing, false, nil
+	}
+	if a.Kind == incident.Resolved && inc.EndTS == 0 {
+		return Stored{}, false, ErrStillActive
+	}
+	if a.Kind == incident.Explained && explained >= MaxExplanations {
+		return Stored{}, false, ErrExplanationLimit
 	}
 	now := s.now().UnixMilli()
-	for _, e := range evs { // (incident, kind, ts) is unique: a later episode's ack needs a later ts
-		if e.Event.Kind == incident.Acknowledged && e.Event.TS >= now {
+	for _, e := range evs { // (incident, kind, ts) is unique: a later event of the same kind needs a later ts
+		if e.Event.Kind == a.Kind && e.Event.TS >= now {
 			now = e.Event.TS + 1
 		}
 	}
 	ev := incident.Event{
-		Schema: incident.AlertSchema, IncidentID: id, Kind: incident.Acknowledged, Plant: inc.Plant, TS: now,
-		StartTS: inc.StartTS, Severity: inc.Severity, Peak: inc.Peak, Line: inc.Line, Operator: operator,
-		Note: note, Verdict: verdict, Model: inc.Model,
+		Schema: incident.AlertSchema, IncidentID: id, Kind: a.Kind, Plant: inc.Plant, TS: now,
+		StartTS: inc.StartTS, Severity: inc.Severity, Peak: inc.Peak, Line: inc.Line, Operator: a.Operator,
+		Note: a.Note, Verdict: a.Verdict, Client: a.Client, Explanation: a.Explanation, Model: inc.Model,
+		TraceID: incident.TraceID(id, a.Kind, now),
 	}
 	st, inserted, err := insertEvent(ctx, tx, ev, now)
 	if err != nil {
 		return Stored{}, false, err
 	}
 	if !inserted {
-		return Stored{}, false, fmt.Errorf("acknowledgement of %s at %d was not recorded", id, now)
+		return Stored{}, false, fmt.Errorf("%s of %s at %d was not recorded", a.Kind, id, now)
 	}
 	if err := tx.Commit(); err != nil {
 		return Stored{}, false, fmt.Errorf("commit: %w", err)
 	}
 	return st, true, nil
+}
+
+// standingEvent is the event that already answers a repeated action in the current episode, if any, and the
+// number of explanations in the episode.
+func standingEvent(evs []Stored, a Action) (Stored, bool, int) {
+	episode := 0
+	for i, e := range evs {
+		if e.Event.Kind == incident.Opened || e.Event.Kind == incident.Reopened {
+			episode = i
+		}
+	}
+	var verdictEvent, sameExplanation *Stored
+	explained := 0
+	for i := len(evs) - 1; i > episode; i-- {
+		e := evs[i]
+		switch {
+		case a.Kind == incident.Acknowledged && (e.Event.Kind == incident.Acknowledged || e.Event.Kind == incident.Resolved):
+			return e, true, 0
+		case a.Kind == incident.Resolved && e.Event.Kind == incident.Resolved:
+			return e, true, 0
+		case e.Event.Kind == incident.Explained:
+			explained++
+			if sameExplanation == nil && a.Kind == incident.Explained && sameJSON(e.Event.Explanation, a.Explanation) {
+				sameExplanation = &evs[i]
+			}
+		case verdictEvent == nil && e.Event.Verdict != "":
+			verdictEvent = &evs[i]
+		}
+	}
+	if sameExplanation != nil {
+		return *sameExplanation, true, explained
+	}
+	if a.Kind == incident.Verdict && verdictEvent != nil && verdictEvent.Event.Verdict == a.Verdict {
+		return *verdictEvent, true, explained
+	}
+	return Stored{}, false, explained
+}
+
+// sameJSON reports whether two JSON documents hold the same value: whitespace and object key order are ignored,
+// and numbers are compared as written.
+func sameJSON(a, b json.RawMessage) bool {
+	ca, okA := canonicalJSON(a)
+	cb, okB := canonicalJSON(b)
+	return okA && okB && bytes.Equal(ca, cb)
+}
+
+// canonicalJSON re-encodes a document with sorted keys and no insignificant whitespace.
+func canonicalJSON(raw json.RawMessage) ([]byte, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return nil, false
+	}
+	out, err := json.Marshal(v)
+	return out, err == nil
 }
 
 type querier interface {
@@ -305,32 +402,38 @@ func (s *Store) EventsSince(ctx context.Context, after int64, limit int) ([]Stor
 
 // Incident is the current view of one incident, folded from its events.
 type Incident struct {
-	ID        string             `json:"id"`
-	Plant     string             `json:"plant"`
-	Status    string             `json:"status"` // open | acknowledged | cleared
-	Acked     bool               `json:"acknowledged"`
-	AckedBy   string             `json:"acknowledged_by,omitempty"`
-	Verdict   string             `json:"verdict,omitempty"`
-	Severity  string             `json:"severity"`
-	StartTS   int64              `json:"start_ts_ms"`
-	OpenedTS  int64              `json:"opened_ts_ms"`
-	EndTS     int64              `json:"end_ts_ms,omitempty"`
-	EndReason string             `json:"end_reason,omitempty"`
-	LastTS    int64              `json:"last_event_ts_ms"`
-	Reopens   int                `json:"reopens"`
-	Peak      float64            `json:"peak_score"`
-	Line      float64            `json:"line"`
-	Model     incident.ModelRef  `json:"model"`
-	Evidence  *incident.Evidence `json:"evidence,omitempty"`
-	Events    []Stored           `json:"events,omitempty"`
-	LastSeq   int64              `json:"last_seq"`
+	ID           string             `json:"id"`
+	Plant        string             `json:"plant"`
+	Status       string             `json:"status"` // open | acknowledged | cleared | resolved
+	Acked        bool               `json:"acknowledged"`
+	AckedBy      string             `json:"acknowledged_by,omitempty"`
+	Verdict      string             `json:"verdict,omitempty"`
+	VerdictBy    string             `json:"verdict_by,omitempty"`
+	Resolved     bool               `json:"resolved"`
+	ResolvedBy   string             `json:"resolved_by,omitempty"`
+	Explanations int                `json:"explanations"`
+	Severity     string             `json:"severity"`
+	StartTS      int64              `json:"start_ts_ms"`
+	OpenedTS     int64              `json:"opened_ts_ms"`
+	EndTS        int64              `json:"end_ts_ms,omitempty"`
+	EndReason    string             `json:"end_reason,omitempty"`
+	LastTS       int64              `json:"last_event_ts_ms"`
+	Reopens      int                `json:"reopens"`
+	Peak         float64            `json:"peak_score"`
+	Line         float64            `json:"line"`
+	Model        incident.ModelRef  `json:"model"`
+	TraceID      string             `json:"trace_id,omitempty"` // the opened event's
+	Evidence     *incident.Evidence `json:"evidence,omitempty"`
+	Events       []Stored           `json:"events,omitempty"`
+	LastSeq      int64              `json:"last_seq"`
 }
 
-// Statuses.
+// Statuses. Resolved wins over cleared, cleared over acknowledged.
 const (
 	StatusOpen         = "open"
 	StatusAcknowledged = "acknowledged"
 	StatusCleared      = "cleared"
+	StatusResolved     = "resolved"
 )
 
 // Fold builds the incident view from its events (in log order).
@@ -340,20 +443,25 @@ func Fold(evs []Stored) Incident {
 	for _, st := range evs {
 		e := st.Event
 		inc.LastSeq = st.Seq
-		if e.Kind != incident.Acknowledged { // an ack carries wall time, every other event sensor time
+		if e.Kind.FromEngine() { // API events carry wall time, engine events sensor time
 			inc.LastTS = max(inc.LastTS, e.TS)
+			if e.Severity == incident.High || inc.Severity == "" {
+				inc.Severity = e.Severity
+			}
+			inc.Peak = max(inc.Peak, e.Peak)
 		}
 		switch e.Kind {
 		case incident.Opened:
 			inc.ID, inc.Plant, inc.StartTS, inc.OpenedTS = e.IncidentID, e.Plant, e.StartTS, e.TS
-			inc.Line, inc.Model, inc.Evidence = e.Line, e.Model, e.Evidence
+			inc.Line, inc.Model, inc.Evidence, inc.TraceID = e.Line, e.Model, e.Evidence, e.TraceID
 			life = e.Kind
 		case incident.Reopened:
 			inc.Reopens++
 			inc.EndTS, inc.EndReason = 0, ""
-			// A reopened incident is a new episode: an earlier acknowledgement (perhaps "false_alarm") must not
-			// hide it, so it needs acknowledging again.
-			inc.Acked, inc.AckedBy, inc.Verdict = false, "", ""
+			// A reopened incident is a new episode: an earlier acknowledgement, verdict or resolution (perhaps
+			// "false_alarm") must not hide it, so it needs them again.
+			inc.Acked, inc.AckedBy, inc.Verdict, inc.VerdictBy = false, "", "", ""
+			inc.Resolved, inc.ResolvedBy = false, ""
 			if e.Evidence != nil {
 				inc.Evidence = e.Evidence
 			}
@@ -366,19 +474,26 @@ func Fold(evs []Stored) Incident {
 			inc.EndTS, inc.EndReason = e.EndTS, e.Reason
 			life = e.Kind
 		case incident.Acknowledged:
-			inc.Acked, inc.AckedBy, inc.Verdict = true, e.Operator, e.Verdict
-		}
-		if e.Kind != incident.Acknowledged {
-			if e.Severity == incident.High || inc.Severity == "" {
-				inc.Severity = e.Severity
+			inc.Acked, inc.AckedBy = true, e.Operator
+		case incident.Resolved:
+			inc.Resolved, inc.ResolvedBy = true, e.Operator
+			if !inc.Acked { // resolving implies acknowledging
+				inc.Acked, inc.AckedBy = true, e.Operator
 			}
-			inc.Peak = max(inc.Peak, e.Peak)
+		case incident.Explained:
+			inc.Explanations++
+		case incident.Verdict:
+		}
+		if !e.Kind.FromEngine() && e.Verdict != "" {
+			inc.Verdict, inc.VerdictBy = e.Verdict, e.Operator
 		}
 		if inc.ID == "" {
 			inc.ID, inc.Plant = e.IncidentID, e.Plant
 		}
 	}
 	switch {
+	case inc.Resolved:
+		inc.Status = StatusResolved
 	case life == incident.Cleared:
 		inc.Status = StatusCleared
 	case inc.Acked:
@@ -397,7 +512,7 @@ type Summary struct {
 	Status       string   `json:"status"`
 	Severity     string   `json:"severity"`
 	Start        string   `json:"start"`         // RFC 3339 UTC, first second above the line
-	End          string   `json:"end,omitempty"` // RFC 3339 UTC, last second in alarm (cleared only)
+	End          string   `json:"end,omitempty"` // RFC 3339 UTC, last second in alarm (cleared or resolved)
 	DurationS    int64    `json:"duration_s"`    // end (or latest event) minus start, seconds
 	PeakOverLine float64  `json:"peak_over_line"`
 	TopTags      []string `json:"top_tags"` // tags with the largest residuals when it opened, largest first
@@ -405,6 +520,8 @@ type Summary struct {
 	Verdict      string   `json:"verdict,omitempty"`
 	Reopens      int      `json:"reopens"`
 	EndReason    string   `json:"end_reason,omitempty"`
+	Explanations int      `json:"explanations"`
+	TraceID      string   `json:"trace_id,omitempty"`
 }
 
 // Summarise builds the compact view.
@@ -414,9 +531,9 @@ func (inc Incident) Summarise() Summary {
 	sum := Summary{
 		ID: inc.ID, Plant: inc.Plant, Status: inc.Status, Severity: inc.Severity, Start: rfc(inc.StartTS),
 		Acknowledged: inc.Acked, Verdict: inc.Verdict, Reopens: inc.Reopens, EndReason: inc.EndReason,
-		TopTags: []string{},
+		Explanations: inc.Explanations, TraceID: inc.TraceID, TopTags: []string{},
 	}
-	if inc.Status == StatusCleared && inc.EndTS > 0 {
+	if inc.EndTS > 0 { // cleared or resolved in this episode (a reopen resets it)
 		sum.End, end = rfc(inc.EndTS), inc.EndTS
 	}
 	sum.DurationS = max(end-inc.StartTS, 0) / 1000
@@ -451,7 +568,7 @@ func (s *Store) Get(ctx context.Context, id string) (Incident, error) {
 // Filter selects incidents for List. Results are ordered by opening time, newest first.
 type Filter struct {
 	Plant       string
-	Status      string // "" = any; open | acknowledged | cleared
+	Status      string // "" = any; open | acknowledged | cleared | resolved
 	Severity    string // "" = any; low | high (high = ever reached high)
 	OpenedSince int64  // UTC ms, inclusive; 0 = no bound
 	OpenedUntil int64  // UTC ms, exclusive; 0 = no bound
@@ -489,11 +606,15 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Incident, string, error) 
 	inner := `SELECT o.incident_id AS id, o.ts_ms AS opened_ts, o.seq AS opened_seq,
 		(SELECT l.kind FROM incident_events l WHERE l.incident_id = o.incident_id
 			AND l.kind IN ('opened', 'reopened', 'cleared') ORDER BY l.seq DESC LIMIT 1) AS life,
-		EXISTS (SELECT 1 FROM incident_events a WHERE a.incident_id = o.incident_id AND a.kind = 'acknowledged'
-			AND a.seq > (SELECT MAX(r.seq) FROM incident_events r WHERE r.incident_id = o.incident_id
-				AND r.kind IN ('opened', 'reopened'))) AS acked,
+		EXISTS (SELECT 1 FROM incident_events a WHERE a.incident_id = o.incident_id
+			AND a.kind IN ('acknowledged', 'resolved') AND a.seq > (SELECT MAX(r.seq) FROM incident_events r
+				WHERE r.incident_id = o.incident_id AND r.kind IN ('opened', 'reopened'))) AS acked,
+		EXISTS (SELECT 1 FROM incident_events d WHERE d.incident_id = o.incident_id AND d.kind = 'resolved'
+			AND d.seq > (SELECT MAX(r.seq) FROM incident_events r WHERE r.incident_id = o.incident_id
+				AND r.kind IN ('opened', 'reopened'))) AS resolved,
 		EXISTS (SELECT 1 FROM incident_events h WHERE h.incident_id = o.incident_id
-			AND json_extract(h.payload, '$.severity') = 'high' AND h.kind <> 'acknowledged') AS high
+			AND json_extract(h.payload, '$.severity') = 'high'
+			AND h.kind IN ('opened', 'reopened', 'escalated', 'cleared')) AS high
 		FROM incident_events o WHERE o.kind = 'opened'`
 	var args []any
 	if f.Plant != "" {
@@ -511,11 +632,13 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Incident, string, error) 
 	q := `SELECT id, opened_ts, opened_seq FROM (` + inner + `) WHERE 1 = 1`
 	switch f.Status {
 	case StatusOpen:
-		q += ` AND life <> 'cleared' AND NOT acked`
+		q += ` AND NOT resolved AND life <> 'cleared' AND NOT acked`
 	case StatusAcknowledged:
-		q += ` AND life <> 'cleared' AND acked`
+		q += ` AND NOT resolved AND life <> 'cleared' AND acked`
 	case StatusCleared:
-		q += ` AND life = 'cleared'`
+		q += ` AND NOT resolved AND life = 'cleared'`
+	case StatusResolved:
+		q += ` AND resolved`
 	}
 	switch f.Severity {
 	case incident.High:

@@ -3,7 +3,7 @@
   "$id": "https://github.com/franciscocastillo41/grid-copilot/contracts/alert/alert.schema.json",
   "title": "alert.v1",
   "description": "One state change of one incident, as written to the alert service's append-only log, streamed on GET /stream and posted to webhooks (ADR 0011).",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -34,7 +34,10 @@
         "reopened",
         "escalated",
         "cleared",
-        "acknowledged"
+        "acknowledged",
+        "verdict",
+        "resolved",
+        "explained"
       ]
     },
     "plant": {
@@ -43,7 +46,7 @@
     },
     "ts_ms": {
       "type": "integer",
-      "description": "Sensor time of the transition (wall time for acknowledged)"
+      "description": "Sensor time of the transition (wall time for API events)"
     },
     "start_ts_ms": {
       "type": "integer",
@@ -94,7 +97,8 @@
         "real",
         "false_alarm",
         "unsure"
-      ]
+      ],
+      "description": "acknowledged, verdict, resolved: the operator's assessment"
     },
     "evidence": {
       "type": "object",
@@ -136,6 +140,18 @@
               "z": {
                 "type": "number",
                 "minimum": 0
+              },
+              "value": {
+                "type": "number",
+                "description": "Raw reading of the tag this second, in the tag's own unit."
+              },
+              "normal_mean": {
+                "type": "number",
+                "description": "The tag's training mean (its normal level), same unit."
+              },
+              "normal_std": {
+                "type": "number",
+                "description": "The tag's training standard deviation, same unit."
               }
             }
           }
@@ -173,6 +189,30 @@
           "type": "number"
         }
       }
+    },
+    "client": {
+      "type": "string",
+      "maxLength": 100,
+      "description": "API events: the name of the token that wrote it (empty without authentication)."
+    },
+    "explanation": {
+      "type": "object",
+      "required": [
+        "schema"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Contract of the explanation, e.g. explanation.v1."
+        }
+      },
+      "description": "explained: the copilot's explanation, stored as sent (its own contract; at most 32 KiB). Advisory only."
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "W3C trace id of this event: sha256('trace|' + incident_id + '|' + kind + '|' + ts_ms), first 16 bytes. Stable across replays; webhooks send it as traceparent. Absent on events written before 1.1."
     }
   }
 }

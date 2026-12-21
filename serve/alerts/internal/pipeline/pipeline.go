@@ -83,6 +83,7 @@ type Pipeline struct {
 	now     func() time.Time
 	mu      sync.Mutex
 	status  map[string]string // plant -> starting | running | done | failed: <err>
+	live    map[string]*plantLive
 	started bool
 	done    chan struct{}
 }
@@ -93,7 +94,7 @@ func New(cfg Config, st Store, routes store.RouteFor, hub *Hub, m *metrics.Metri
 ) *Pipeline {
 	return &Pipeline{
 		cfg: cfg, store: st, routes: routes, hub: hub, m: m, log: log, wake: make(chan struct{}, 1),
-		now: time.Now, status: map[string]string{}, done: make(chan struct{}),
+		now: time.Now, status: map[string]string{}, live: map[string]*plantLive{}, done: make(chan struct{}),
 	}
 }
 
@@ -124,6 +125,55 @@ func (p *Pipeline) Status() (map[string]string, bool) {
 		}
 	}
 	return out, ready
+}
+
+// PlantStatus is one plant's live state: how fresh its data is and whether an incident is open.
+type PlantStatus struct {
+	State        string    `json:"state"`                   // starting | running | done | failed: <reason>
+	LastFrameTS  int64     `json:"last_frame_ts_ms"`        // sensor time of the last frame scored; 0 = none
+	LastFrameAt  time.Time `json:"-"`                       // wall time it arrived; zero = none
+	Frames       int64     `json:"frames"`                  // frames scored since start
+	Unscored     int64     `json:"frames_unscored"`         // of those, seconds with no score (a missing tag)
+	Shed         int64     `json:"frames_shed"`             // frames dropped by overflow=shed
+	OpenIncident string    `json:"open_incident,omitempty"` // id of the incident in alarm, if any
+}
+
+// plantLive is updated by the plant's own goroutines and read by the API.
+type plantLive struct {
+	mu sync.Mutex
+	st PlantStatus
+}
+
+func (p *Pipeline) plantLive(plant string) *plantLive {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.live == nil { // a Pipeline built without New (tests)
+		p.live = map[string]*plantLive{}
+	}
+	l, ok := p.live[plant]
+	if !ok {
+		l = &plantLive{}
+		p.live[plant] = l
+	}
+	return l
+}
+
+// Plants reports every plant's state and freshness (GET /plants).
+func (p *Pipeline) Plants() map[string]PlantStatus {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make(map[string]PlantStatus, len(p.status))
+	for plant, state := range p.status {
+		var st PlantStatus
+		if l := p.live[plant]; l != nil {
+			l.mu.Lock()
+			st = l.st
+			l.mu.Unlock()
+		}
+		st.State = state
+		out[plant] = st
+	}
+	return out
 }
 
 func (p *Pipeline) setStatus(plant, s string) {
@@ -216,6 +266,7 @@ func (p *Pipeline) Run(parent context.Context, plants []Plant) error {
 // emitter applies the overflow policy between a source and its scoring goroutine.
 func (p *Pipeline) emitter(plant string, frames chan<- frame.Frame) source.Emit {
 	shed := p.m.FramesShed.WithLabelValues(plant)
+	live := p.plantLive(plant)
 	return func(ctx context.Context, f frame.Frame) error {
 		select {
 		case frames <- f:
@@ -237,6 +288,9 @@ func (p *Pipeline) emitter(plant string, frames chan<- frame.Frame) source.Emit 
 			return nil
 		case <-t.C:
 			shed.Inc()
+			live.mu.Lock()
+			live.st.Shed++
+			live.mu.Unlock()
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
@@ -253,6 +307,7 @@ type worker struct {
 	eng     *incident.Engine
 	sm      *scorer.Smoother
 	sinceCP int
+	live    *plantLive
 	m       struct {
 		frames, dup, unscored, suppressed interface{ Inc() }
 		lag, score, open                  interface{ Set(float64) }
@@ -271,7 +326,7 @@ func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (w *worker, after in
 		return nil, 0, nil, fmt.Errorf("plant %s: %w", pl.ID, err)
 	}
 	w = &worker{p: p, plant: pl.ID, model: model, ref: ref, params: params, eng: eng,
-		sm: scorer.NewSmoother(model.Smooth)}
+		sm: scorer.NewSmoother(model.Smooth), live: p.plantLive(pl.ID)}
 	w.m.frames = p.m.Frames.WithLabelValues(pl.ID)
 	w.m.dup = p.m.FramesDuplicate.WithLabelValues(pl.ID)
 	w.m.unscored = p.m.FramesUnscored.WithLabelValues(pl.ID)
@@ -311,9 +366,14 @@ func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (w *worker, after in
 			p.log.Info("resuming from checkpoint", "plant", pl.ID, "last_ts_ms", cp.LastTS)
 		}
 	}
+	open := ""
 	if st := eng.State(); st.Open != nil {
 		w.m.open.Set(1)
+		open = st.Open.ID
 	}
+	w.live.mu.Lock() // the API reads it while a restarted worker is built
+	w.live.st.OpenIncident = open
+	w.live.mu.Unlock()
 	return w, after, retired, nil
 }
 
@@ -349,14 +409,30 @@ func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 	if suppressed {
 		w.m.suppressed.Inc()
 	}
+	w.live.mu.Lock()
+	w.live.st.LastFrameTS, w.live.st.LastFrameAt = f.TS, f.Ingested
+	w.live.st.Frames++
+	if math.IsNaN(raw) {
+		w.live.st.Unscored++
+	}
+	for _, e := range evs {
+		switch e.Kind {
+		case incident.Opened, incident.Reopened:
+			w.live.st.OpenIncident = e.IncidentID
+		case incident.Cleared:
+			w.live.st.OpenIncident = ""
+		case incident.Escalated, incident.Acknowledged, incident.Verdict, incident.Resolved, incident.Explained:
+		}
+	}
+	w.live.mu.Unlock()
 	for i := range evs {
 		evs[i].Ingested = f.Ingested
 		switch evs[i].Kind {
-		case incident.Opened:
+		case incident.Opened, incident.Reopened:
 			w.m.open.Set(1)
 		case incident.Cleared:
 			w.m.open.Set(0)
-		case incident.Escalated, incident.Acknowledged:
+		case incident.Escalated, incident.Acknowledged, incident.Verdict, incident.Resolved, incident.Explained:
 		}
 	}
 	w.sinceCP++

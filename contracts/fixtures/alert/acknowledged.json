@@ -11,7 +11,8 @@
   "line": 2.95,
   "operator": "operator-1",
   "note": "valve P1_FCV03 checked",
-  "verdict": "real",
+  "verdict": "unsure",
+  "client": "console",
   "model": {
     "artifact_sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82",
     "params_sha256": "45030e1a923a5d38da49de428e75ae9a008de696b4e71d3a6be3c56521677d53",
@@ -19,5 +20,6 @@
     "dataset_version": "21.03",
     "k": 0.7937005259840997,
     "anchor": 3.720572698892121
-  }
+  },
+  "trace_id": "b8a3ef3830a43a62ffda93724c362a5d"
 }

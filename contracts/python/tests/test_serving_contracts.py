@@ -45,11 +45,32 @@ def test_pca_scorer_schema_rejects(field: str, value: object) -> None:
         _validator("pca_scorer").validate(bad)
 
 
-@pytest.mark.parametrize("kind", ["opened", "escalated", "cleared", "acknowledged"])
+ALERT_KINDS = ["opened", "escalated", "cleared", "acknowledged", "verdict", "resolved", "explained"]
+
+
+@pytest.mark.parametrize("kind", ALERT_KINDS)
 def test_alert_goldens_are_valid(kind: str) -> None:
     event = _json(CONTRACTS / "fixtures" / "alert" / f"{kind}.json")
     _validator("alert").validate(event)
     assert event["kind"] == kind
+
+
+def test_alert_schema_is_1_1_and_keeps_1_0_events_valid() -> None:
+    """1.1 only adds: an event written by a 1.0 producer (no trace_id, no tag values) still validates."""
+    schema = _json(CONTRACTS / "alert" / "alert.schema.json")
+    assert schema["version"] == "1.1.0"
+    old = _json(CONTRACTS / "fixtures" / "alert" / "opened.json")
+    del old["trace_id"]
+    for tag in old["evidence"]["top_tags"]:
+        for k in ("value", "normal_mean", "normal_std"):
+            del tag[k]
+    _validator("alert").validate(old)
+    for bad in (
+        {**old, "trace_id": "short"},
+        {**old, "kind": "explained", "explanation": {"summary": "no schema"}},
+    ):
+        with pytest.raises(ValidationError):
+            _validator("alert").validate(bad)
 
 
 def test_alert_schema_rejects_unknown_fields_and_kinds() -> None:
@@ -95,7 +116,7 @@ def _examples() -> list[tuple[str, dict[str, Any], Any]]:
 def test_openapi_is_3_1_and_versioned() -> None:
     spec = _spec()
     assert spec["openapi"].startswith("3.1")
-    assert spec["info"]["version"] == "1.0.0"
+    assert spec["info"]["version"] == "1.1.0"
     assert "bearer" in spec["components"]["securitySchemes"]
 
 
@@ -130,7 +151,7 @@ def test_openapi_documents_every_field() -> None:
 
 def test_alert_goldens_match_the_api_alert_component() -> None:
     v = _component_validator(_spec(), {"$ref": "#/components/schemas/Alert"})
-    for kind in ("opened", "escalated", "cleared", "acknowledged"):
+    for kind in ALERT_KINDS:
         v.validate(_json(CONTRACTS / "fixtures" / "alert" / f"{kind}.json"))
 
 

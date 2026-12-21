@@ -1,0 +1,784 @@
+{
+ "description": "HAI tag dictionary: what each point measures, its unit and range, for operators and the copilot.",
+ "source": "HAI dataset technical details (hai_dataset_technical_details.pdf, github.com/icsdataset/hai commit 2a814cebc9a66b06c9e5cd545e2d72e65d383737), table HAI DATA POINTS",
+ "license": "CC BY-SA 4.0, derived from the HAI dataset (see the repository README)",
+ "tags": {
+  "P1_B2004": {
+   "description": "Heat-exchanger outlet pressure setpoint",
+   "unit": "bar",
+   "range": [
+    0.0,
+    10.0
+   ]
+  },
+  "P1_B2016": {
+   "description": "Pressure demand for thermal power output control",
+   "unit": "bar",
+   "range": [
+    0.0,
+    10.0
+   ]
+  },
+  "P1_B3004": {
+   "description": "Water level setpoint (return water tank)",
+   "unit": "mm",
+   "range": [
+    0.0,
+    720.0
+   ]
+  },
+  "P1_B3005": {
+   "description": "Discharge flowrate setpoint (return water tank)",
+   "unit": "l/h",
+   "range": [
+    0.0,
+    2500.0
+   ]
+  },
+  "P1_B4002": {
+   "description": "Heat-exchanger outlet temperature setpoint",
+   "unit": "°C",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_B4005": {
+   "description": "Temperature PID control output",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_B400B": {
+   "description": "Water outflow rate setpoint (heating water tank)",
+   "unit": "l/h",
+   "range": [
+    0.0,
+    2500.0
+   ]
+  },
+  "P1_B4022": {
+   "description": "Temperature demand for thermal power output control",
+   "unit": "°C",
+   "range": [
+    0.0,
+    40.0
+   ]
+  },
+  "P1_FCV01D": {
+   "description": "Position command for the FCV01 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_FCV01Z": {
+   "description": "Current position of the FCV01 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_FCV02D": {
+   "description": "Position command for the FCV02 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_FCV02Z": {
+   "description": "Current position of the FCV02 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_FCV03D": {
+   "description": "Position command for the FCV03 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_FCV03Z": {
+   "description": "Current position of the FCV03 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_FT01": {
+   "description": "Measured flowrate of the return water tank",
+   "unit": "mmH2O",
+   "range": [
+    0.0,
+    2500.0
+   ]
+  },
+  "P1_FT01Z": {
+   "description": "Water inflow rate converted from P1_FT01",
+   "unit": "l/h",
+   "range": [
+    0.0,
+    3190.0
+   ]
+  },
+  "P1_FT02": {
+   "description": "Measured flowrate of heating water tank",
+   "unit": "mmH2O",
+   "range": [
+    0.0,
+    2500.0
+   ]
+  },
+  "P1_FT02Z": {
+   "description": "Water outflow rate conversion from P1_FT02",
+   "unit": "l/h",
+   "range": [
+    0.0,
+    3190.0
+   ]
+  },
+  "P1_FT03": {
+   "description": "Measured flowrate of the return water tank",
+   "unit": "mmH2O",
+   "range": [
+    0.0,
+    2500.0
+   ]
+  },
+  "P1_FT03Z": {
+   "description": "Water outflow rate converted from P1_FT03",
+   "unit": "l/h",
+   "range": [
+    0.0,
+    3190.0
+   ]
+  },
+  "P1_LCV01D": {
+   "description": "Position command for the LCV01 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_LCV01Z": {
+   "description": "Current position of the LCV01 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_LIT01": {
+   "description": "Water level of the return water tank",
+   "unit": "mm",
+   "range": [
+    0.0,
+    720.0
+   ]
+  },
+  "P1_PCV01D": {
+   "description": "Position command for the PCV01 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_PCV01Z": {
+   "description": "Current position of the PCV01 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_PCV02D": {
+   "description": "Position command for the PCV2 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_PCV02Z": {
+   "description": "Current position of the PCV02 valve",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_PIT01": {
+   "description": "Heat-exchanger outlet pressure",
+   "unit": "bar",
+   "range": [
+    0.0,
+    10.0
+   ]
+  },
+  "P1_PIT01_HH": {
+   "description": "Highest outlet pressure of the heat-exchanger",
+   "unit": "bar",
+   "range": [
+    0.0,
+    10.0
+   ]
+  },
+  "P1_PIT02": {
+   "description": "Water supply pressure of the heating water pump",
+   "unit": "bar",
+   "range": [
+    0.0,
+    10.0
+   ]
+  },
+  "P1_PP01AD": {
+   "description": "Start command of the main water pump PP01A",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_PP01AR": {
+   "description": "Running state of the main water pump PP01A",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_PP01BD": {
+   "description": "Start command of the main water pump PP01B",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_PP01BR": {
+   "description": "Running state of the main water pump PP01B",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_PP02D": {
+   "description": "Start command of the heating water pump PP02",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_PP02R": {
+   "description": "Running state of the heating water pump PP02",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_PP04": {
+   "description": "Control out of the cooler pump",
+   "unit": "%",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_PP04SP": {
+   "description": "Cooler temperature setpoint",
+   "unit": "°C",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P1_SOL01D": {
+   "description": "Open command of the main water tank supply valve",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_SOL03D": {
+   "description": "Open command of the main water tank drain valve",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_STSP": {
+   "description": "Start/stop command of the boiler DCS",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P1_TIT01": {
+   "description": "Heat-exchanger outlet temperature",
+   "unit": "°C",
+   "range": [
+    -50.0,
+    150.0
+   ]
+  },
+  "P1_TIT02": {
+   "description": "Temperature of the heating water tank",
+   "unit": "°C",
+   "range": [
+    -50.0,
+    150.0
+   ]
+  },
+  "P1_TIT03": {
+   "description": "Temperature of the main water tank",
+   "unit": "°C",
+   "range": [
+    -50.0,
+    150.0
+   ]
+  },
+  "P2_24Vdc": {
+   "description": "DCS 24V Input Voltage",
+   "unit": "V",
+   "range": [
+    0.0,
+    30.0
+   ]
+  },
+  "P2_ASD": {
+   "description": "Auto speed demand",
+   "unit": "RPM",
+   "range": [
+    0.0,
+    3200.0
+   ],
+   "same_as": "P2_AutoSD"
+  },
+  "P2_ATSW_Lamp": {
+   "description": "Lamp of the Auto SW",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P2_AutoGO": {
+   "description": "Auto start button",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ],
+   "same_as": "P2_AutoGo"
+  },
+  "P2_AutoGo": {
+   "description": "Auto start button",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P2_AutoSD": {
+   "description": "Auto speed demand",
+   "unit": "RPM",
+   "range": [
+    0.0,
+    3200.0
+   ]
+  },
+  "P2_Emerg": {
+   "description": "Emergency button",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P2_MASW": {
+   "description": "Manual(1)/Auto(0) SW",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P2_MASW_Lamp": {
+   "description": "Lamp of Manual SW",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P2_MSD": {
+   "description": "Manual speed demand",
+   "unit": "RPM",
+   "range": [
+    0.0,
+    3200.0
+   ],
+   "same_as": "P2_ManualSD"
+  },
+  "P2_ManualGO": {
+   "description": "Manual start button",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P2_ManualSD": {
+   "description": "Manual speed demand",
+   "unit": "RPM",
+   "range": [
+    0.0,
+    3200.0
+   ]
+  },
+  "P2_OnOff": {
+   "description": "On/off switch of the turbine DCS",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P2_RTR": {
+   "description": "RPM trip rate",
+   "unit": "RPM",
+   "range": [
+    0.0,
+    2880.0
+   ]
+  },
+  "P2_SCO": {
+   "description": "Control output value of the speed controller",
+   "unit": null,
+   "range": [
+    0.0,
+    100000.0
+   ]
+  },
+  "P2_SCST": {
+   "description": "Speed change proportional to frequency change of the STM",
+   "unit": "RPM",
+   "range": [
+    -100.0,
+    100.0
+   ]
+  },
+  "P2_SIT01": {
+   "description": "Current turbine RPM measured by speed probe",
+   "unit": "RPM",
+   "range": [
+    0.0,
+    3200.0
+   ]
+  },
+  "P2_TripEx": {
+   "description": "Trip emergency exit button",
+   "unit": "boolean",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "P2_VIBTR01": {
+   "description": "Shaft-vibration-related Y-axis displacement near the 1st mass wheel",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "P2_VIBTR02": {
+   "description": "Shaft-vibration-related X-axis displacement near the 1st mass wheel",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "P2_VIBTR03": {
+   "description": "Shaft-vibration-related Y-axis displacement near the 2nd mass wheel",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "P2_VIBTR04": {
+   "description": "Shaft-vibration-related X-axis displacement near the 2nd mass wheel",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "P2_VT01": {
+   "description": "Phase lag signal of the key phasor probe",
+   "unit": "rad/s",
+   "range": [
+    11.0,
+    12.0
+   ]
+  },
+  "P2_VTR01": {
+   "description": "Preset vibration limit for the sensor P2_VIBTR01",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "P2_VTR02": {
+   "description": "Preset vibration limit for the sensor P2_VIBTR02",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "P2_VTR03": {
+   "description": "Preset vibration limit for the sensor P2_VIBTR03",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "P2_VTR04": {
+   "description": "Preset vibration limit for the sensor P2_VIBTR03",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "P2_VXT02": {
+   "description": "Shaft-vibration-related X-axis displacement near the 1st mass wheel",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ],
+   "same_as": "P2_VIBTR02"
+  },
+  "P2_VXT03": {
+   "description": "Shaft-vibration-related X-axis displacement near the 2nd mass wheel",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ],
+   "same_as": "P2_VIBTR04"
+  },
+  "P2_VYT02": {
+   "description": "Shaft-vibration-related Y-axis displacement near the 1st mass wheel",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ],
+   "same_as": "P2_VIBTR01"
+  },
+  "P2_VYT03": {
+   "description": "Shaft-vibration-related Y-axis displacement near the 2nd mass wheel",
+   "unit": "µm",
+   "range": [
+    -10.0,
+    10.0
+   ],
+   "same_as": "P2_VIBTR03"
+  },
+  "P3_FIT01": {
+   "description": "Flow rate of water flowing into the upper water tank",
+   "unit": null,
+   "range": [
+    0.0,
+    27648.0
+   ]
+  },
+  "P3_LCP01D": {
+   "description": "Speed command for the pump LCP01",
+   "unit": null,
+   "range": [
+    0.0,
+    27648.0
+   ]
+  },
+  "P3_LCV01D": {
+   "description": "Position command for the valve LCV01",
+   "unit": null,
+   "range": [
+    0.0,
+    27648.0
+   ]
+  },
+  "P3_LH": {
+   "description": "High water level set-point",
+   "unit": "%",
+   "range": [
+    0.0,
+    70.0
+   ],
+   "same_as": "P3_LH01"
+  },
+  "P3_LH01": {
+   "description": "High water level set-point",
+   "unit": "%",
+   "range": [
+    0.0,
+    70.0
+   ]
+  },
+  "P3_LIT01": {
+   "description": "Water level of the upper water tank",
+   "unit": "%",
+   "range": [
+    0.0,
+    90.0
+   ]
+  },
+  "P3_LL": {
+   "description": "Low water level set-point",
+   "unit": "%",
+   "range": [
+    0.0,
+    70.0
+   ],
+   "same_as": "P3_LL01"
+  },
+  "P3_LL01": {
+   "description": "Low water level set-point",
+   "unit": "%",
+   "range": [
+    0.0,
+    70.0
+   ]
+  },
+  "P3_PIT01": {
+   "description": "Pressure of water flowing into the upper water tank",
+   "unit": null,
+   "range": [
+    0.0,
+    27648.0
+   ]
+  },
+  "P4_HT_FD": {
+   "description": "Frequency deviation of HTM",
+   "unit": "mHz",
+   "range": [
+    -0.02,
+    0.02
+   ]
+  },
+  "P4_HT_LD": {
+   "description": "Electrical load demand of HTM",
+   "unit": "MW",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P4_HT_PO": {
+   "description": "Output power of HTM",
+   "unit": "MW",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P4_HT_PS": {
+   "description": "Scheduled power demand of HTM",
+   "unit": "MW",
+   "range": [
+    0.0,
+    100.0
+   ]
+  },
+  "P4_LD": {
+   "description": "Total electrical load demand",
+   "unit": "MW",
+   "range": [
+    0.0,
+    500.0
+   ]
+  },
+  "P4_ST_FD": {
+   "description": "Frequency deviation of STM",
+   "unit": "Hz",
+   "range": [
+    -0.02,
+    0.02
+   ]
+  },
+  "P4_ST_GOV": {
+   "description": "Gate opening rate of STM",
+   "unit": null,
+   "range": [
+    0.0,
+    27648.0
+   ]
+  },
+  "P4_ST_LD": {
+   "description": "Electrical load demand of STM",
+   "unit": "MW",
+   "range": [
+    0.0,
+    500.0
+   ]
+  },
+  "P4_ST_PO": {
+   "description": "Output power of STM",
+   "unit": "MW",
+   "range": [
+    0.0,
+    500.0
+   ]
+  },
+  "P4_ST_PS": {
+   "description": "Scheduled power demand of STM",
+   "unit": "MW",
+   "range": [
+    0.0,
+    500.0
+   ]
+  },
+  "P4_ST_PT01": {
+   "description": "Digital value of steam pressure of STM",
+   "unit": null,
+   "range": [
+    0.0,
+    27648.0
+   ]
+  },
+  "P4_ST_TT01": {
+   "description": "Digital value of steam temperature of STM",
+   "unit": null,
+   "range": [
+    0.0,
+    27648.0
+   ]
+  }
+ }
+}

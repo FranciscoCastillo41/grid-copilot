@@ -6,6 +6,7 @@ package incident
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -19,14 +20,30 @@ import (
 // Kind is what happened to an incident.
 type Kind string
 
-// Event kinds. Acknowledged is written by operators through the API, never by the engine.
+// Event kinds. The engine writes opened, reopened, escalated and cleared. Operators write acknowledged,
+// verdict and resolved through the API, and the copilot writes explained; none of those is ever routed.
 const (
 	Opened       Kind = "opened"
 	Reopened     Kind = "reopened"
 	Escalated    Kind = "escalated"
 	Cleared      Kind = "cleared"
 	Acknowledged Kind = "acknowledged"
+	Verdict      Kind = "verdict"   // an operator's (re)assessment: real, false_alarm or unsure; the latest wins
+	Resolved     Kind = "resolved"  // an operator closed the incident in this system (not on the plant)
+	Explained    Kind = "explained" // the copilot attached an explanation (advisory, scope annotate)
 )
+
+// FromEngine reports whether the incident engine writes this kind (the rest come through the API).
+func (k Kind) FromEngine() bool {
+	return k == Opened || k == Reopened || k == Escalated || k == Cleared
+}
+
+// TraceID is the W3C trace id (32 hex) of one event: derived from its unique key (incident, kind, time), so a
+// replay after a crash gives the same id and the copilot's logs, webhooks and the log join on it.
+func TraceID(incidentID string, kind Kind, ts int64) string {
+	h := sha256.Sum256([]byte("trace|" + incidentID + "|" + string(kind) + "|" + strconv.FormatInt(ts, 10)))
+	return hex.EncodeToString(h[:16])
+}
 
 // Severities.
 const (
@@ -124,11 +141,28 @@ type Event struct {
 	Reason     string           `json:"reason,omitempty"`
 	Operator   string           `json:"operator,omitempty"`
 	Note       string           `json:"note,omitempty"`
-	Verdict    string           `json:"verdict,omitempty"` // acknowledged: real | false_alarm | unsure
+	Verdict    string           `json:"verdict,omitempty"` // acknowledged, verdict, resolved: real | false_alarm | unsure
+	Client     string           `json:"client,omitempty"`  // API events: the name of the token that wrote it
 	Evidence   *Evidence        `json:"evidence,omitempty"`
-	Model      ModelRef         `json:"model"`
+	// Explanation is the copilot's output on an explained event, stored as sent (its own contract).
+	Explanation json.RawMessage `json:"explanation,omitempty"`
+	Model       ModelRef        `json:"model"`
+	TraceID     string          `json:"trace_id"` // derived on decode for 1.0 events, which have none
 	// Ingested is the wall time the triggering frame arrived; metrics only, never stored.
 	Ingested time.Time `json:"-"`
+}
+
+// UnmarshalJSON decodes an event and derives the trace id of a 1.0 event, which was written without one, so
+// every event leaving the service (log, stream, webhook) is a valid 1.1 event.
+func (e *Event) UnmarshalJSON(b []byte) error {
+	type plain Event
+	if err := json.Unmarshal(b, (*plain)(e)); err != nil {
+		return fmt.Errorf("decoding %s: %w", AlertSchema, err)
+	}
+	if e.TraceID == "" {
+		e.TraceID = TraceID(e.IncidentID, e.Kind, e.TS)
+	}
+	return nil
 }
 
 // AlertSchema is the contract name of Event.
@@ -356,6 +390,7 @@ func (e *Engine) event(kind Kind, ts int64, score float64, top []scorer.Contribu
 	ev := Event{
 		Schema: AlertSchema, IncidentID: o.ID, Kind: kind, Plant: e.plant, TS: ts, StartTS: o.StartTS,
 		Severity: o.Severity, Score: scorer.NullFloat(score), Peak: o.Peak, Line: e.p.Line, Model: e.model,
+		TraceID: TraceID(o.ID, kind, ts),
 	}
 	if kind != Cleared && (e.p.EvidenceS > 0 || len(top) > 0) {
 		ev.Evidence = &Evidence{

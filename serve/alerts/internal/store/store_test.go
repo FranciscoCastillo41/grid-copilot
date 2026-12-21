@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,14 +96,14 @@ func TestAcknowledgeOnceAndFold(t *testing.T) {
 	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Opened, 2000)}}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Acknowledge(ctx, "nope", "op", "", ""); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.Record(ctx, "nope", Action{Kind: incident.Acknowledged, Operator: "op", Note: "", Verdict: ""}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("ack of unknown incident: %v", err)
 	}
-	a, created, err := s.Acknowledge(ctx, "i1", "dana", "looking", "real")
+	a, created, err := s.Record(ctx, "i1", Action{Kind: incident.Acknowledged, Operator: "dana", Note: "looking", Verdict: "real"})
 	if err != nil || !created {
 		t.Fatalf("ack: %v %v", created, err)
 	}
-	b, created, err := s.Acknowledge(ctx, "i1", "sam", "", "false_alarm")
+	b, created, err := s.Record(ctx, "i1", Action{Kind: incident.Acknowledged, Operator: "sam", Note: "", Verdict: "false_alarm"})
 	if err != nil || created || b.Seq != a.Seq || b.Event.Operator != "dana" {
 		t.Fatalf("second ack: %+v %v %v", b, created, err)
 	}
@@ -171,7 +172,7 @@ func TestListPagesFiltersAndReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 3 { // acknowledge the three oldest: an open-status page must still be full
-		if _, _, err := s.Acknowledge(ctx, fmt.Sprintf("i%d", i), "op", "", ""); err != nil {
+		if _, _, err := s.Record(ctx, fmt.Sprintf("i%d", i), Action{Kind: incident.Acknowledged, Operator: "op"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,7 +225,7 @@ func TestReopenNeedsANewAck(t *testing.T) {
 	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Opened, 2000)}}}, allRoutes); err != nil {
 		t.Fatal(err)
 	}
-	if _, created, err := s.Acknowledge(ctx, "i1", "op", "", "false_alarm"); err != nil || !created {
+	if _, created, err := s.Record(ctx, "i1", Action{Kind: incident.Acknowledged, Operator: "op", Note: "", Verdict: "false_alarm"}); err != nil || !created {
 		t.Fatalf("first ack: %v %v", created, err)
 	}
 	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Cleared, 9000),
@@ -242,15 +243,176 @@ func TestReopenNeedsANewAck(t *testing.T) {
 	if err != nil || len(page) != 1 {
 		t.Fatalf("status=open: %v %v", page, err)
 	}
-	st, created, err := s.Acknowledge(ctx, "i1", "op2", "", "real")
+	st, created, err := s.Record(ctx, "i1", Action{Kind: incident.Acknowledged, Operator: "op2", Note: "", Verdict: "real"})
 	if err != nil || !created || st.Event.Verdict != "real" {
 		t.Fatalf("second ack: %+v %v %v", st, created, err)
 	}
-	if _, created, _ := s.Acknowledge(ctx, "i1", "op3", "", "unsure"); created {
+	if _, created, _ := s.Record(ctx, "i1", Action{Kind: incident.Acknowledged, Operator: "op3", Note: "", Verdict: "unsure"}); created {
 		t.Fatal("a repeat ack of the same episode wrote twice")
 	}
 	page, _, err = s.List(ctx, Filter{Status: StatusAcknowledged})
 	if err != nil || len(page) != 1 || page[0].Verdict != "real" {
 		t.Fatalf("status=acknowledged: %+v %v", page, err)
 	}
+}
+
+// TestVerdictsResolveAndExplain: a verdict can be revised (the latest wins, every one stays in the log), a
+// resolution closes the incident in every view, and explanations always append. Reopening starts over.
+func TestVerdictsResolveAndExplain(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Opened, 2000)}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	record := func(a Action) (Stored, bool) {
+		t.Helper()
+		st, created, err := s.Record(ctx, "i1", a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st, created
+	}
+	record(Action{Kind: incident.Acknowledged, Operator: "dana", Verdict: "unsure", Client: "console"})
+	if _, created := record(Action{Kind: incident.Verdict, Operator: "dana", Verdict: "unsure"}); created {
+		t.Fatal("a verdict equal to the current one was written again")
+	}
+	v, created := record(Action{Kind: incident.Verdict, Operator: "sam", Verdict: "false_alarm", Client: "console"})
+	if !created || v.Event.Client != "console" || v.Event.TraceID != incident.TraceID("i1", incident.Verdict, v.Event.TS) {
+		t.Fatalf("revised verdict: %+v %v", v, created)
+	}
+	x1, _ := record(Action{Kind: incident.Explained, Client: "copilot", Explanation: json.RawMessage(`{"schema":"explanation.v1"}`)})
+	// A retried request (same JSON, other whitespace) returns the first one and writes nothing.
+	if again, created := record(Action{Kind: incident.Explained, Client: "copilot",
+		Explanation: json.RawMessage("{ \"schema\": \"explanation.v1\" }")}); created || again.Seq != x1.Seq {
+		t.Fatalf("a repeated explanation wrote twice: %+v %v", again, created)
+	}
+	x2, created := record(Action{Kind: incident.Explained, Client: "copilot",
+		Explanation: json.RawMessage(`{"schema":"explanation.v1","summary":"more evidence"}`)})
+	if !created || x2.Event.TS <= x1.Event.TS {
+		t.Fatalf("second explanation: %+v %v", x2, created)
+	}
+	inc, err := s.Get(ctx, "i1")
+	if err != nil || inc.Status != StatusAcknowledged || inc.Verdict != "false_alarm" || inc.VerdictBy != "sam" ||
+		inc.Explanations != 2 || inc.LastTS != 2000 {
+		t.Fatalf("after verdicts: %+v %v", inc, err)
+	}
+	// A live alarm cannot be resolved: it would leave the open views while it may still escalate.
+	if _, _, err := s.Record(ctx, "i1", Action{Kind: incident.Resolved, Operator: "sam"}); !errors.Is(err, ErrStillActive) {
+		t.Fatalf("resolve while in alarm: %v", err)
+	}
+	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Cleared, 9000)}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	r, created := record(Action{Kind: incident.Resolved, Operator: "sam", Note: "sensor recalibrated"})
+	if !created {
+		t.Fatal("resolve not written")
+	}
+	if again, created := record(Action{Kind: incident.Resolved, Operator: "kim"}); created || again.Seq != r.Seq {
+		t.Fatal("a repeat resolve wrote twice")
+	}
+	if _, created := record(Action{Kind: incident.Acknowledged, Operator: "kim"}); created {
+		t.Fatal("an ack after a resolve wrote; resolving already acknowledges")
+	}
+	inc, _ = s.Get(ctx, "i1")
+	if sum := inc.Summarise(); sum.Status != StatusResolved || sum.End == "" || sum.DurationS != 7 {
+		t.Fatalf("summary of a resolved incident lost its end: %+v", sum)
+	}
+	for status, want := range map[string]int{StatusResolved: 1, StatusOpen: 0, StatusAcknowledged: 0, StatusCleared: 0} {
+		page, _, err := s.List(ctx, Filter{Status: status})
+		if err != nil || len(page) != want {
+			t.Fatalf("status=%s: %d incidents (%v)", status, len(page), err)
+		}
+	}
+	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Reopened, 20000)}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	inc, _ = s.Get(ctx, "i1")
+	if inc.Status != StatusOpen || inc.Resolved || inc.Verdict != "" || inc.Explanations != 2 {
+		t.Fatalf("reopened after resolve: %+v", inc)
+	}
+	if _, _, err := s.Record(ctx, "i1", Action{Kind: incident.Opened}); !errors.Is(err, ErrBadAction) {
+		t.Fatalf("engine kind through the API: %v", err)
+	}
+}
+
+func TestExplanationCap(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Opened, 2000)}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	explain := func(n int) error {
+		_, _, err := s.Record(ctx, "i1", Action{Kind: incident.Explained,
+			Explanation: json.RawMessage(fmt.Sprintf(`{"schema":"explanation.v1","n":%d}`, n))})
+		return err
+	}
+	for n := range MaxExplanations {
+		if err := explain(n); err != nil {
+			t.Fatalf("explanation %d: %v", n, err)
+		}
+	}
+	if err := explain(MaxExplanations); !errors.Is(err, ErrExplanationLimit) {
+		t.Fatalf("explanation past the cap: %v", err)
+	}
+	// A repeat of one already stored is still answered, not refused.
+	if _, created, err := s.Record(ctx, "i1", Action{Kind: incident.Explained,
+		Explanation: json.RawMessage(`{"schema":"explanation.v1","n":0}`)}); err != nil || created {
+		t.Fatalf("repeat at the cap: %v %v", created, err)
+	}
+	// A reopened incident is a new episode with its own allowance.
+	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Cleared, 9000),
+		ev("i1", incident.Reopened, 20000)}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := explain(MaxExplanations); err != nil {
+		t.Fatalf("explanation after reopen: %v", err)
+	}
+}
+
+// TestV10EventsReadBackAsV11: an event written before 1.1 (no trace_id, tag z-scores only) leaves the log,
+// the stream and the outbox with a derived trace_id and without made-up tag readings.
+func TestV10EventsReadBackAsV11(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	const v10 = `{"schema":"alert.v1","incident_id":"i1","kind":"opened","plant":"p1","ts_ms":2000,` +
+		`"start_ts_ms":1000,"severity":"low","score":1.5,"peak_score":1.5,"line":1,` +
+		`"evidence":{"top_tags":[{"tag":"P1_FT03","z":7.5}]},"model":{"artifact_sha256":"","params_sha256":"",` +
+		`"frozen_run_id":"","dataset_version":"21.03","k":1,"anchor":1}}`
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO incident_events (incident_id, kind, plant, ts_ms, payload,
+		recorded_at_ms) VALUES ('i1', 'opened', 'p1', 2000, ?, 2000)`, v10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO outbox (event_seq, route, idempotency_key, next_at_ms)
+		VALUES (1, 'pager', 'k1', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	want := incident.TraceID("i1", incident.Opened, 2000)
+	check := func(where string, e incident.Event) {
+		t.Helper()
+		b, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.TraceID != want || strings.Contains(string(b), `"value"`) || strings.Contains(string(b), "normal_") {
+			t.Fatalf("%s: %s", where, b)
+		}
+	}
+	inc, err := s.Get(ctx, "i1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("log", inc.Events[0].Event)
+	if inc.TraceID != want {
+		t.Fatalf("incident trace id %q", inc.TraceID)
+	}
+	since, err := s.EventsSince(ctx, 0, 10)
+	if err != nil || len(since) != 1 {
+		t.Fatalf("stream: %v %v", since, err)
+	}
+	check("stream", since[0].Event)
+	due, err := s.DueDeliveries(ctx, "", 10)
+	if err != nil || len(due) != 1 {
+		t.Fatalf("outbox: %v %v", due, err)
+	}
+	check("outbox", due[0].Event)
 }

@@ -203,3 +203,42 @@ func TestModelChangeRetiresOpenIncident(t *testing.T) {
 		t.Fatalf("old incident after the rollback: %+v %v", inc, err)
 	}
 }
+
+// TestPlantsWhileRunning: the API reads plant status while workers write it, including a worker resumed from a
+// checkpoint with an open incident. Run under -race.
+func TestPlantsWhileRunning(t *testing.T) {
+	ctx := context.Background()
+	m, ref := fixtureModel(t)
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "a.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	cfg := Config{Model: m, ModelRef: ref, Params: incident.Parity(m.Anchor), QueueFrames: 4, Overflow: OverflowBlock,
+		CheckpointEvery: 5, WriteBatch: 1}
+	for _, n := range []int{15, 400} { // 15 s ends with the attack open; the second run resumes it
+		p := New(cfg, st, nil, NewHub(nil), metrics.New(), quietLog())
+		done := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+					_ = p.Plants()
+				}
+			}
+		})
+		err := p.Run(ctx, []Plant{synthPlant(m, n)})
+		close(done)
+		wg.Wait()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ps := p.Plants()
+		if ps["p1"].LastFrameTS == 0 || ps["p1"].Frames == 0 {
+			t.Fatalf("run of %d s: plant status not updated: %+v", n, ps)
+		}
+	}
+}
