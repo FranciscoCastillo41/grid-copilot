@@ -69,7 +69,7 @@ check-frontend:
 check-dashboard:
     python3 -I scripts/gen_tokens.py --check
     cd dashboard && pnpm run gen --check
-    cd dashboard && pnpm run lint && pnpm exec tsc --noEmit && pnpm test --run && pnpm exec knip
+    cd dashboard && pnpm run lint && pnpm exec tsc --noEmit && pnpm exec vitest run && pnpm exec knip
     cd dashboard && pnpm run build && pnpm exec size-limit
     cd dashboard && pnpm run build:mock && pnpm exec playwright test --trace off
 
