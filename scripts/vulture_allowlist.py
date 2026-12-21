@@ -42,3 +42,10 @@ clarity  # evals/src/grid_evals/copilot_suite.py JudgeScore
 actionability  # evals/src/grid_evals/copilot_suite.py JudgeScore
 correctness  # evals/src/grid_evals/copilot_suite.py JudgeScore
 rationale  # evals/src/grid_evals/copilot_suite.py JudgeScore
+
+# unittest.TestCase subclasses: unittest.main() discovers them by type, so nothing names them.
+ColourMaths  # scripts/test_check_frontend.py
+Tokens  # scripts/test_check_frontend.py
+Dependencies  # scripts/test_check_frontend.py
+InstallCommand  # scripts/test_check_frontend.py
+SourceScan  # scripts/test_check_frontend.py

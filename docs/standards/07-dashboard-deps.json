@@ -1,0 +1,37 @@
+{
+  "$comment": "The only npm packages dashboard/package.json may name (ADR 0020). Adding one needs Francisco's OK and an ADR or an ADR amendment saying why the platform or an existing package is not enough. scripts/check_frontend.py enforces this list and exact version pins.",
+  "dependencies": {
+    "react": "UI",
+    "react-dom": "UI",
+    "@tanstack/react-query": "server state, the SSE stream writes into its cache",
+    "@tanstack/react-router": "typed routes and search params",
+    "@tanstack/react-virtual": "virtualised alert feed and tag tables",
+    "zod": "validation at the network boundary",
+    "uplot": "canvas time-series charts (60 fps budget)",
+    "@radix-ui/react-dialog": "accessible dialog and focus trap for the command palette",
+    "@radix-ui/react-popover": "accessible popovers",
+    "@radix-ui/react-tooltip": "accessible tooltips",
+    "@fontsource-variable/inter": "self-hosted Inter 4 with the optical-size axis",
+    "@fontsource-variable/jetbrains-mono": "self-hosted mono for tag names"
+  },
+  "devDependencies": {
+    "typescript": "tsc strict",
+    "vite": "build and dev server",
+    "@vitejs/plugin-react": "React in Vite",
+    "@biomejs/biome": "format and lint",
+    "openapi-typescript": "types generated from contracts/alerts_api/openapi.json",
+    "vitest": "unit and component tests",
+    "jsdom": "DOM for component tests",
+    "@testing-library/react": "component tests",
+    "@testing-library/user-event": "keyboard and pointer in component tests",
+    "@testing-library/jest-dom": "DOM assertions",
+    "msw": "API mocks shared by tests, Playwright and local dev",
+    "@playwright/test": "e2e, visual snapshots",
+    "@axe-core/playwright": "accessibility scan of every rendered state",
+    "size-limit": "bundle budget gate",
+    "@size-limit/file": "size-limit preset for built files",
+    "@types/react": "types",
+    "@types/react-dom": "types",
+    "knip": "unused files, exports and dependencies (ADR 0017 hygiene for TypeScript)"
+  }
+}

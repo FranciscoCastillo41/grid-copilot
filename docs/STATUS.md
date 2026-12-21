@@ -36,6 +36,6 @@ look F1 0.638 at 0.36 FA/day, still below PCA (paired −0.105 [−0.229, −0.0
 | 2 Mini model | in progress: 1/6 DoD items pass (reproducibility) | 2026-12-19 |
 | 3 Evals | in progress: harness, 21.03 results and the 23.05 exam done; regression gate open | 2026-12-19 |
 | 4 Serving | in progress: Go alert service built (ADR 0011); parity, chaos, load, race and fuzz tests pass; compose and full-HAI parity pending | 2026-12-20 |
-| Dashboard | not started | |
+| Dashboard | not started; guardrails in place: DESIGN.md, tokens, `just check-frontend`, reviewers (ADR 0020) | 2026-12-21 |
 | 5 Agents | in progress: copilot (ADR 0019, `explanation.v1`) and 60-incident golden-set suite built; first real-model run (`just eval-copilot`) and judge labels pending | 2026-12-21 |
 | 6 Business case | not started | |
