@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// How long findBy* and waitFor may wait. A pane loads its chart and its code on demand, which takes longer than the
+// default second when every core is busy.
+configure({ asyncUtilTimeout: 5_000 });
 
 // jsdom has no layout: give the virtualised feed a height, so it renders rows.
 Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 800 });

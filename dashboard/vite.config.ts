@@ -55,6 +55,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       env: { TZ: 'UTC' },
       include: ['tests/unit/*.test.{ts,tsx}'],
+      // Above what one findBy* may wait (tests/setup.ts), so that it is the one to say what was missing.
+      testTimeout: 15_000,
       setupFiles: ['tests/setup.ts'],
       css: { modules: { classNameStrategy: 'non-scoped' as const } },
     },

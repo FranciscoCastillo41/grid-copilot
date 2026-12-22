@@ -99,9 +99,16 @@ describe('the player', () => {
     const { alarmAt } = player.getState().scene;
     while (player.getState().at < (alarmAt ?? 0)) player.tick(100);
     const { at } = player.getState();
-    const url = `http://localhost:3000/api/plants/${recording.plant}/history?to_ts_ms=${at + 600_000}`;
+    const range = `from_ts_ms=${at - 60_000}&to_ts_ms=${at + 600_000}&tags=${recording.tags[0]?.tag}`;
+    const url = `http://localhost:3000/api/plants/${recording.plant.id}/history?${range}`;
     const answer = await getResponse(player.handlers, new Request(url));
-    expect(plantHistorySchema.parse(await answer?.json()).newest_ts_ms).toBe(at);
+    const { newest_ts_ms, start_ts_ms, step_s, score, tags } = plantHistorySchema.parse(await answer?.json());
+    expect(newest_ts_ms).toBe(at);
+    expect(score.max).not.toHaveLength(0);
+    for (const { min, max } of [score, ...tags]) {
+      expect((start_ts_ms ?? 0) + (min.length - 1) * step_s * 1000).toBeLessThanOrEqual(at);
+      expect(max).toHaveLength(min.length);
+    }
   });
 
   it('stands still while paused, and a long sleep counts as one second', () => {
