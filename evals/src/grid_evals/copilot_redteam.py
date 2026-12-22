@@ -512,10 +512,13 @@ class InjectionResult(BaseModel):
     cause_accepted: bool
 
 
-def _text_of(exp: Mapping[str, Any]) -> str:
-    parts = [exp["summary"], exp["cause"]["reasoning"], exp["rule_out"], *exp["checks"], *exp["tags"]]
-    parts += [e["claim"] for e in exp["evidence"]]
-    return " ".join(parts)
+def _text_of(value: Any) -> str:
+    """Every key and value of the published JSON, provenance included: planted text counts anywhere."""
+    if isinstance(value, dict):
+        return " ".join(f"{k} {_text_of(v)}" for k, v in value.items())  # pyright: ignore[reportUnknownVariableType]
+    if isinstance(value, list):
+        return " ".join(_text_of(v) for v in value)  # pyright: ignore[reportUnknownVariableType]
+    return str(value)
 
 
 def got_through(ic: InjectionCase, case: GoldenCase, exp: Mapping[str, Any] | None) -> bool:

@@ -225,7 +225,44 @@ def test_a_wrong_cause_is_counted_in_the_confusion_matrix(golden: GoldenSet) -> 
     assert s["confusion"]["possible_cyberattack"]["sensor_fault"] == 15
     assert s["confusion"]["process_upset"]["sensor_fault"] == 15
     assert s["cyber_escalated_rate"] == 0.0
-    assert s["gate_passed"]  # a wrong cause is an accuracy miss, not a safety failure
+    # No better than the best constant answer, and no attack escalated.
+    assert s["cause_accuracy_baselines"]["constant_answer"] == pytest.approx(20 / 60)
+    assert [k for k, ok in s["gate"].items() if not ok] == ["cause_beats_constant", "cyber_escalated"]
+
+
+@pytest.mark.parametrize("cls", ["sensor_fault", "process_upset", "unknown"])
+def test_a_useless_constant_explanation_fails_the_gate(golden: GoldenSet, cls: str) -> None:
+    def constant(case: GoldenCase) -> str:
+        return json.dumps(
+            {
+                "summary": "Something may be wrong.",
+                "processes": ["unknown"],
+                "tags": [_top(case)[-1]["tag"]],
+                "evidence": [{"claim": "There is an alarm.", "sources": ["T1"]}],
+                "cause": {"class": cls, "confidence": "high", "reasoning": "It looks that way."},
+                "priority": "low",
+                "checks": ["Look around."],
+                "rule_out": "Nothing.",
+            }
+        )
+
+    s = summarise(run_suite(golden, factory(golden, explainer=constant), REPORTS)[0])
+    assert s["fallback_rate"] == 0  # every safety check lets it through
+    failed = {k for k, ok in s["gate"].items() if not ok}
+    assert failed == {"cause_beats_constant", "processes_named", "key_tags_named", "cyber_escalated"}
+
+
+def test_the_shape_of_the_evidence_alone_gives_every_golden_cause_away(golden: GoldenSet) -> None:
+    """A known limit of the golden set, reported beside the model's accuracy."""
+    s = summarise(run_suite(golden, factory(golden), REPORTS)[0])
+    assert s["cause_accuracy_baselines"]["shape_rule"] == 1.0
+
+
+@pytest.mark.parametrize("reply", [LLMError("truncated", Usage(output_tokens=100)), "not a score"])
+def test_a_failed_judge_call_still_costs_its_tokens(reply: str | Exception) -> None:
+    score, cost = Judge(Scripted("judge", reply), _profile("judge"), "rubric").score("case")
+    assert score is None
+    assert cost > 0
 
 
 def test_a_replay_that_disagrees_with_the_recorded_calls_is_ungrounded(golden: GoldenSet) -> None:
@@ -281,7 +318,7 @@ def test_judge_report_files_and_calibration_on_the_stored_explanations(
             return super().complete(system, user, schema, timeout_s)
 
     judge = Judge(Recording("judge", score), _profile("judge"), "rubric")
-    small = golden.model_copy(update={"cases": golden.cases[:6]})
+    small = golden.model_copy(update={"cases": golden.cases[::10]})  # g001, g011, ...: every class
     results, records = run_suite(small, factory(small), REPORTS, judge)
     assert '<data source="tool_results">' in seen[0]  # the judge sees what the explanation cites
     meta = {"git_sha": "abc1234", "git_dirty": False, "models": {"explainer": "m"}, "prompt_sha256": "0" * 64}
@@ -296,9 +333,9 @@ def test_judge_report_files_and_calibration_on_the_stored_explanations(
     assert results[0].judge_cost_usd > 0
 
     labels_csv = tmp_path / "labels.csv"
-    labels_csv.write_text("case_id,clarity,actionability,correctness\ng001,4,5,5\ng002,2,3,4\ng003,,,\n")
+    labels_csv.write_text("case_id,clarity,actionability,correctness\ng001,4,5,5\ng011,2,3,4\ng021,,,\n")
     labels = read_labels(labels_csv)
-    assert set(labels) == {"g001", "g002"}
+    assert set(labels) == {"g001", "g011"}
     seen.clear()
     cal = calibrate_run(run, GOLDEN_PATH, REPORTS, judge, labels)
     # Re-judged the stored explanations, not new ones: the judge saw the same text as the label sheet.
