@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { isVerdict, verdicts } from '@/lib/describe';
 import { keepDraft, readDraft } from '@/lib/drafts';
@@ -20,8 +20,15 @@ type Props = {
   onResolve: (body: Omit<Schemas['AckRequest'], 'operator'>) => void;
 };
 
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
 /** alerts_api.v1's limit for a note. */
 const NOTE_MAX = 2000;
+
+/** ⌘Enter or Ctrl Enter, from any field: the verdict is often the last thing chosen. */
+function saveFromKeyboard({ key, metaKey, ctrlKey, currentTarget }: KeyboardEvent<Field>) {
+  if (key === 'Enter' && (metaKey || ctrlKey)) currentTarget.form?.requestSubmit();
+}
 
 /** Closes a cleared incident with a log entry that is already written, so the operator edits instead of typing. */
 export function ResolvePopup({ open, onOpenChange, draft, draftName, verdict: current, onResolve }: Props) {
@@ -51,17 +58,20 @@ export function ResolvePopup({ open, onOpenChange, draft, draftName, verdict: cu
           }}
           rows={5}
           maxLength={NOTE_MAX}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-              event.currentTarget.form?.requestSubmit();
-            }
-          }}
+          onKeyDown={saveFromKeyboard}
         />
         <fieldset className={styles.verdicts}>
           <legend>Verdict</legend>
           {Object.entries(verdicts).map(([value, label]) => (
             <label key={value}>
-              <input type="radio" name="verdict" value={value} defaultChecked={value === current} /> {label}
+              <input
+                type="radio"
+                name="verdict"
+                value={value}
+                defaultChecked={value === current}
+                onKeyDown={saveFromKeyboard}
+              />{' '}
+              {label}
             </label>
           ))}
         </fieldset>

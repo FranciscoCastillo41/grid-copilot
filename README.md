@@ -3,8 +3,14 @@
 Detects equipment faults and cyberattacks in power-plant sensor data (the HAI industrial control dataset), raises
 live alerts, and explains each alert to an operator in plain English. It is advisory only: nothing here can control a plant.
 
+[![An operator works a recorded attack from the first alarm to the shift handover, mostly from the keyboard](docs/images/demo.webp)](https://franciscocastillo41.github.io/grid-copilot/)
+
 **Try it: [the operator's console replaying 12 recorded attacks](https://franciscocastillo41.github.io/grid-copilot/)**. The alarms and
 readings are real; the copilot's explanations there are examples until its model has been run on this data.
+
+| Every instrument on the plant, against normal | A handover that writes itself |
+|---|---|
+| ![The boiler drawn with each sensor's reading](dashboard/tests/ui/snapshots/diagram-light.png) | ![The shift handover page](dashboard/tests/ui/snapshots/handover-dark.png) |
 
 Where it stands: [`docs/STATUS.md`](docs/STATUS.md). What is next: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -46,6 +52,7 @@ They are not covered by the Apache license; they stay under CC BY-SA 4.0, and so
 | `contracts/fixtures/sensor_frame/` | `sensor_frame.v1` Parquet built from those slices | converted by `ingest/` |
 | `serve/alerts/configs/tags-hai.json` | Tag descriptions, units and ranges from the HAI technical details (table "HAI data points", upstream commit `2a814ce`) | units normalised (℃ to °C, ㎛ to µm); old 21.03 tag names mapped to the documented ones (`same_as`) |
 | `dashboard/replay/recording.json` | Alarms, readings and attack times from the five test files, for the public replay (ADR 0023) | scored by this project's detector |
+| `docs/images/demo.webp` | One of those attacks played in the console | captions added, the wait for the alarm to clear sped up |
 
 Each fixture folder has a `NOTICE.md` with the exact rows taken and the upstream commit; the tag dictionary names
 its source inside the file.
