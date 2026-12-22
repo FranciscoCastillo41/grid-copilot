@@ -7,6 +7,7 @@ import type { components } from '@/gen/alerts-api';
 import { buildFeed, isBurst, matchesFilter, recentCount, type SectionKey } from '@/lib/feed';
 import { plantFreshness } from '@/lib/freshness';
 import { isActive, plantClocks } from '@/lib/incidents';
+import { timeIn } from '@/lib/time';
 import { useNowSelect } from '@/ui/useNow';
 
 type Incident = components['schemas']['Incident'];
@@ -51,6 +52,11 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
   );
   const stalePlants = useMemo<ReadonlySet<string>>(() => new Set(staleIds.split('\n')), [staleIds]);
   const clocks = useMemo(() => plantClocks(plants.data ?? []), [plants.data]);
+  /** How each plant's times are written; a plant not known yet has this console's. */
+  const times = useMemo(() => {
+    const zones = new Map((plants.data ?? []).map((plant) => [plant.id, plant.time_zone]));
+    return (plant: string) => timeIn(zones.get(plant) ?? null);
+  }, [plants.data]);
   const recent = useMemo(() => recentCount(incidents ?? [], clocks), [incidents, clocks]);
   const burst = isBurst(recent);
   const shown = useMemo(() => {
@@ -79,6 +85,7 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
     plants,
     stalePlants,
     clocks,
+    times,
     tags,
     rows,
     hiddenNew: countNew(incidents ?? []) - countNew(shown),

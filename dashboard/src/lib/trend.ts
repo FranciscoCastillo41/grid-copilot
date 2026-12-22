@@ -1,7 +1,7 @@
 import type { components } from '@/gen/alerts-api';
 import { deviation, normalBand } from './describe';
 import { formatValue } from './format';
-import { formatClock } from './time';
+import type { PlantTime } from './time';
 
 type Schemas = components['schemas'];
 type Incident = Schemas['Incident'];
@@ -140,6 +140,7 @@ export function describeStrip(
   strip: Strip,
   times: readonly number[],
   alarms: readonly Pick<Incident, 'start_ts_ms' | 'end_ts_ms'>[],
+  time: PlantTime,
 ): string {
   const first = strip.max.findIndex((value) => value !== null);
   const last = lastReading(strip);
@@ -151,12 +152,12 @@ export function describeStrip(
     : ` ${strip.meaning}.`;
   const during = alarms.map(({ start_ts_ms, end_ts_ms }) =>
     end_ts_ms === undefined
-      ? `since ${formatClock(start_ts_ms)}`
-      : `from ${formatClock(start_ts_ms)} to ${formatClock(end_ts_ms)}`,
+      ? `since ${time.clock(start_ts_ms)}`
+      : `from ${time.clock(start_ts_ms)} to ${time.clock(end_ts_ms)}`,
   );
   return (
-    `${strip.name} went from ${readingAt(strip, first)} at ${formatClock(from)} to ${readingAt(strip, last)} at ` +
-    `${formatClock(to)}, lowest ${low}, highest ${high}${strip.unit}.${normal}` +
+    `${strip.name} went from ${readingAt(strip, first)} at ${time.clock(from)} to ${readingAt(strip, last)} at ` +
+    `${time.clock(to)}, lowest ${low}, highest ${high}${strip.unit}.${normal}` +
     (during.length > 0 ? ` In alarm ${during.join(', ')}.` : '')
   );
 }

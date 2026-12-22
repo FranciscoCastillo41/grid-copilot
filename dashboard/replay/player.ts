@@ -1,4 +1,5 @@
 import type { components } from '@/gen/alerts-api';
+import { timeIn } from '@/lib/time';
 import type { Memory } from '../mocks/history';
 import { createService } from '../mocks/service';
 import type { Recording } from './recording';
@@ -153,6 +154,7 @@ export function createPlayer(recording: Recording) {
 
   return {
     handlers: service.handlers,
+    time: timeIn(recording.plant.time_zone),
     total: scenes.length,
     caught: scenes.filter(({ alarmAt }) => alarmAt !== null).length,
     getState: () => state,

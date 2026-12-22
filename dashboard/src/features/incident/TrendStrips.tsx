@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { alarmSpan } from '@/lib/incidents';
-import { formatClock } from '@/lib/time';
 import { describeStrip, lastReading, readingAt, trendRange, trendStrips } from '@/lib/trend';
 import { AlarmSpans } from '@/ui/AlarmSpans';
+import { usePlantTime } from '@/ui/plantTime';
 import { StaleBanner } from '@/ui/StaleBanner';
 import { TimePointer } from '@/ui/TimePointer';
 import { TrendStrip } from '@/ui/TrendStrip';
@@ -22,6 +22,7 @@ type Props = {
 
 /** The strips of one alarm, on one time axis. Pointing at a second shows every reading at that second. */
 export function TrendStrips({ history, start, incident, tags, outdated }: Props) {
+  const time = usePlantTime();
   const [chosen, setChosen] = useState<number | null>(null);
   const strips = useMemo(() => trendStrips(history, incident, tags), [history, incident, tags]);
   const stepMs = history.step_s * 1000;
@@ -39,7 +40,7 @@ export function TrendStrips({ history, start, incident, tags, outdated }: Props)
       {outdated ? (
         <StaleBanner
           what="The trend is not updating"
-          detail={`Readings stop at ${formatClock(range.to)}. Trying again.`}
+          detail={`Readings stop at ${time.clock(range.to)}. Trying again.`}
         />
       ) : null}
       {strips.map((strip, i) => {
@@ -55,7 +56,7 @@ export function TrendStrips({ history, start, incident, tags, outdated }: Props)
               <span className={styles.meaning}>{strip.meaning}</span>
               <span className={styles.value}>
                 {reading ?? 'No reading'}
-                {old ? ` at ${formatClock(readAt)}` : ''}
+                {old ? ` at ${time.clock(readAt)}` : ''}
               </span>
             </p>
             <TrendStrip
@@ -63,7 +64,7 @@ export function TrendStrips({ history, start, incident, tags, outdated }: Props)
               times={times}
               range={range}
               shaded={shaded}
-              label={describeStrip(strip, times, [incident])}
+              label={describeStrip(strip, times, [incident], time)}
               showTimes={i === strips.length - 1}
               pointed={pointed}
               onPoint={setChosen}
@@ -73,8 +74,8 @@ export function TrendStrips({ history, start, incident, tags, outdated }: Props)
       })}
       <AlarmSpans alarms={shaded} range={range} />
       <TimePointer strips={strips} times={times} pointed={pointed} onPoint={setChosen}>
-        Readings to {formatClock(range.to)}.
-        {oldest > from ? ` None are kept from before ${formatClock(oldest)}.` : ''}
+        Readings to {time.clock(range.to)}.
+        {oldest > from ? ` None are kept from before ${time.clock(oldest)}.` : ''}
       </TimePointer>
     </div>
   );

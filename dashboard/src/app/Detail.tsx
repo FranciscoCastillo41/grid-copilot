@@ -8,7 +8,9 @@ import { IncidentActions } from '@/features/incident/IncidentActions';
 import { IncidentPane } from '@/features/incident/IncidentPane';
 import type { components } from '@/gen/alerts-api';
 import { silenceOf } from '@/lib/freshness';
+import { timeIn } from '@/lib/time';
 import { PaneBoundary } from '@/ui/PaneBoundary';
+import { PlantTimeContext } from '@/ui/plantTime';
 import type { PopupName } from './commands';
 import styles from './Detail.module.css';
 
@@ -45,47 +47,49 @@ export function Detail(props: Props) {
     shown.current = true;
   }, [heading]);
   return (
-    <div
-      className={`${styles.detail} ${arriving ? styles.arriving : ''}`}
-      onAnimationEnd={(event) => event.target === event.currentTarget && setArriving(false)}
-    >
-      <PaneBoundary name="Incident" key={incident?.id}>
-        <IncidentPane
-          incident={incident}
-          query={query}
-          tags={feed.tags}
-          clocks={feed.clocks}
-          silence={silence}
-          headingRef={headings.incident}
-          trendRef={headings.trend}
-          onOpenTag={(tag) => incident && onOpenTag(incident.plant, tag)}
-          onOpenDiagram={onOpenDiagram}
-          actions={
-            incident ? (
-              <IncidentActions
-                incident={incident}
-                popup={popup === 'verdict' || popup === 'resolve' ? popup : null}
-                onPopup={onPopup}
-                onRecord={onRecord}
-              />
-            ) : null
-          }
-        />
-      </PaneBoundary>
-      {incident ? (
-        <PaneBoundary name="Copilot" key={`copilot ${incident.id}`}>
-          <CopilotPane
+    <PlantTimeContext value={incident ? feed.times(incident.plant) : timeIn(null)}>
+      <div
+        className={`${styles.detail} ${arriving ? styles.arriving : ''}`}
+        onAnimationEnd={(event) => event.target === event.currentTarget && setArriving(false)}
+      >
+        <PaneBoundary name="Incident" key={incident?.id}>
+          <IncidentPane
             incident={incident}
-            tags={feed.tags.get(incident.plant)}
+            query={query}
+            tags={feed.tags}
+            clocks={feed.clocks}
             silence={silence}
-            operator={operator}
-            popup={popup === 'fieldMessage' || popup === 'securityPack' ? popup : null}
-            onPopup={onPopup}
-            onSelect={onSelect}
-            headingRef={headings.copilot}
+            headingRef={headings.incident}
+            trendRef={headings.trend}
+            onOpenTag={(tag) => incident && onOpenTag(incident.plant, tag)}
+            onOpenDiagram={onOpenDiagram}
+            actions={
+              incident ? (
+                <IncidentActions
+                  incident={incident}
+                  popup={popup === 'verdict' || popup === 'resolve' ? popup : null}
+                  onPopup={onPopup}
+                  onRecord={onRecord}
+                />
+              ) : null
+            }
           />
         </PaneBoundary>
-      ) : null}
-    </div>
+        {incident ? (
+          <PaneBoundary name="Copilot" key={`copilot ${incident.id}`}>
+            <CopilotPane
+              incident={incident}
+              tags={feed.tags.get(incident.plant)}
+              silence={silence}
+              operator={operator}
+              popup={popup === 'fieldMessage' || popup === 'securityPack' ? popup : null}
+              onPopup={onPopup}
+              onSelect={onSelect}
+              headingRef={headings.copilot}
+            />
+          </PaneBoundary>
+        ) : null}
+      </div>
+    </PlantTimeContext>
   );
 }

@@ -4,11 +4,11 @@ import { currentQuery, tagsQuery } from '@/api/plants';
 import type { components } from '@/gen/alerts-api';
 import type { Silence } from '@/lib/freshness';
 import { type AlarmKey, alarmKey, PROCESSES, type ProcessKey, processOf, topTag } from '@/lib/incidents';
-import { formatClock, formatDateTime } from '@/lib/time';
 import { ChartFailure } from '@/ui/ChartFailure';
 import { DetailPane } from '@/ui/DetailPane';
 import { Failure } from '@/ui/Failure';
 import { Message } from '@/ui/Message';
+import { usePlantTime } from '@/ui/plantTime';
 import { Segments } from '@/ui/Segments';
 import { SilenceBanner } from '@/ui/SilenceBanner';
 import { Skeleton } from '@/ui/Skeleton';
@@ -38,6 +38,7 @@ const bodyQuery = queryOptions({
 
 /** One process of a plant, with what every instrument reads now (DESIGN.md 4.1, level 2 and 3). */
 export function ProcessView(props: Props) {
+  const time = usePlantTime();
   const { plant, process, plants, incidents, clock, silence, back } = props;
   const own = plants.data?.find(({ id }) => id === plant);
   const tags = useQuery({ ...tagsQuery(plant), enabled: own !== undefined });
@@ -108,7 +109,7 @@ export function ProcessView(props: Props) {
         {current.error || current.failureCount > 1 ? (
           <StaleBanner
             what="These readings are not updating"
-            detail={`They were taken at ${formatClock(newest)}. Trying again.`}
+            detail={`They were taken at ${time.clock(newest)}. Trying again.`}
           />
         ) : null}
         {incidents === undefined ? (
@@ -133,7 +134,7 @@ export function ProcessView(props: Props) {
       meta={
         taken === null
           ? 'What every instrument reads'
-          : `${ended ? 'Data ended. Last readings' : 'Readings'} at ${ended ? formatDateTime(taken) : formatClock(taken)}`
+          : `${ended ? 'Data ended. Last readings' : 'Readings'} at ${ended ? time.dateTime(taken) : time.clock(taken)}${time.whose ? `, ${time.whose}` : ''}`
       }
       warning={silence ? <SilenceBanner silence={silence} plant={plant} what="This diagram" /> : null}
       back={back}

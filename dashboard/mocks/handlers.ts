@@ -23,6 +23,7 @@ export const scenarios = [
   'quiet-sensor',
   'restarted',
   'many',
+  'plants-late',
 ] as const;
 export type Scenario = (typeof scenarios)[number];
 
@@ -54,6 +55,9 @@ const quiet = (memory: Memory): Memory => ({
   },
 });
 
+/** The event on the window that lets the plants answer in `plants-late`. */
+export const PLANTS_ANSWER = 'plants-answer';
+
 const never = () => new Promise<never>(() => {});
 const storeDown = () => problem(500, 'store_error', 'the incident store is unavailable');
 
@@ -65,6 +69,10 @@ function faults(scenario: Scenario, api: string) {
       return [http.get(incidents, never), http.get(plants, never)];
     case 'error':
       return [http.get(incidents, storeDown), http.get(plants, storeDown)];
+    case 'plants-late': {
+      const answer = new Promise((resolve) => addEventListener(PLANTS_ANSWER, resolve, { once: true }));
+      return [http.get(plants, () => answer.then(() => undefined))];
+    }
     case 'incidents-down':
       return [http.get(incidents, storeDown)];
     case 'trend-down':

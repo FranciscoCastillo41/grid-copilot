@@ -352,6 +352,9 @@ export const many = (count: number): Incident[] =>
     }),
   );
 
+/** Two plants far apart, and one whose service was not told where it stands. */
+const ZONES: Record<string, string> = { 'hai-01': 'Asia/Seoul', 'hai-02': 'Europe/Berlin' };
+
 export const plant = (id: string, change: Partial<Schemas['Plant']> = {}): Schemas['Plant'] => ({
   id,
   state: 'running',
@@ -363,6 +366,6 @@ export const plant = (id: string, change: Partial<Schemas['Plant']> = {}): Schem
   frames_shed: 0,
   model,
   line: LINE,
-  time_zone: 'Asia/Seoul',
+  time_zone: ZONES[id] ?? null,
   ...change,
 });

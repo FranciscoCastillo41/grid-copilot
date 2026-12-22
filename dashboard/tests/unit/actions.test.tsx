@@ -73,7 +73,7 @@ describe('resolve', () => {
     await user.keyboard('r');
     const note = await screen.findByLabelText('Log entry');
     expect(note).toHaveValue(
-      'P1_FT03 in alarm from 12:54:56 to 12:56:30 (94 s), peak 2.4 times the alarm line.',
+      'P1_FT03 in alarm from 21:54:56 to 21:56:30 (94 s), Seoul time, peak 2.4 times the alarm line.',
     );
     await user.click(screen.getByRole('radio', { name: 'Real alarm' }));
     await user.type(note, ' Pump swapped.{Control>}{Enter}{/Control}');

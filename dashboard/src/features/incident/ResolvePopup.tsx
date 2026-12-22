@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { isVerdict, verdicts } from '@/lib/describe';
 import { keepDraft, readDraft } from '@/lib/drafts';
@@ -24,6 +25,8 @@ const NOTE_MAX = 2000;
 
 /** Closes a cleared incident with a log entry that is already written, so the operator edits instead of typing. */
 export function ResolvePopup({ open, onOpenChange, draft, draftName, verdict: current, onResolve }: Props) {
+  // It follows the facts until the operator edits it, then it is theirs.
+  const [edited, setEdited] = useState(() => readDraft(draftName));
   const save = (form: FormData) => {
     const note = String(form.get('note') ?? '').trim();
     const verdict = form.get('verdict');
@@ -41,8 +44,11 @@ export function ResolvePopup({ open, onOpenChange, draft, draftName, verdict: cu
         <TextArea
           label="Log entry"
           name="note"
-          defaultValue={readDraft(draftName) ?? draft}
-          onChange={(event) => keepDraft(draftName, event.target.value)}
+          value={edited ?? draft}
+          onChange={(event) => {
+            setEdited(event.target.value);
+            keepDraft(draftName, event.target.value);
+          }}
           rows={5}
           maxLength={NOTE_MAX}
           onKeyDown={(event) => {

@@ -38,3 +38,8 @@
 .counts {
   gap: var(--space-3);
 }
+
+/* A date, a time and whose it is, on one line. */
+.table thead th:last-child {
+  width: 38%;
+}
