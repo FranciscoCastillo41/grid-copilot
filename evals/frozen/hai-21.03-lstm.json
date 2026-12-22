@@ -1,0 +1,80 @@
+{
+  "protocol": "ADR 0025",
+  "source_run_id": "hai-21.03-lstm-20261221T215442Z",
+  "git_sha": "d024dd468ecf45b55bb75fa5f9e4f9e7e0782bf7",
+  "dataset_version": "21.03",
+  "validation_splits": [
+    "test2",
+    "test4"
+  ],
+  "choices": {
+    "pca": {
+      "name": "pca",
+      "rule": {
+        "kind": "single",
+        "detector": "pca",
+        "k": 0.7937005259840997
+      },
+      "blend_line": null,
+      "val_f1": 0.5465403128391315,
+      "val_f1_guarded": 0.5401124298043679,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "lstm_ae_small_worst_tag": {
+      "name": "lstm_ae_small_worst_tag",
+      "rule": {
+        "kind": "single",
+        "detector": "lstm_ae_small_worst_tag",
+        "k": 1.1040895136738123
+      },
+      "blend_line": null,
+      "val_f1": 0.3926032684917948,
+      "val_f1_guarded": 0.39189887375566995,
+      "val_false_alarms_per_day": 0.29585393581613223,
+      "feasible": true
+    },
+    "lstm_ae_small_window_mean": {
+      "name": "lstm_ae_small_window_mean",
+      "rule": {
+        "kind": "single",
+        "detector": "lstm_ae_small_window_mean",
+        "k": 1.2324997052516187
+      },
+      "blend_line": null,
+      "val_f1": 0.4906585135522776,
+      "val_f1_guarded": 0.43546439513742524,
+      "val_false_alarms_per_day": 0.5917078716322645,
+      "feasible": true
+    },
+    "lstm_ae_large_worst_tag": {
+      "name": "lstm_ae_large_worst_tag",
+      "rule": {
+        "kind": "single",
+        "detector": "lstm_ae_large_worst_tag",
+        "k": 1.1665290395761163
+      },
+      "blend_line": null,
+      "val_f1": 0.45186578542723754,
+      "val_f1_guarded": 0.4255342491821602,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "lstm_ae_large_window_mean": {
+      "name": "lstm_ae_large_window_mean",
+      "rule": {
+        "kind": "single",
+        "detector": "lstm_ae_large_window_mean",
+        "k": 1.3758445349152284
+      },
+      "blend_line": null,
+      "val_f1": 0.5564842578475677,
+      "val_f1_guarded": 0.5436171427481902,
+      "val_false_alarms_per_day": 0.5917078716322645,
+      "feasible": true
+    }
+  },
+  "best_fusion": "lstm_ae_large_window_mean",
+  "champion": "pca",
+  "champion_reason": "lstm_ae_large_window_mean does not beat PCA by the ADR 0007 rule on held-out"
+}

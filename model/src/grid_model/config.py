@@ -136,6 +136,24 @@ class GraphConfig(_Strict):
     hub_links: list[tuple[str, str]] = Field(description="Process hub-hub connections, e.g. P1-P4")
 
 
+class LSTMAutoencoderConfig(_Strict):
+    """ADR 0025: causal LSTM autoencoder. Training as `CNNConfig`."""
+
+    kind: Literal["lstm_ae"] = "lstm_ae"
+    window: int = Field(ge=2, description="Seconds rebuilt per score, ending at the scored second")
+    hidden: int = Field(ge=1, description="Width of the encoder and decoder LSTMs")
+    latent: int = Field(ge=1, description="Width of the bottleneck between them")
+    score: Literal["worst_tag", "window_mean"] = Field(
+        description="Worst tag's error on the newest second, or root mean squared error of the whole window"
+    )
+    epochs: int = Field(ge=1)
+    batch_size: int = Field(ge=1)
+    learning_rate: float = Field(gt=0.0)
+    train_stride: int = Field(ge=1, description="Use every n-th window for training (stride 1 at scoring)")
+    patience: int = Field(ge=1, description="Early stopping on train-tail loss")
+    threads: int = Field(ge=1)
+
+
 ModelConfig = Annotated[
     ZScoreConfig
     | PCAConfig
@@ -144,7 +162,8 @@ ModelConfig = Annotated[
     | SubsystemConfig
     | PhysicsConfig
     | DriftConfig
-    | GraphConfig,
+    | GraphConfig
+    | LSTMAutoencoderConfig,
     Field(discriminator="kind"),
 ]
 

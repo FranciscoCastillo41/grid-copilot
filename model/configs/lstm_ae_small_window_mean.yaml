@@ -1,0 +1,25 @@
+# ADR 0025: LSTM autoencoder challenger. Hyperparameters are fixed in the ADR.
+name: lstm_ae_small_window_mean
+seed: 7
+dataset_version: "21.03"
+data:
+  root: data/processed/hai/21.03
+  train_splits: [train1, train2, train3]
+  test_splits: [test1, test2, test3, test4, test5]
+  val_fraction: 0.15
+  purge_seconds: 60
+scoring:
+  smooth_seconds: 10
+  target_false_alarms_per_day: 1.0
+model:
+  kind: lstm_ae
+  window: 60
+  hidden: 64
+  latent: 16
+  score: window_mean
+  epochs: 40
+  batch_size: 256
+  learning_rate: 0.001
+  train_stride: 10
+  patience: 3
+  threads: 4

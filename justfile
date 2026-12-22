@@ -224,6 +224,16 @@ eval-graph:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals graph configs/hai-21.03-graph.yaml
 
+# ADR 0025: four LSTM autoencoder versions; choose on 21.03 validation, freeze, read held-out once (fourth look) vs PCA.
+eval-lstm:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    cd evals && uv run evals challenger configs/hai-21.03-lstm.yaml
+
+# ADR 0025 item 6: retrain the declared LSTM autoencoder with 3 seeds, scored on validation only.
+eval-lstm-seeds:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    cd evals && uv run evals challenger-seeds configs/hai-21.03-lstm.yaml evals/frozen/hai-21.03-lstm.json
+
 # ADR 0016 item 5: the graph detector's final exam on HAI 20.07 (never read by this project), run ONCE and only
 # after Francisco says go. Fetches 20.07 (plain git), ingests it, retrains pca and graph, applies the committed
 # frozen parameters, reads exam labels once. Refuses to run on a dirty tree or a second time.
