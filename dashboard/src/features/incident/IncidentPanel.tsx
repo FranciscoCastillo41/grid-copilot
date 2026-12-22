@@ -22,6 +22,7 @@ type Props = {
   headingRef: Ref<HTMLHeadingElement>;
   trendRef: Ref<HTMLHeadingElement>;
   actions: ReactNode;
+  onOpenTag: (tag: string) => void;
 };
 
 const PRIORITY = { high: 'HIGH', low: 'LOW' } as const;
@@ -37,7 +38,7 @@ const states = (incident: Schemas['Incident']) =>
 
 /** One incident: what happened, where, and what has been done about it (DESIGN.md 8.3). */
 export function IncidentPanel(props: Props) {
-  const { incident, tags, now, warning, headingRef, trendRef, actions } = props;
+  const { incident, tags, now, warning, headingRef, trendRef, actions, onOpenTag } = props;
   const tag = topTag(incident);
   const readings = incident.evidence?.top_tags ?? [];
   const at = readingsAt(incident);
@@ -78,7 +79,7 @@ export function IncidentPanel(props: Props) {
         <section>
           <h3 className={styles.heading}>Where</h3>
           {at !== null && readings.length > 0 ? (
-            <TagReadings readings={readings} at={at} tags={tags} />
+            <TagReadings readings={readings} at={at} tags={tags} onOpen={onOpenTag} />
           ) : (
             <Message>The detector had no score at that second, so no tag stands out.</Message>
           )}

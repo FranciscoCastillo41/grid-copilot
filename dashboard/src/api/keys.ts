@@ -10,6 +10,10 @@ export const keys = {
   plants: ['plants'] as const,
   tags: (plant: string) => ['plants', plant, 'tags'] as const,
   history: (plant: string, incident: string) => ['plants', plant, 'history', incident] as const,
+  tagHistory: (plant: string, tag: string, span: string, until: number | null) =>
+    ['plants', plant, 'history', 'tag', tag, span, until] as const,
+  readings: (plant: string, tag: string, until: number | null) =>
+    ['plants', plant, 'history', 'readings', tag, until] as const,
   stream: ['stream'] as const,
   action: ['action'] as const,
 };

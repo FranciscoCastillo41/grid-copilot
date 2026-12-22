@@ -1,0 +1,9 @@
+/* Up and down still scrolls the page under a finger; sideways moves the trend. */
+.plot {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.plot:active {
+  cursor: grabbing;
+}

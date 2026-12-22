@@ -2,11 +2,10 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode, Ref } from 'react';
 import type { components } from '@/gen/alerts-api';
 import type { Silence } from '@/lib/freshness';
-import { formatClock, formatDateTime } from '@/lib/time';
 import { Failure } from '@/ui/Failure';
 import { Panel } from '@/ui/Panel';
+import { SilenceBanner } from '@/ui/SilenceBanner';
 import { Skeleton } from '@/ui/Skeleton';
-import { StaleBanner } from '@/ui/StaleBanner';
 import { IncidentPanel } from './IncidentPanel';
 
 type Schemas = components['schemas'];
@@ -21,11 +20,12 @@ type Props = {
   headingRef: Ref<HTMLHeadingElement>;
   trendRef: Ref<HTMLHeadingElement>;
   actions: ReactNode;
+  onOpenTag: (tag: string) => void;
 };
 
 /** The selected incident, with a warning when its data or the live feed has stopped. */
 export function IncidentPane(props: Props) {
-  const { incident, query, tags, clocks, silence, headingRef, trendRef, actions } = props;
+  const { incident, query, tags, clocks, silence, headingRef, trendRef, actions, onOpenTag } = props;
   if (!incident) {
     return (
       <Panel title="Incident">
@@ -41,28 +41,18 @@ export function IncidentPane(props: Props) {
       </Panel>
     );
   }
-  const warning =
-    silence === null ? null : silence.kind === 'plant' ? (
-      <StaleBanner
-        what={`No data from ${incident.plant}`}
-        detail={
-          silence.since === null
-            ? 'None has arrived yet.'
-            : `Since ${formatDateTime(silence.since)}, plant time.`
-        }
-      />
-    ) : (
-      <StaleBanner what="This incident is not updating" detail={`Since ${formatClock(silence.since)}.`} />
-    );
   return (
     <IncidentPanel
       incident={incident}
       tags={tags.get(incident.plant)}
       now={silence === null ? (clocks.get(incident.plant) ?? null) : null}
-      warning={warning}
+      warning={
+        silence ? <SilenceBanner silence={silence} plant={incident.plant} what="This incident" /> : null
+      }
       headingRef={headingRef}
       trendRef={trendRef}
       actions={actions}
+      onOpenTag={onOpenTag}
     />
   );
 }

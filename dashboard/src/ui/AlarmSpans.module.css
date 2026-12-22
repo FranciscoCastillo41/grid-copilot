@@ -8,6 +8,8 @@
   --alarm: var(--text-tertiary);
 
   position: absolute;
+  /* One that has just started still shows its whole glyph. */
+  left: min(var(--from), 100% - var(--density-glyph-alarm));
   display: flex;
   align-items: center;
   height: 100%;

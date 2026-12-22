@@ -3,7 +3,12 @@ import { formatDuration } from './time';
 
 type Schemas = components['schemas'];
 type Incident = Schemas['Incident'];
-type Reading = NonNullable<Schemas['Evidence']['top_tags']>[number];
+/** From an alert's evidence, or a tag of the plant with a reading of its own. */
+type ReadingAgainstNormal = {
+  value?: number | null | undefined;
+  normal_mean?: number | null | undefined;
+  normal_std?: number | null | undefined;
+};
 
 /** What happened, in one or two sentences, from the alert's own numbers. */
 export function whatHappened(incident: Incident, now: number | null): string {
@@ -30,6 +35,16 @@ export function whatHappened(incident: Incident, now: number | null): string {
 /** Half-width of the normal band drawn for a tag, in its training standard deviations. */
 const NORMAL_BAND_SIGMAS = 2;
 
+/** Where a tag normally is; null when the model never saw it move. */
+export function normalBand(
+  mean: number | null | undefined,
+  std: number | null | undefined,
+): { low: number; high: number } | null {
+  if (mean == null || !std) return null;
+  const half = NORMAL_BAND_SIGMAS * std;
+  return { low: mean - half, high: mean + half };
+}
+
 export type Deviation = { sigmas: number; low: number; high: number; inBand: boolean };
 
 /** Where a reading sits against its own normal band; null when the alert carries no reading or band (before 1.1). */
@@ -37,15 +52,14 @@ export function deviation({
   value,
   normal_mean,
   normal_std,
-}: Reading): (Deviation & { value: number }) | null {
-  if (value === undefined || normal_mean === undefined || !normal_std) return null;
+}: ReadingAgainstNormal): (Deviation & { value: number }) | null {
+  const band = normalBand(normal_mean, normal_std);
+  if (value == null || normal_mean == null || !normal_std || !band) return null;
   const sigmas = (value - normal_mean) / normal_std;
-  const half = NORMAL_BAND_SIGMAS * normal_std;
   return {
     value,
     sigmas,
-    low: normal_mean - half,
-    high: normal_mean + half,
+    ...band,
     inBand: Math.abs(sigmas) <= NORMAL_BAND_SIGMAS,
   };
 }

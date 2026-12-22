@@ -1,5 +1,5 @@
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
-import type { RefObject } from 'react';
+import { type RefObject, useState } from 'react';
 import type { IncidentAction } from '@/api/actions';
 import { streamQuery } from '@/api/stream';
 import type { useFeed } from '@/features/alerts-feed/useFeed';
@@ -24,15 +24,21 @@ type Props = {
   onPopup: (popup: PopupName | null) => void;
   onRecord: (action: (operator: string) => IncidentAction) => void;
   onSelect: (id: string) => void;
+  onOpenTag: (plant: string, tag: string) => void;
 };
 
 /** The selected incident and, beside it, the copilot. */
 export function Detail(props: Props) {
-  const { incident, query, feed, operator, popup, headings, onPopup, onRecord, onSelect } = props;
+  const { incident, query, feed, operator, popup, headings, onPopup, onRecord, onSelect, onOpenTag } = props;
   const { data: stream } = useQuery(streamQuery);
   const silence = incident ? silenceOf(incident.plant, feed, stream) : null;
+  // Once it has slid in it stays put: coming back to it from a tag is instant.
+  const [arriving, setArriving] = useState(true);
   return (
-    <div className={styles.detail}>
+    <div
+      className={`${styles.detail} ${arriving ? styles.arriving : ''}`}
+      onAnimationEnd={(event) => event.target === event.currentTarget && setArriving(false)}
+    >
       <PaneBoundary name="Incident" key={incident?.id}>
         <IncidentPane
           incident={incident}
@@ -42,6 +48,7 @@ export function Detail(props: Props) {
           silence={silence}
           headingRef={headings.incident}
           trendRef={headings.trend}
+          onOpenTag={(tag) => incident && onOpenTag(incident.plant, tag)}
           actions={
             incident ? (
               <IncidentActions

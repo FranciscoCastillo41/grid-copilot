@@ -1,0 +1,33 @@
+.heading {
+  margin: 0 0 var(--space-1);
+  color: var(--text-secondary);
+  font: var(--font-weight-medium) var(--type-small-size) / var(--type-small-line) var(--font-family-sans);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  height: var(--density-row-compact);
+  padding: 0;
+  font-weight: var(--font-weight-regular);
+  text-align: right;
+}
+
+.table thead th {
+  color: var(--text-tertiary);
+  font-size: var(--type-micro-size);
+  font-weight: var(--type-micro-weight);
+  line-height: var(--type-micro-line);
+}
+
+.table th:first-child {
+  text-align: left;
+}
+
+.table td:last-child {
+  color: var(--text-secondary);
+}

@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { NOW } from '../../mocks/data';
 import type { Scenario } from '../../mocks/handlers';
 import { open } from '../open';
 
@@ -16,6 +17,15 @@ async function toTrend(page: Page): Promise<void> {
   await page.locator('table').getByText('Measured flowrate of the return water tank').waitFor();
   await page.getByText('Opened, low').waitFor();
   await page.keyboard.press('l');
+}
+
+/** The chart is drawn a moment after its frame, and the numbers under it come on their own. */
+async function toTag(page: Page): Promise<void> {
+  await page
+    .getByRole('img', { name: / went from / })
+    .locator('canvas')
+    .waitFor();
+  await page.getByRole('columnheader', { name: 'Off by' }).waitFor();
 }
 
 const FIRST = '/?incident=000000000000000000000069';
@@ -183,6 +193,52 @@ const screens: readonly Screen[] = [
     url: FIRST,
     ready: 'The service holds no readings for this plant yet. They start again after each restart.',
     act: toTrend,
+  },
+  {
+    name: 'tag',
+    scenario: 'shift',
+    url: `${FIRST}&tag=hai-01/P1_FT03`,
+    ready: '20 Dec 2026, 10:09:56',
+    act: toTag,
+  },
+  {
+    name: 'tag-earlier',
+    scenario: 'shift',
+    url: `/?tag=hai-01/P1_FT03&span=10m&until=${NOW - 90 * 60_000}`,
+    ready: '20 Dec 2026, 10:09:56',
+    act: toTag,
+  },
+  {
+    name: 'tag-stale',
+    scenario: 'stale',
+    url: '/?tag=hai-02/P3_LIT01&span=4h',
+    ready: 'Since 21 Dec 2026, 14:26:56, plant time.',
+    act: toTag,
+  },
+  {
+    name: 'tag-loading',
+    scenario: 'trend-loading',
+    url: '/?tag=hai-01/P1_FT03',
+    ready: '20 Dec 2026, 10:09:56',
+    act: async (page) => {
+      // Skeletons wait before they show.
+      await expect(page.getByRole('status', { name: 'Loading readings' })).toBeVisible();
+      await expect(page.getByRole('status', { name: 'Loading trend' })).toBeVisible();
+    },
+  },
+  {
+    name: 'tag-down',
+    scenario: 'trend-down',
+    url: '/?tag=hai-01/P1_FT03',
+    ready: 'The trend could not be loaded',
+    act: (page) => page.getByText('The readings could not be loaded').waitFor(),
+  },
+  {
+    name: 'tag-restarted',
+    scenario: 'restarted',
+    url: '/?tag=hai-01/P1_FT03',
+    ready: 'The service holds no readings for this plant yet. They start again after each restart.',
+    act: (page) => page.getByText('No readings are held for this minute.').waitFor(),
   },
   { name: 'help', scenario: 'shift', ready: 'Data ended', act: (page) => page.keyboard.press('?') },
 ];

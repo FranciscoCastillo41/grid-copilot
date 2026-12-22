@@ -2,8 +2,10 @@ import type { RefObject } from 'react';
 import type { IncidentAction } from '@/api/actions';
 import type { Message } from '@/features/copilot/CopilotPane';
 import type { components } from '@/gen/alerts-api';
+import { topTag } from '@/lib/incidents';
 import { setPreferences } from '@/lib/preferences';
 import type { Command } from '@/lib/shortcuts';
+import type { TagWindow } from '@/lib/tagWindow';
 
 export type PopupName = 'verdict' | 'resolve' | Message;
 type Options = {
@@ -15,6 +17,12 @@ type Options = {
   step: (by: 1 | -1) => void;
   toNextNew: () => void;
   onOpen: () => void;
+  onTopTag: () => void;
+  /** Moves the open tag's trend. */
+  onMove: (direction: 1 | -1) => void;
+  onWindow: (window: Partial<TagWindow>) => void;
+  /** Esc: closes the tag, then the alarm. */
+  onClose: () => void;
   onDeselect: () => void;
   onShowAll: () => void;
   onRecord: (action: (operator: string) => IncidentAction) => void;
@@ -23,8 +31,10 @@ type Options = {
 };
 
 /** The commands that have nothing to act on now. */
-export function unavailableCommands(incident: Options['incident']): ReadonlySet<Command> {
+export function unavailableCommands(incident: Options['incident'], tagOpen: boolean): ReadonlySet<Command> {
   return new Set<Command>([
+    ...(tagOpen ? [] : (['earlier', 'later', 'latest', 'span10m', 'span1h', 'span4h'] as const)),
+    ...(incident && topTag(incident) ? [] : (['topTag'] as const)),
     ...(incident ? [] : (['verdict', 'trend', 'copilot', 'fieldMessage', 'securityPack'] as const)),
     ...(incident?.status === 'open' ? [] : (['acknowledge'] as const)),
     ...(incident?.status === 'cleared' ? [] : (['resolve'] as const)),
@@ -45,7 +55,9 @@ export function commands(options: Options): Record<Command, () => void> {
     nextNew: options.toNextNew,
     open: options.onOpen,
     close: () =>
-      document.activeElement === headings.incident.current ? headings.incident.current?.blur() : onDeselect(),
+      document.activeElement === headings.incident.current
+        ? headings.incident.current?.blur()
+        : options.onClose(),
     acknowledge: () => {
       if (incident?.status === 'open')
         onRecord((operator) => ({ kind: 'ack', incident, body: { operator } }));
@@ -57,6 +69,13 @@ export function commands(options: Options): Record<Command, () => void> {
       // Focus alone stops scrolling once the heading shows, with the charts still out of sight.
       headings.trend.current?.scrollIntoView({ block: 'start' });
     },
+    topTag: options.onTopTag,
+    earlier: () => options.onMove(-1),
+    later: () => options.onMove(1),
+    latest: () => options.onWindow({ until: null }),
+    span10m: () => options.onWindow({ span: '10m' }),
+    span1h: () => options.onWindow({ span: '1h' }),
+    span4h: () => options.onWindow({ span: '4h' }),
     copilot: () => headings.copilot.current?.focus(),
     fieldMessage: popup('fieldMessage'),
     securityPack: popup('securityPack'),

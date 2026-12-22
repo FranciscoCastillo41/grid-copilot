@@ -26,6 +26,10 @@
   color: var(--text-secondary);
 }
 
+.quiet:disabled {
+  border-color: transparent;
+}
+
 .button:hover:not(:disabled) {
   background: var(--bg-hover);
 }

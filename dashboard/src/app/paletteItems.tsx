@@ -16,6 +16,7 @@ type Options = {
   onSelect: (id: string) => void;
   onView: (view: SectionKey) => void;
   onPlant: (plant: string) => void;
+  onTag: (plant: string, tag: string) => void;
   onSetName: () => void;
 };
 
@@ -26,9 +27,10 @@ const VIEWS = {
   resolved: 'Resolved alarms',
 } as const;
 
-/** Everything the command palette can do: every shortcut, view, active alarm and plant (DESIGN.md 8.6). */
+/** Everything the command palette can do: every shortcut, view, active alarm, tag and plant (DESIGN.md 8.6). */
 export function paletteItems(options: Options): PaletteItem[] {
-  const { handlers, unavailable, incidents, plants, tags, onSelect, onView, onPlant, onSetName } = options;
+  const { handlers, unavailable, incidents, plants, tags, onSelect, onView, onPlant, onTag, onSetName } =
+    options;
   const commands = (Object.keys(shortcuts) as Command[]).filter(
     (command) => command !== 'palette' && !unavailable.has(command),
   );
@@ -64,6 +66,17 @@ export function paletteItems(options: Options): PaletteItem[] {
         run: () => onSelect(incident.id),
       };
     }),
+    ...[...tags].flatMap(([plant, known]) =>
+      [...known.values()].map(
+        ({ tag, description }): PaletteItem => ({
+          id: `tag ${plant}/${tag}`,
+          group: 'Tags',
+          label: `${tag} ${description ?? ''}`,
+          detail: `${plant} · ${processName(tag)}`,
+          run: () => onTag(plant, tag),
+        }),
+      ),
+    ),
     ...plants.map(
       ({ id }): PaletteItem => ({
         id: `plant ${id}`,

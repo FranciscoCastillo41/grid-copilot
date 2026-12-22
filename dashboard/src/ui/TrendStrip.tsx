@@ -5,19 +5,20 @@ import { density } from '@/gen/tokens';
 import { formatValue } from '@/lib/format';
 import { whenIdle } from '@/lib/idle';
 import { formatClock } from '@/lib/time';
-import { isolated, labelledMarks, type Strip, scaleOf } from '@/lib/trend';
+import { isolated, labelledMarks, type Span, type Strip, scaleOf } from '@/lib/trend';
 import styles from './TrendStrip.module.css';
 import { usePreferences } from './usePreferences';
 
-type Span = { from: number; to: number };
 type Props = {
   strip: Strip;
   /** When each step begins, plant time in ms. */
   times: readonly number[];
   range: Span;
-  /** The alarm's window, shaded. */
-  shaded: Span;
+  /** Each alarm's window, shaded. The same list until one changes. */
+  shaded: readonly Span[];
   label: string;
+  /** The one chart of a view, not one strip of a stack. */
+  tall?: boolean;
   /** Only the lowest strip of a stack writes the times. */
   showTimes: boolean;
   /** The step marked, whichever strip or key points at it. */
@@ -37,7 +38,8 @@ const dataOf = (times: readonly number[], { min, max }: Strip): UPlot.AlignedDat
 
 /** One quantity over time against what is normal for it, on canvas (DESIGN.md 8.4). */
 export function TrendStrip(props: Props) {
-  const { strip, times, range, shaded, label, showTimes, pointed, onPoint } = props;
+  const { strip, times, range, shaded, label, showTimes, tall = false, pointed, onPoint } = props;
+  const height = density[tall ? 'chart.tall' : 'chart.strip'];
   const { theme } = usePreferences();
   const box = useRef<HTMLDivElement>(null);
   const plot = useRef<UPlot | null>(null);
@@ -48,15 +50,18 @@ export function TrendStrip(props: Props) {
     const y = (value: number) => valToPos(value, 'y', true);
     ctx.save();
     ctx.fillStyle = colour('--bg-selected');
-    ctx.fillRect(x(shaded.from), bbox.top, x(shaded.to) - x(shaded.from), bbox.height);
+    for (const { from, to } of shaded) ctx.fillRect(x(from), bbox.top, x(to) - x(from), bbox.height);
     if (strip.band) {
       const top = y(strip.band.high);
       ctx.fillStyle = colour('--range-normal');
       ctx.fillRect(bbox.left, top, bbox.width, y(strip.band.low) - top);
     }
     ctx.fillStyle = colour('--border-strong');
-    // The band covers the shading, so the alarm's start and end are ruled through both.
-    for (const ms of [shaded.from, shaded.to]) ctx.fillRect(x(ms), bbox.top, devicePixelRatio, bbox.height);
+    // The band covers the shading, so an alarm's start and end are ruled through both.
+    // One that began before the time shown has no start to rule.
+    for (const ms of shaded.flatMap(({ from, to }) => [from, to])) {
+      if (ms >= range.from && ms <= range.to) ctx.fillRect(x(ms), bbox.top, devicePixelRatio, bbox.height);
+    }
     ctx.restore();
   });
   const drawAlarmLine = useEffectEvent(({ ctx, bbox, valToPos }: UPlot, style: CSSStyleDeclaration) => {
@@ -99,7 +104,7 @@ export function TrendStrip(props: Props) {
     const chart = new UPlot(
       {
         width: target.clientWidth,
-        height: density['chart.strip'] + (showTimes ? density['chart.times'] : 0),
+        height: height + (showTimes ? density['chart.times'] : 0),
         padding: [0, 0, 0, 0],
         legend: { show: false },
         cursor: { show: false },
@@ -120,7 +125,7 @@ export function TrendStrip(props: Props) {
           {
             ...text,
             size: density['chart.axis'],
-            splits: (_, __, low, high) => ySplits([low, high], digits / density['chart.strip']),
+            splits: (_, __, low, high) => ySplits([low, high], digits / height),
             grid: {
               stroke: () => colour('--border-subtle'),
               width: 1,
@@ -172,7 +177,7 @@ export function TrendStrip(props: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: another range, window or theme needs a redraw as new readings do
   useEffect(() => {
     plot.current?.setData(dataOf(times, strip));
-  }, [times, strip, range.from, range.to, shaded.from, shaded.to, theme]);
+  }, [times, strip, range.from, range.to, shaded, theme]);
 
   const place = pointed === null ? undefined : times[pointed];
   const share = place === undefined ? null : (place - range.from) / (range.to - range.from);
@@ -186,7 +191,7 @@ export function TrendStrip(props: Props) {
   return (
     <div
       ref={box}
-      className={`${styles.strip} ${showTimes ? styles.withTimes : ''}`}
+      className={`${styles.strip} ${tall ? styles.tall : ''} ${showTimes ? styles.withTimes : ''}`}
       role="img"
       aria-label={label}
       onPointerMove={onPointerMove}

@@ -143,7 +143,7 @@ priority (for example a P3) is a contract change (`alert.v1` severity) and needs
 | `type.prose` | 14 / 22 | The copilot's explanation and other paragraphs, max 72 characters per line. |
 | `type.title` | 15 / 22, semibold | Panel titles. |
 | `type.heading` | 20 / 28, semibold | The incident's title, or a page heading: one per view. |
-| `type.kpi` | 28 / 34, medium | Level 1 overview numbers only. |
+| `type.kpi` | 28 / 34, medium | Level 1 overview numbers, and the reading in the tag view (8.13). |
 
 Every number uses tabular figures (`font-variant-numeric: tabular-nums`) so live values do not jitter. Values
 always carry units (`4.21 bar`, `88.0 °C`, `1,204 L/h`), right-aligned in columns. Timestamps: relative for
@@ -176,7 +176,7 @@ A 4px grid. Use the steps, never a value in between.
 | 1 Overview | Fleet | One card per plant: alarm counts by priority (glyph + number), data freshness, KPIs in `type.kpi`. No actions. |
 | 2 Unit | Plant console (default) | Three panes: alert feed (`density.pane.feed`), plant mimic with embedded trends (flex), copilot (`density.pane.copilot`). Left nav at `density.pane.nav`, collapsible to icons. |
 | 3 Detail | Incident / subsystem | Incident panel replaces the mimic; subsystem mimic (P1 to P4) with its trends. |
-| 4 Diagnostic | Tag | One tag: long trend, normal band, alarm line history, raw 1 Hz values. |
+| 4 Diagnostic | Tag | One tag: long trend, normal band, the alarms it stood out in, raw 1 Hz values (8.13). |
 
 The minimum supported viewport is `density.viewport.min`; below it panes stack, nothing is hidden. Opening a
 detail never covers the alert feed: an operator always sees new alarms arrive.
@@ -235,6 +235,7 @@ spinners for anything under 300 ms (show nothing; then a static skeleton).
 | `density.icon.md` | 16px | Icons in headers and buttons. |
 | `density.glyph.alarm` | 16px | Alarm glyph, always this size in rows; may scale up on the mimic, never down. |
 | `density.chart.strip` | 56px | One trend strip (8.4). Four stack in the height of one ordinary chart. |
+| `density.chart.tall` | 200px | The one chart of the tag view (8.13), where the shape is what the operator came for. |
 | `density.chart.axis` | 48px | The space left of a trend for its scale, the same on every strip so their times line up. |
 | `density.chart.times` | 24px | The row of times under the lowest strip. |
 | `density.pane.nav` | 220px | Left navigation. |
@@ -332,7 +333,7 @@ animation of flow, no colour fill for state, no photos or 3D. Clicking an instru
 Opens with ⌘K / Ctrl K from anywhere, in the top third of the screen, `density.pane.palette` wide, `bg.raised`,
 `shadow.overlay`, `radius.lg`, over a transparent scrim that only catches clicks: the alarms
 behind stay readable. One input; results grouped (Go to, Alerts, Plants, Tags, Actions)
-and ranked by the current view; each result shows its shortcut on the right. Fuzzy match, arrow keys and Enter,
+and ranked by the current view, tags only once something is typed; each result shows its shortcut on the right. Fuzzy match, arrow keys and Enter,
 Esc closes and returns focus. Every command in the app is in the palette; the palette is the contract that
 nothing is mouse-only.
 
@@ -347,12 +348,16 @@ input) are handled by that widget's own `onKeyDown`. Shortcuts are single keys w
 | `⌘K` / `Ctrl K` | Command palette |
 | `J` / `K` | Next / previous alert in the feed |
 | `N` | Next new (unacknowledged) alarm |
-| `Enter` | Open the selected alert (moves focus into it) or burst group |
-| `Esc` | Close the top overlay, then the detail |
+| `Enter` | Open the selected alert (moves focus into it) or burst group; with a tag open, go back to the alarm |
+| `Esc` | Close the top overlay, then the tag, then the alarm |
 | `A` | Acknowledge the selected alert |
 | `V` | Record a verdict (real / false alarm) |
 | `R` | Resolve (only once cleared) |
 | `L` | Go to the selected alert's trend: the score and its top tags |
+| `T` | Open the selected alert's top tag in its own view |
+| `,` / `.` | Tag view: look earlier / later by half a screen |
+| `0` | Tag view: follow the newest reading |
+| `1` / `2` / `3` | Tag view: show 10 minutes / 1 hour / 4 hours |
 | `E` | Focus the copilot explanation |
 | `C` | Write a message for the field |
 | `S` | Write a pack for OT security |
@@ -415,6 +420,23 @@ what is not, whose data). Each attack ends with time standing still until the vi
 `border.strong` hairline below; no alarm colours, because it is not an alarm. It is outside the console, so its buttons
 are deliberately not in the keymap or the palette. The feed says "Recording" where it says "Live" elsewhere, and times
 are the testbed's (Korea), so they match the dataset's manual.
+
+### 8.13 Tag view
+
+One tag in place of the incident and the copilot; the feed stays. It opens from a tag's name in **Where**, with `T`, or
+from the palette, and its address holds the tag and the time shown, so it can be sent to a colleague. In order:
+1. The tag and what it measures in `type.heading`, plant and process under it, and a button back to where it was opened.
+2. **The time shown**: 10 minutes, 1 hour or 4 hours, **Earlier**, **Later** and **Latest**. These stay when the trend
+   fails, so a bad window can always be left.
+3. **The reading** in `type.kpi` with the second it was taken, its bar against normal, and how far off it is. Pointing at
+   the trend changes this line; there is no tooltip.
+4. **The trend**, `density.chart.tall` high. It follows the newest reading until the operator goes back, by dragging it
+   or with the buttons, and the line under it always says which: "Following the newest reading" or "Looking back". Every
+   alarm the tag stood out in is shaded and marked under the axis as in 8.4.
+5. **Its alarms**, newest first, with how long each lasted and its verdict; each opens. Beside it **Second by second**:
+   the last minute on screen as numbers.
+
+An alarm behind the tag view is out of sight, so nothing can be recorded about it until the operator goes back.
 
 ## 9. Icons
 
