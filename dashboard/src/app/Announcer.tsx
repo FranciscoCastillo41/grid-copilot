@@ -1,22 +1,24 @@
 import { useEffect, useRef } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { processName, topTag } from '@/lib/incidents';
-import { formatClock } from '@/lib/time';
+import type { PlantTime } from '@/lib/time';
 
 type Incident = components['schemas']['Incident'];
 type Props = {
   /** Undefined until the list has been read. */
   incidents: readonly Incident[] | undefined;
+  /** How a plant's times are written. */
+  times: (plant: string) => PlantTime;
 };
 
 /** Changes when an alarm starts, comes back or becomes more serious; not when somebody acts on it. */
 const occurrence = ({ reopens, severity }: Incident) => `${reopens} ${severity}`;
 
-const sentence = (incident: Incident) =>
-  `${incident.severity} alarm${incident.reopens > 0 ? `, back again (${incident.reopens})` : ''}: ${processName(topTag(incident))}, ${topTag(incident) ?? 'no tag'}, ${incident.plant}, ${formatClock(incident.opened_ts_ms)}.`;
+const sentence = (incident: Incident, time: PlantTime) =>
+  `${incident.severity} alarm${incident.reopens > 0 ? `, back again (${incident.reopens})` : ''}: ${processName(topTag(incident))}, ${topTag(incident) ?? 'no tag'}, ${incident.plant}, ${time.clock(incident.opened_ts_ms)}${time.whose ? `, ${time.whose}` : ''}.`;
 
 /** Reads each new alarm to a screen reader: high ones interrupt, low ones wait. Acknowledging says nothing. */
-export function Announcer({ incidents }: Props) {
+export function Announcer({ incidents, times }: Props) {
   const heard = useRef<Map<string, string> | null>(null);
   const high = useRef<HTMLParagraphElement>(null);
   const low = useRef<HTMLParagraphElement>(null);
@@ -35,10 +37,10 @@ export function Announcer({ incidents }: Props) {
       [high.current, 'high'],
       [low.current, 'low'],
     ] as const) {
-      const said = fresh.filter((i) => i.severity === severity).map(sentence);
+      const said = fresh.filter((i) => i.severity === severity).map((i) => sentence(i, times(i.plant)));
       if (said.length > 0) region.textContent = said.join(' ');
     }
-  }, [incidents]);
+  }, [incidents, times]);
 
   return (
     <div className="visually-hidden">

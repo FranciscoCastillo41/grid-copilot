@@ -1,8 +1,8 @@
 import type { components } from '@/gen/alerts-api';
 import { deviation } from '@/lib/describe';
 import { formatSigma, formatValue } from '@/lib/format';
-import { formatClock } from '@/lib/time';
 import { LinkButton } from '@/ui/LinkButton';
+import { usePlantTime } from '@/ui/plantTime';
 import { ValueBar } from '@/ui/ValueBar';
 import styles from './TagReadings.module.css';
 
@@ -19,13 +19,14 @@ type Props = {
 
 /** The tags furthest from what the detector expected, each against its own normal band. */
 export function TagReadings({ readings, at, tags, onOpen }: Props) {
+  const time = usePlantTime();
   return (
     <table className={styles.table}>
       <thead>
         <tr>
           <th scope="col">Tag</th>
           <th scope="col" className={styles.number}>
-            Reading at {formatClock(at)}
+            Reading at {time.clock(at)}
           </th>
           <th scope="col">Against normal</th>
           <th scope="col" className={styles.number}>

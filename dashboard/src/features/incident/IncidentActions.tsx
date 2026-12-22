@@ -6,6 +6,7 @@ import type { components } from '@/gen/alerts-api';
 import { logEntry } from '@/lib/messages';
 import { shortcuts } from '@/lib/shortcuts';
 import { Button } from '@/ui/Button';
+import { usePlantTime } from '@/ui/plantTime';
 import styles from './IncidentActions.module.css';
 import { ResolvePopup } from './ResolvePopup';
 import { VerdictPopup } from './VerdictPopup';
@@ -19,6 +20,7 @@ type Props = {
 
 /** What can be recorded about this incident now. A step that is not possible yet is not offered. */
 export function IncidentActions({ incident, popup, onPopup, onRecord }: Props) {
+  const time = usePlantTime();
   const { data: full } = useQuery(incidentQuery(incident.id));
   const answer = latestAnswer(full?.events ?? []);
   return (
@@ -33,10 +35,11 @@ export function IncidentActions({ incident, popup, onPopup, onRecord }: Props) {
       ) : null}
       {incident.status === 'cleared' ? (
         <ResolvePopup
+          key={incident.reopens}
           open={popup === 'resolve'}
           onOpenChange={(open) => onPopup(open ? 'resolve' : null)}
           draftName={`resolve ${incident.id} ${incident.reopens}`}
-          draft={logEntry(incident, answer.kind === 'answer' ? answer : null)}
+          draft={logEntry(incident, answer.kind === 'answer' ? answer : null, time)}
           verdict={incident.verdict}
           onResolve={(body) =>
             onRecord((operator) => ({ kind: 'resolve', incident, body: { ...body, operator } }))

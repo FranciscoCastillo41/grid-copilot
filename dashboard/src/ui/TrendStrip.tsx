@@ -4,8 +4,8 @@ import UPlot from 'uplot';
 import { density } from '@/gen/tokens';
 import { formatValue } from '@/lib/format';
 import { whenIdle } from '@/lib/idle';
-import { formatClock } from '@/lib/time';
 import { isolated, labelledMarks, type Span, type Strip, scaleOf } from '@/lib/trend';
+import { usePlantTime } from './plantTime';
 import styles from './TrendStrip.module.css';
 import { usePreferences } from './usePreferences';
 
@@ -28,7 +28,6 @@ type Props = {
 };
 
 const seconds = (ms: number) => ms / 1000;
-const hoursAndMinutes = (s: number) => formatClock(s * 1000).slice(0, 5);
 
 const dataOf = (times: readonly number[], { min, max }: Strip): UPlot.AlignedData => [
   times.map(seconds),
@@ -41,6 +40,7 @@ export function TrendStrip(props: Props) {
   const { strip, times, range, shaded, label, showTimes, tall = false, pointed, onPoint } = props;
   const height = density[tall ? 'chart.tall' : 'chart.strip'];
   const { theme } = usePreferences();
+  const time = usePlantTime();
   const box = useRef<HTMLDivElement>(null);
   const plot = useRef<UPlot | null>(null);
 
@@ -81,6 +81,7 @@ export function TrendStrip(props: Props) {
   const ySplits = useEffectEvent((scale: readonly [number, number], share: number) =>
     labelledMarks(strip, scale, share),
   );
+  const hoursAndMinutes = useEffectEvent((s: number) => time.clock(s * 1000).slice(0, 5));
   const isAlarmLine = useEffectEvent((value: number) => value === strip.line);
   const alone = useEffectEvent(() => isolated(strip));
   const firstData = useEffectEvent(() => dataOf(times, strip));
@@ -178,6 +179,11 @@ export function TrendStrip(props: Props) {
   useEffect(() => {
     plot.current?.setData(dataOf(times, strip));
   }, [times, strip, range.from, range.to, shaded, theme]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: uPlot keeps the times it wrote until told to work them out again
+  useEffect(() => {
+    plot.current?.redraw(false, true);
+  }, [time]);
 
   const place = pointed === null ? undefined : times[pointed];
   const share = place === undefined ? null : (place - range.from) / (range.to - range.from);

@@ -5,9 +5,10 @@ import { incidentQuery } from '@/api/incidents';
 import type { components } from '@/gen/alerts-api';
 import type { Silence } from '@/lib/freshness';
 import { fieldMessage, securityPack } from '@/lib/messages';
-import { formatClock } from '@/lib/time';
+import type { PlantTime } from '@/lib/time';
 import { Failure } from '@/ui/Failure';
 import { Panel } from '@/ui/Panel';
+import { usePlantTime } from '@/ui/plantTime';
 import { Skeleton } from '@/ui/Skeleton';
 import styles from './CopilotPane.module.css';
 import { ExplanationView } from './ExplanationView';
@@ -31,11 +32,11 @@ type Props = {
 const NO_TAGS: ReadonlyMap<string, Schemas['Tag']> = new Map();
 
 /** Who wrote it and when. The fallback is written by code, so no model is credited with it. */
-function advisory(answer: CopilotAnswer): string {
+function advisory(answer: CopilotAnswer, time: PlantTime): string {
   if (answer.kind !== 'answer') return 'Advisory';
   const { kind, models } = answer.explanation.generator;
   const model = kind === 'llm' && models.explainer ? `${models.explainer}, ` : '';
-  return `Advisory · ${model}${formatClock(answer.at)}`;
+  return `Advisory · ${model}${time.clock(answer.at)}`;
 }
 
 function whyNoAnswer(
@@ -62,6 +63,7 @@ export function CopilotPane({
   onSelect,
   headingRef,
 }: Props) {
+  const time = usePlantTime();
   const read = useQuery(incidentQuery(incident.id));
   const answer = latestAnswer(read.data?.events ?? []);
   const facts = {
@@ -70,9 +72,10 @@ export function CopilotPane({
     answer: answer.kind === 'answer' ? answer : null,
     silence,
     operator,
+    time,
   };
   return (
-    <Panel title="Copilot" titleRef={headingRef} meta={advisory(answer)}>
+    <Panel title="Copilot" titleRef={headingRef} meta={advisory(answer, time)}>
       <div className={styles.body}>
         {read.isPending ? (
           <Skeleton rows={4} label="Loading explanation" />

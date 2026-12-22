@@ -6,6 +6,7 @@ import type { TrendMover } from '@/features/tag/TagTrend';
 import { TagView } from '@/features/tag/TagView';
 import { silenceOf } from '@/lib/freshness';
 import type { TagWindow } from '@/lib/tagWindow';
+import { PlantTimeContext } from '@/ui/plantTime';
 import { Front } from './Front';
 
 type Props = {
@@ -25,19 +26,21 @@ type Props = {
 export function TagDetail({ tag, window, feed, mover, back, ...on }: Props) {
   const { data: stream } = useQuery(streamQuery);
   return (
-    <Front name="Tag">
-      <TagView
-        plant={tag.plant}
-        tag={tag.name}
-        plants={feed.plants}
-        incidents={feed.incidents}
-        clock={feed.clocks.get(tag.plant) ?? null}
-        silence={silenceOf(tag.plant, feed, stream)}
-        mover={mover}
-        window={window}
-        back={back}
-        {...on}
-      />
-    </Front>
+    <PlantTimeContext value={feed.times(tag.plant)}>
+      <Front name="Tag">
+        <TagView
+          plant={tag.plant}
+          tag={tag.name}
+          plants={feed.plants}
+          incidents={feed.incidents}
+          clock={feed.clocks.get(tag.plant) ?? null}
+          silence={silenceOf(tag.plant, feed, stream)}
+          mover={mover}
+          window={window}
+          back={back}
+          {...on}
+        />
+      </Front>
+    </PlantTimeContext>
   );
 }

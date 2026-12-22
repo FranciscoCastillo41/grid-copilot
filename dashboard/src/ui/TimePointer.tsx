@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react';
-import { formatClock } from '@/lib/time';
 import { readingAt, type Strip } from '@/lib/trend';
+import { usePlantTime } from './plantTime';
 import styles from './TimePointer.module.css';
 
 type Props = {
@@ -16,6 +16,7 @@ const MINUTE = 60_000;
 
 /** The line under the strips: says which second is pointed at, and moves it from the keyboard. */
 export function TimePointer({ strips, times, pointed, onPoint, children }: Props) {
+  const time = usePlantTime();
   const last = times.length - 1;
   const at = times[pointed ?? last];
   const [first = 0, second = first + MINUTE] = times;
@@ -49,12 +50,12 @@ export function TimePointer({ strips, times, pointed, onPoint, children }: Props
       aria-valuemax={last}
       aria-valuenow={pointed ?? last}
       aria-valuetext={[
-        at === undefined ? 'No readings' : formatClock(at),
+        at === undefined ? 'No readings' : time.clock(at),
         ...strips.map((strip) => `${strip.name} ${readingAt(strip, pointed ?? last) ?? 'no reading'}`),
       ].join(', ')}
       onKeyDown={onKeyDown}
     >
-      {pointed === null || at === undefined ? children : `Readings at ${formatClock(at)}.`}
+      {pointed === null || at === undefined ? children : `Readings at ${time.clock(at)}.`}
     </div>
   );
 }

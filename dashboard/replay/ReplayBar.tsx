@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { formatDateTime, formatDuration } from '@/lib/time';
+import { formatDuration } from '@/lib/time';
 import { Button } from '@/ui/Button';
 import { About } from './About';
 import { attackNotes } from './attacks';
@@ -38,8 +38,8 @@ export function ReplayBar({ player }: { player: Player }) {
     <section className={styles.bar} aria-label="Replay">
       <div className={styles.text}>
         <p className={styles.what}>
-          <strong>Recorded attacks on a test plant, not a live one.</strong> {formatDateTime(at)}, attack{' '}
-          {number} of {player.total}
+          <strong>Recorded attacks on a test plant, not a live one.</strong> {player.time.dateTime(at)}
+          {player.time.whose ? `, ${player.time.whose}` : ''}, attack {number} of {player.total}
         </p>
         <p className={styles.truth}>
           {attackNotes[scene.attack.id]} {progress(state)}

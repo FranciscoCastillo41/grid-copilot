@@ -7,7 +7,8 @@ import { open } from './openConsole';
 const FIRST = '/?incident=000000000000000000000069';
 const BOILER = '/?diagram=hai-01/P1';
 const view = () => within(screen.getByRole('region', { name: 'Plant diagram' }));
-const instrument = (name: RegExp) => screen.findByRole('button', { name });
+/** The first one in a file also waits for the code that draws it, which on a busy machine takes over a second. */
+const instrument = (name: RegExp) => screen.findByRole('button', { name }, { timeout: 3000 });
 
 describe('opening the diagram', () => {
   it('D opens the process of the alarm; Esc goes back to it', async () => {
