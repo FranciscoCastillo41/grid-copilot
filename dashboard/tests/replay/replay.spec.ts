@@ -17,6 +17,10 @@ async function openAtFirstAlarm(page: Page): Promise<void> {
   await page.clock.install({ time: new Date('2026-12-21T12:00:00Z') });
   await page.clock.pauseAt(new Date('2026-12-21T12:00:01Z'));
   await page.goto('./');
+  await playToFirstAlarm(page);
+}
+
+async function playToFirstAlarm(page: Page): Promise<void> {
   await expect(page.getByText('attack 1 of 12')).toBeVisible();
   await page.clock.runFor(9_000);
   await page.getByRole('button', { name: 'Pause' }).click();
@@ -50,16 +54,20 @@ test('a visitor watches an attack, opens the alarm and acknowledges it, with not
   expect(asked.filter((path) => !path.startsWith('/grid-copilot/'))).toEqual([]);
 });
 
-test('a chart that cannot be downloaded leaves the alarm working, and Retry brings it', async ({ page }) => {
+test('a chart that cannot be downloaded leaves the alarm working, and a new page brings it', async ({
+  page,
+}) => {
   let blocked = true;
   await page.route(/TrendStrips-.*\.js$/, (route) => (blocked ? route.abort() : route.continue()));
   await openAtFirstAlarm(page);
   await page.getByRole('button', { name: /P2_VT01/ }).click();
-  const retry = page.getByRole('button', { name: 'Retry' });
-  await settleUntil(page, retry);
+  const reload = page.getByRole('button', { name: 'Reload the page' });
+  await settleUntil(page, reload);
   await expect(page.getByRole('button', { name: 'Acknowledge A' })).toBeEnabled();
   blocked = false;
-  await retry.click();
+  await Promise.all([page.waitForEvent('load'), reload.click()]);
+  // The replay starts over; the alarm that was open is in the address and opens by itself.
+  await playToFirstAlarm(page);
   await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from/ }));
 });
 

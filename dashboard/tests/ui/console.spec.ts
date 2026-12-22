@@ -144,7 +144,8 @@ const screens: readonly Screen[] = [
     ready: 'Readings to 14:30:00.',
     act: async (page) => {
       await toTrend(page);
-      await page.getByRole('img', { name: /^P1_FT03 went from/ }).hover();
+      // One step is about a pixel wide here: well inside one, or rounding decides which reading shows.
+      await page.getByRole('img', { name: /^P1_FT03 went from/ }).hover({ position: { x: 180, y: 28 } });
       await page.getByText(/^Readings at /).waitFor();
     },
   },

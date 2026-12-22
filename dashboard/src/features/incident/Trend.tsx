@@ -15,7 +15,7 @@ type Props = {
   tags: ReadonlyMap<string, Schemas['Tag']> | undefined;
 };
 
-// The chart library loads with the first trend, not with the console. A query, because React.lazy cannot try again.
+// The chart library loads with the first trend, not with the console. A query, so a failure stays inside this section.
 const chartQuery = queryOptions({
   queryKey: ['trend-chart'],
   queryFn: () => import('./TrendStrips'),
@@ -30,13 +30,27 @@ export function Trend({ incident, tags }: Props) {
   const readings = useQuery({ ...historyQuery(incident), enabled });
   const chart = useQuery({ ...chartQuery, enabled });
   const history = readings.data;
-  if (!history || !chart.data) {
-    const failed = history ? chart : readings;
-    if (!failed.error) return <TrendSkeleton strips={1 + trendTags(incident).length} />;
+  if (!history && readings.error) {
     return (
-      <Failure title="The trend could not be loaded" error={failed.error} onRetry={() => failed.refetch()} />
+      <Failure
+        title="The trend could not be loaded"
+        error={readings.error}
+        onRetry={() => readings.refetch()}
+      />
     );
   }
+  if (chart.error) {
+    // Some browsers remember a module that failed to load, and a new release may have removed it: only a new page helps.
+    return (
+      <Failure
+        title="The chart could not be loaded"
+        error={chart.error}
+        action="Reload the page"
+        onRetry={() => window.location.reload()}
+      />
+    );
+  }
+  if (!history || !chart.data) return <TrendSkeleton strips={1 + trendTags(incident).length} />;
   if (history.oldest_ts_ms === null) {
     return (
       <Message>
