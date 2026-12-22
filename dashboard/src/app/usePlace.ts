@@ -1,5 +1,6 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { SectionKey } from '@/lib/feed';
+import { isShiftKey, type ShiftKey } from '@/lib/handover';
 import { isProcessKey, type ProcessKey } from '@/lib/incidents';
 import type { SpanKey, TagWindow } from '@/lib/tagWindow';
 
@@ -15,11 +16,13 @@ export type Search = {
   until?: number;
   /** Plant and process, as in "hai-01/P1". */
   diagram?: string;
+  /** The handover, over the last hours. */
+  handover?: ShiftKey;
 };
 
 const withoutTag = ({ tag: _, span: __, until: ___, ...rest }: Search): Search => rest;
 /** Only the alarm left. */
-const withoutFront = ({ diagram: _, ...rest }: Search): Search => withoutTag(rest);
+const withoutFront = ({ diagram: _, handover: __, ...rest }: Search): Search => withoutTag(rest);
 
 /** "hai-01/P1" is the plant, then what is looked at in it. */
 function split(value: string | undefined): [plant: string, name: string] | null {
@@ -33,6 +36,8 @@ export function usePlace() {
   const { incident, q = '', view = null, plant = null } = search;
   const tag = split(search.tag);
   const diagram = split(search.diagram);
+  // One thing in front at a time, whatever the address says.
+  const handover = !tag && !diagram && isShiftKey(search.handover) ? search.handover : null;
   const navigate = useNavigate({ from: '/' });
 
   const select = (id: string | null) =>
@@ -41,7 +46,8 @@ export function usePlace() {
         const { incident: _, ...rest } = withoutFront(at);
         return id === null ? rest : { ...rest, incident: id };
       },
-      replace: true,
+      // From the handover, Back returns to it.
+      replace: search.handover === undefined,
     });
   /** Narrows the feed to one view or plant, or to nothing; the selected alarm and the open tag stay. */
   const narrow = (to: Pick<Search, 'view' | 'plant'>) =>
@@ -54,15 +60,24 @@ export function usePlace() {
       replace: true,
     });
   const openTag = (plantId: string, name: string) =>
-    navigate({ search: (at: Search) => ({ ...withoutTag(at), tag: `${plantId}/${name}` }) });
+    navigate({
+      search: ({ handover: _, ...at }: Search) => ({ ...withoutTag(at), tag: `${plantId}/${name}` }),
+    });
   const closeTag = () => navigate({ search: withoutTag });
   /** From one process to the next it replaces, so that Back leaves the diagram. */
   const openDiagram = (plantId: string, process: ProcessKey) =>
     navigate({
-      search: (at: Search) => ({ ...withoutTag(at), diagram: `${plantId}/${process}` }),
+      search: ({ handover: _, ...at }: Search) => ({ ...withoutTag(at), diagram: `${plantId}/${process}` }),
       replace: search.diagram !== undefined && search.tag === undefined,
     });
-  const closeDiagram = () => navigate({ search: withoutFront });
+  /** Over another number of hours it replaces, so that Back leaves the handover. */
+  const openHandover = (shift: ShiftKey) =>
+    navigate({
+      search: (at: Search) => ({ ...withoutFront(at), handover: shift }),
+      replace: search.handover !== undefined,
+    });
+  /** Closes the diagram or the handover. */
+  const closeFront = () => navigate({ search: withoutFront });
   const setWindow = ({ span, until }: TagWindow) =>
     navigate({
       search: ({ until: _, ...rest }: Search) => ({ ...rest, span, ...(until === null ? {} : { until }) }),
@@ -79,8 +94,9 @@ export function usePlace() {
     tag: tag && { plant: tag[0], name: tag[1] },
     /** The process diagram looked at, or behind the tag, or null. */
     diagram: drawn,
-    /** Whether either is shown in place of the alarm. */
-    front: tag !== null || drawn !== null,
+    /** Whether any of them, or the handover, is shown in place of the alarm. */
+    front: tag !== null || drawn !== null || handover !== null,
+    handover,
     window,
     select,
     narrow,
@@ -88,7 +104,8 @@ export function usePlace() {
     openTag,
     closeTag,
     openDiagram,
-    closeDiagram,
+    openHandover,
+    closeFront,
     setWindow,
   };
 }

@@ -19,8 +19,10 @@ type Props = {
   moreCleared: boolean;
   view: SectionKey | null;
   plant: string | null;
+  /** Whether the handover is open. */
+  handover: boolean;
   folded: boolean;
-  handlers: Pick<Record<Command, () => void>, 'palette' | 'help' | 'sidebar' | 'goOverview'>;
+  handlers: Pick<Record<Command, () => void>, 'palette' | 'help' | 'sidebar' | 'goOverview' | 'goHandover'>;
   onView: (view: SectionKey | null) => void;
   onPlant: (plant: string) => void;
   children: ReactNode;
@@ -36,7 +38,17 @@ const VIEWS = [
 
 /** The sidebar: alarm views with counts, every plant with its worst alarm and data health, who is on shift. */
 export function Nav(props: Props) {
-  const { plants, stalePlants, incidents, moreCleared, view, plant: chosen, folded, handlers } = props;
+  const {
+    plants,
+    stalePlants,
+    incidents,
+    moreCleared,
+    view,
+    plant: chosen,
+    handover,
+    folded,
+    handlers,
+  } = props;
   const active = incidents?.filter((i) => isSectionKey(i.status));
   return (
     <nav className={`${styles.nav} ${folded ? styles.folded : ''}`} aria-label="Console">
@@ -46,6 +58,13 @@ export function Nav(props: Props) {
         label="Overview"
         shortcut={shortcuts.goOverview.keys}
         onClick={handlers.goOverview}
+      />
+      <NavItem
+        icon="handover"
+        label="Shift handover"
+        shortcut={shortcuts.goHandover.keys}
+        current={handover}
+        onClick={handlers.goHandover}
       />
       <h2 className={styles.heading}>Alarms</h2>
       {VIEWS.map(({ view: target, label, icon }) => {
@@ -62,7 +81,7 @@ export function Nav(props: Props) {
             key={label}
             icon={icon}
             label={label}
-            current={chosen === null && view === target}
+            current={!handover && chosen === null && view === target}
             onClick={() => props.onView(target)}
           >
             {count === undefined ? null : (
@@ -91,7 +110,7 @@ export function Nav(props: Props) {
                 icon="plant"
                 mark={worst ? <AlarmGlyph alarm={alarmKey(worst.severity)} /> : undefined}
                 label={plant.id}
-                current={chosen === plant.id}
+                current={!handover && chosen === plant.id}
                 onClick={() => props.onPlant(plant.id)}
               >
                 {stalePlants.has(plant.id) ? <AlarmGlyph alarm="stale" /> : null}

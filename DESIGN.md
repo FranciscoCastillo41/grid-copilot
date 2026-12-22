@@ -364,8 +364,8 @@ input) are handled by that widget's own `onKeyDown`. Shortcuts are single keys w
 | `⌘K` / `Ctrl K` | Command palette |
 | `J` / `K` | Next / previous alert in the feed |
 | `N` | Next new (unacknowledged) alarm |
-| `Enter` | Open the selected alert (moves focus into it) or burst group; with a tag or diagram open, go back to what is behind it |
-| `Esc` | Close the top overlay, then the tag, then the diagram, then the alarm |
+| `Enter` | Open the selected alert (moves focus into it) or burst group; with a tag, a diagram or the handover open, go back to what is behind it |
+| `Esc` | Close the top overlay, then the tag, then the diagram or the handover, then the alarm |
 | `A` | Acknowledge the selected alert |
 | `V` | Record a verdict (real / false alarm) |
 | `R` | Resolve (only once cleared) |
@@ -380,6 +380,7 @@ input) are handled by that widget's own `onKeyDown`. Shortcuts are single keys w
 | `S` | Write a pack for OT security |
 | `G` then `A` | All active alarms |
 | `G` then `O` | Overview of every plant |
+| `G` then `H` | Shift handover |
 | `[` | Fold or unfold the sidebar |
 | `G` then `T` | Switch light or dark |
 | `/` | Filter the feed |
@@ -403,7 +404,7 @@ the request id, a Retry button), **stale** (8.8), and **live**.
 ### 8.10 Sidebar
 
 `density.pane.nav` wide on `bg.canvas`, no border, `density.control.md` lines: the quietest thing on screen. Top to
-bottom: search (the palette), overview, the alarm views with counts, every plant with its worst alarm's glyph, its
+bottom: search (the palette), overview, shift handover, the alarm views with counts, every plant with its worst alarm's glyph, its
 count and the stale glyph if its data stopped, then shortcuts, fold and the operator's name. `[` folds it to
 `density.pane.nav-collapsed`: icons with tooltips, and a plant in alarm or stale shows its marks, full size, in place
 of its icon. The line in use has `bg.selected` and medium weight. Shortcuts appear on hover and
@@ -454,6 +455,21 @@ plant diagram (8.5), with `T`, or from the palette, and its address holds the ta
    the last minute on screen as numbers.
 
 An alarm behind the tag view is out of sight, so nothing can be recorded about it until the operator goes back.
+
+### 8.14 Shift handover
+
+In place of the incident and the copilot; the feed stays. It writes itself from the incident log for the last 8 or 12
+hours of each plant's own clock, in the order the next shift needs: data problems, still in alarm, cleared and waiting
+to be resolved, suspected cyberattack (what the copilot said, "Not confirmed" until a person gives a verdict), and resolved
+ones that ended in those hours. Each line is the alarm glyph, its word (HIGH, LOW, STALE) in `type.micro`, the tag in
+`font.family.mono` and what it measures; under it where, since when with the date, whose time and who has it. It opens
+the alarm, whose title takes the focus. A list that could not be read says so with **Read again**, and one that looked at only some alarms says
+what it left out: "The copilot suspects none" appears only when every explanation was read and named a cause. On a silent plant nothing is said to be still going without "May have ended".
+
+Under it the operator writes notes and ticks three lines, then **Copy** (plain text) or **Print**. The service has
+nowhere to store them, so the page says that they stay in this browser tab. The tab can outlive the shift: notes say who
+wrote them and when, and ticks hold for an hour and only for whoever set them. These controls are reached with Tab. Print always uses the light theme and
+leaves out the feed, the sidebar and the buttons, and adds who hands over and when.
 
 ## 9. Icons
 

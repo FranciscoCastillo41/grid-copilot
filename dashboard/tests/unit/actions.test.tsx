@@ -67,6 +67,15 @@ describe('verdict', () => {
 });
 
 describe('resolve', () => {
+  it('⌘Enter saves from the verdict too, right after choosing it', async () => {
+    const { user } = open('shift', CLEARED);
+    await heading(/HIGH P1_FT03/);
+    await user.keyboard('r');
+    await user.click(await screen.findByRole('radio', { name: 'Real alarm' }));
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(await screen.findByText(/^Resolved by Francisco/, { selector: 'p' })).toBeVisible();
+  });
+
   it('R opens a log entry that is already written; ⌘Enter saves it and the alarm leaves the feed', async () => {
     const { user, client } = open('shift', CLEARED);
     await heading(/HIGH P1_FT03/);

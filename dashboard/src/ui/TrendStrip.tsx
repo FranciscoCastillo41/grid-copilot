@@ -196,13 +196,14 @@ export function TrendStrip(props: Props) {
 
   return (
     <div
-      ref={box}
       className={`${styles.strip} ${tall ? styles.tall : ''} ${showTimes ? styles.withTimes : ''}`}
       role="img"
       aria-label={label}
       onPointerMove={onPointerMove}
       onPointerLeave={() => onPoint(null)}
     >
+      {/* Its own box: a chart drawn while a second is pointed at must not land on top of the line. */}
+      <div ref={box} />
       {share === null ? null : (
         <span className={styles.cursor} style={{ '--share': Math.max(0, share) } as CSSProperties} />
       )}

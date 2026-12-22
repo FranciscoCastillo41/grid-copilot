@@ -16,6 +16,24 @@ export function App({ client, router }: Props) {
   }, [theme]);
 
   useEffect(() => {
+    // Paper is white, and browsers leave dark backgrounds out: light text would vanish.
+    const root = document.documentElement;
+    const before = () => {
+      root.dataset.theme = 'light';
+    };
+    const after = () => {
+      if (theme === 'system') delete root.dataset.theme;
+      else root.dataset.theme = theme;
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [theme]);
+
+  useEffect(() => {
     const connection = new AbortController();
     void followStream(client, connection.signal);
     return () => connection.abort();

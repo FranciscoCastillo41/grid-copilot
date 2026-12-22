@@ -8,9 +8,8 @@ READMEs describe what exists and link here for what does not.
 
 1. **Real explanations in the [public replay](https://franciscocastillo41.github.io/grid-copilot/)** (ADR 0023): replace its examples with a
    real model's once that run exists.
-2. **Rest of the dashboard** (steps 4–5 in the [dashboard spec](design/operator-dashboard.md#8-build-order)): twenty trends at
-   once inside the chart budget (07-dashboard.md; no screen draws more than four yet); shift handover; README
-   screenshots and a 60-second recording.
+2. **Twenty trends at once inside the chart budget** (07-dashboard.md): the last open part of the
+   [dashboard spec](design/operator-dashboard.md#8-build-order). No screen draws more than four yet.
 3. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
 
 Copilot red team (ADR 0023) follow-ups: build the escalation and checks from structured fields instead of word lists

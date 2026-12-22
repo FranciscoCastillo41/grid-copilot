@@ -1,0 +1,129 @@
+.heading {
+  margin: 0 0 var(--space-1);
+  padding: 0;
+  color: var(--text-secondary);
+  font: var(--font-weight-medium) var(--type-small-size) / var(--type-small-line) var(--font-family-sans);
+  break-after: avoid;
+}
+
+.count {
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-regular);
+}
+
+.quiet {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line > svg {
+  margin-top: var(--space-0-5);
+}
+
+.line {
+  display: flex;
+  gap: var(--space-2);
+  width: calc(100% + 2 * var(--space-2));
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  break-inside: avoid;
+}
+
+.link {
+  cursor: pointer;
+}
+
+.link:hover {
+  background: var(--bg-hover);
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.link:active {
+  background: var(--bg-selected);
+}
+
+.what,
+.detail {
+  display: block;
+}
+
+.word {
+  color: var(--text-secondary);
+  font: var(--type-micro-weight) var(--type-micro-size) / var(--type-micro-line) var(--font-family-sans);
+}
+
+.tag {
+  font-family: var(--font-family-mono);
+  font-weight: var(--font-weight-medium);
+}
+
+.detail {
+  color: var(--text-secondary);
+}
+
+.checks {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--density-control-sm);
+}
+
+.check input {
+  flex: none;
+  width: var(--density-icon-sm);
+  height: var(--density-icon-sm);
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.away {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+
+/* What only paper needs: the notes as text that runs over pages, and who hands over. */
+.onPaper {
+  display: none;
+}
+
+.notes {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+@media print {
+  .onPaper {
+    display: block;
+  }
+
+  .onScreen {
+    display: none;
+  }
+}

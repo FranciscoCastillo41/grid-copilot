@@ -19,6 +19,12 @@ async function toTrend(page: Page): Promise<void> {
   await page.keyboard.press('l');
 }
 
+async function pointAtTrend(page: Page): Promise<void> {
+  // One step is about a pixel wide here: well inside one, or rounding decides which reading shows.
+  await page.getByRole('img', { name: /^P1_FT03 went from/ }).hover({ position: { x: 180, y: 28 } });
+  await page.getByText(/^Readings at /).waitFor();
+}
+
 /** The chart is drawn a moment after its frame, and the numbers under it come on their own. */
 async function toTag(page: Page): Promise<void> {
   await page
@@ -154,9 +160,7 @@ const screens: readonly Screen[] = [
     ready: 'Readings to 23:30:00.',
     act: async (page) => {
       await toTrend(page);
-      // One step is about a pixel wide here: well inside one, or rounding decides which reading shows.
-      await page.getByRole('img', { name: /^P1_FT03 went from/ }).hover({ position: { x: 180, y: 28 } });
-      await page.getByText(/^Readings at /).waitFor();
+      await pointAtTrend(page);
     },
   },
   {
@@ -268,6 +272,26 @@ const screens: readonly Screen[] = [
     url: '/?diagram=hai-01/P1',
     ready: 'The service holds no readings for this plant yet. They start again after each restart.',
   },
+  { name: 'handover', scenario: 'shift', url: '/?handover=12h', ready: 'Before you leave' },
+  {
+    name: 'handover-stale',
+    scenario: 'stale',
+    url: '/?handover=8h',
+    ready: 'No data since 21 Dec 2026, 15:26:56, Berlin time.',
+  },
+  {
+    name: 'handover-loading',
+    scenario: 'loading',
+    url: '/?handover=8h',
+    ready: 'Shift handover',
+    act: (page) => expect(page.getByRole('status', { name: 'Loading handover' })).toBeVisible(),
+  },
+  {
+    name: 'handover-down',
+    scenario: 'error',
+    url: '/?handover=8h',
+    ready: 'The handover could not be written',
+  },
   { name: 'help', scenario: 'shift', ready: 'Data ended', act: (page) => page.keyboard.press('?') },
 ];
 
@@ -296,6 +320,28 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test('the line at the second pointed at is over a chart that is drawn later', async ({ page }) => {
+  // The pinned clock brings its own idle callback: it has to be there before this one.
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript(() => {
+    // The history is read when idle too: only the drawing, once the strips are there, is held back.
+    const drawing: IdleRequestCallback[] = [];
+    window.requestIdleCallback = (work) =>
+      document.querySelector('[role="img"][aria-label*=" went from "]')
+        ? drawing.push(work)
+        : window.setTimeout(work);
+    window.addEventListener('draw-charts', () => {
+      for (const work of drawing) work({ didTimeout: true, timeRemaining: () => 0 });
+    });
+  });
+  await open(page, 'shift', FIRST);
+  await toTrend(page);
+  await pointAtTrend(page);
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('draw-charts')));
+  await expect(page).toHaveScreenshot('trend-pointed-light.png', { maxDiffPixels: 20 });
+});
 
 test.describe('narrow', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -343,6 +389,22 @@ test('a trend drawn before its plant’s zone is known writes the right times on
   await open(page, 'shift', CLEARED);
   await expect(since).toContainText('Seoul time');
   await expect.poll(async () => (await (await lowest()).screenshot()).equals(late)).toBe(true);
+});
+
+test('the handover prints on white, whole, without the feed and the sidebar', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, 'shift', '/?handover=8h');
+  const notes = page.getByLabel('Notes for the next shift');
+  await notes.fill('FT03 is swapped at 07:00.\n'.repeat(12));
+  await page.setViewportSize({ width: 794, height: 1123 });
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+  await expect(page.getByRole('navigation')).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Alarms' })).toBeHidden();
+  await expect(page.getByText('From Francisco, 21 Dec 2026, 14:30:00')).toBeVisible();
+  await expect(page).toHaveScreenshot('handover-print.png', { fullPage: true });
+  await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBeUndefined();
 });
 
 test.describe('the focus', () => {

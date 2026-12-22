@@ -22,9 +22,10 @@ type Options = {
   /** Moves the open tag's trend. */
   onMove: (direction: 1 | -1) => void;
   onWindow: (window: Partial<TagWindow>) => void;
-  /** Esc: closes what is in front: the tag, the diagram, then the alarm. */
+  /** Esc: closes what is in front: the tag, the diagram or handover, then the alarm. */
   onClose: () => void;
   onDeselect: () => void;
+  onHandover: () => void;
   onShowAll: () => void;
   onRecord: (action: (operator: string) => IncidentAction) => void;
   onPopup: (popup: PopupName) => void;
@@ -90,6 +91,7 @@ export function commands(options: Options): Record<Command, () => void> {
     filter: () => filterInput.current?.focus(),
     goAlarms: options.onShowAll,
     goOverview: onDeselect,
+    goHandover: options.onHandover,
     sidebar: () => setPreferences({ sidebar: folded ? 'open' : 'folded' }),
     palette: () => onOverlay('palette'),
     theme: () =>
