@@ -12,6 +12,9 @@ readings are real; the copilot's explanations there are examples until its model
 |---|---|
 | ![The boiler drawn with each sensor's reading](dashboard/tests/ui/snapshots/diagram-light.png) | ![The shift handover page](dashboard/tests/ui/snapshots/handover-dark.png) |
 
+**On real machines:** tested once on 31 real wind turbines, it alarmed before 27 of 33 faults, but also on 27 of 40 healthy
+stretches. That is not enough to claim it finds real faults ([design, result and why](docs/adr/0026-real-wind-turbine-test.md)).
+
 Where it stands: [`docs/STATUS.md`](docs/STATUS.md). What is next: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## What's here
@@ -42,6 +45,10 @@ The code and documentation in this repository are licensed under the [Apache Lic
 This project uses the **HAI (HIL-based Augmented ICS) security dataset** by the Affiliated Institute of ETRI,
 <https://github.com/icsdataset/hai>, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 The dataset itself is not in this repository: `just fetch-hai` downloads it into the gitignored `data/raw/`.
+
+The test on real wind turbines ([ADR 0026](docs/adr/0026-real-wind-turbine-test.md)) uses **CARE to Compare** v6 by Christian Gück
+and Cyriana Roelofs, <https://zenodo.org/records/15846963>, also CC BY-SA 4.0. `just fetch-care` downloads it;
+only our scores of it are committed (`evals/results/care-v6.*`).
 
 Two small samples of HAI 21.03 are committed as test fixtures, plus a recording made from its test files and a tag dictionary taken from its documentation.
 They are not covered by the Apache license; they stay under CC BY-SA 4.0, and so does anything derived from them:
