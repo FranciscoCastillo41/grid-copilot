@@ -19,6 +19,7 @@ from grid_model.train import git_state
 
 from grid_evals.autoencoder import ChallengerPlan, run_challenger_validation
 from grid_evals.care import CarePlan, report_care, run_care
+from grid_evals.care_drift import run_drift
 from grid_evals.copilot_golden import GoldenCase, build_golden, load_golden, write_golden
 from grid_evals.copilot_redteam import (
     InjectionCase,
@@ -106,6 +107,14 @@ def care(plan: Path, out: Path = RUNS, report_only: Path | None = None) -> None:
     _logging()
     loaded = CarePlan.model_validate(yaml.safe_load(plan.read_text()))
     path = report_care(loaded, resolve(report_only)) if report_only else run_care(loaded, resolve(out))
+    typer.echo(f"report: {path / 'report.md'}")
+
+
+@app.command()
+def care_drift(plan: Path, out: Path = RUNS) -> None:
+    """ADR 0027: did drift cause the healthy-turbine alarms? Exploratory, on `care`'s spent farms."""
+    _logging()
+    path = run_drift(CarePlan.model_validate(yaml.safe_load(plan.read_text())), resolve(out))
     typer.echo(f"report: {path / 'report.md'}")
 
 

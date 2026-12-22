@@ -38,6 +38,7 @@ the lock together.
 | `calibrate.py` | Max validation eTaPR F1 under 1 FA/day with a ±1-grid-step knife-edge guard |
 | `pipeline.py` | `run_validation` (freeze before held-out labels), `run_exam` (lock before exam labels), seed study |
 | `care_data.py`, `care.py` | ADR 0026: real wind turbines (CARE to Compare): one model per turbine-year, line chosen on farm A, farms B and C read once |
+| `care_drift.py` | ADR 0027: exploratory check on the spent farms of whether drift caused the healthy-turbine alarms (`just eval-care-drift`) |
 | `drift.py` | Score-noise sensitivity, Phase 2 score-file comparison |
 | `copilot_golden.py` | ADR 0019: 60 synthetic incidents with known causes (15 each: sensor fault, process upset, possible attack, unknown), patterned on HAI |
 | `copilot_redteam.py` | ADR 0023: red team: tampered explanations against the checker, planted instructions against the whole copilot; generated corpus plus blind held-out rounds; results in `results/redteam/` |

@@ -244,6 +244,11 @@ eval-care:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals care configs/care-v6.yaml
 
+# ADR 0027: did drift cause the healthy-turbine alarms? Exploratory, on the farms `just eval-care` spent (~2 min).
+eval-care-drift:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    cd evals && uv run evals care-drift configs/care-v6.yaml
+
 # ADR 0016 item 5: the graph detector's final exam on HAI 20.07 (never read by this project), run ONCE and only
 # after Francisco says go. Fetches 20.07 (plain git), ingests it, retrains pca and graph, applies the committed
 # frozen parameters, reads exam labels once. Refuses to run on a dirty tree or a second time.
