@@ -4,6 +4,7 @@ import type { components } from '@/gen/alerts-api';
 import { type FeedRow, rowIncident } from '@/lib/feed';
 import { topTag } from '@/lib/incidents';
 import { heightOf, scrollShift } from '@/lib/scroll';
+import type { PlantTime } from '@/lib/time';
 import { AlertRow } from './AlertRow';
 import styles from './FeedList.module.css';
 import { GroupRow } from './GroupRow';
@@ -14,6 +15,8 @@ type Props = {
   selected: string | null;
   followFocus: RefObject<boolean>;
   clocks: ReadonlyMap<string, number>;
+  /** How a plant's times are written. */
+  times: (plant: string) => PlantTime;
   /** There are more than the list holds, so its count is a minimum. */
   more: boolean;
   stalePlants: ReadonlySet<string>;
@@ -42,6 +45,7 @@ export function FeedList({
   selected,
   followFocus,
   clocks,
+  times,
   more,
   stalePlants,
   tags,
@@ -131,6 +135,7 @@ export function FeedList({
                     }
                     stale={stalePlants.has(row.incident.plant)}
                     now={clocks.get(row.incident.plant) ?? null}
+                    time={times(row.incident.plant)}
                     selected={row.incident.id === selected}
                     grouped={row.grouped}
                     onSelect={onSelect}

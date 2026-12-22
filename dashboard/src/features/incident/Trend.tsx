@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { historyQuery } from '@/api/plants';
 import type { components } from '@/gen/alerts-api';
 import { whenIdle } from '@/lib/idle';
-import { formatDateTime } from '@/lib/time';
 import { trendTags } from '@/lib/trend';
 import { ChartFailure } from '@/ui/ChartFailure';
 import { Failure } from '@/ui/Failure';
 import { Message } from '@/ui/Message';
+import { usePlantTime } from '@/ui/plantTime';
 import { TrendSkeleton } from './TrendSkeleton';
 
 type Schemas = components['schemas'];
@@ -25,6 +25,7 @@ const chartQuery = queryOptions({
 
 /** What the score and the top tags did before, during and after the alarm (DESIGN.md 8.3, 8.4). */
 export function Trend({ incident, tags }: Props) {
+  const time = usePlantTime();
   // Asks and draws only after the alarm itself is on screen: moving through the feed must stay instant.
   const [enabled, setEnabled] = useState(false);
   useEffect(() => whenIdle(() => setEnabled(true)), []);
@@ -53,7 +54,7 @@ export function Trend({ incident, tags }: Props) {
     return (
       <Message>
         This alarm is older than the readings the service keeps, which start at{' '}
-        {formatDateTime(history.oldest_ts_ms)}.
+        {time.dateTime(history.oldest_ts_ms)}.
       </Message>
     );
   }

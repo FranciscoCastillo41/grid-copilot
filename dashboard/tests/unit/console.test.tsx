@@ -209,10 +209,10 @@ describe('what a screen reader hears', () => {
     expect(said()).toEqual(['', '3 alarms going on.']);
     putActive(client, { ...first, last_seq: first.last_seq + 9, reopens: 1 });
     await waitFor(() =>
-      expect(said()[0]).toBe('high alarm, back again (1): Boiler, P1_FT03, hai-01, 14:28:00.'),
+      expect(said()[0]).toBe('high alarm, back again (1): Boiler, P1_FT03, hai-01, 23:28:00, Seoul time.'),
     );
     putActive(client, { ...first, last_seq: 1, id: 'f'.repeat(24), severity: 'low' });
-    await waitFor(() => expect(said()[1]).toBe('low alarm: Boiler, P1_FT03, hai-01, 14:28:00.'));
+    await waitFor(() => expect(said()[1]).toBe('low alarm: Boiler, P1_FT03, hai-01, 23:28:00, Seoul time.'));
   });
 });
 

@@ -4,7 +4,7 @@ import { deviation } from './describe';
 import { formatValue } from './format';
 import type { Silence } from './freshness';
 import { processName, readingsAt, topTag } from './incidents';
-import { formatClock, formatDuration } from './time';
+import { formatDuration, type PlantTime } from './time';
 
 type Schemas = components['schemas'];
 type Incident = Schemas['Incident'];
@@ -22,6 +22,8 @@ export type Facts = {
   /** Set when the incident may be out of date: then nothing is said to be still going. */
   silence: Silence | null;
   operator: string;
+  /** The plant's: whoever reads a message on site goes by the clock there. */
+  time: PlantTime;
 };
 
 /** Said wherever an answer older than the alarm's last turn is shown. */
@@ -54,18 +56,18 @@ const readings = (incident: Incident, tags: Tags) =>
   (incident.evidence?.top_tags ?? []).map((reading) => readingLine(reading, tags));
 
 /** Something to read out to the person in the field: where to go, what we saw and when, what to look at. */
-export function fieldMessage({ incident, tags, answer, silence, operator }: Facts): string {
+export function fieldMessage({ incident, tags, answer, silence, operator, time }: Facts): string {
   const at = readingsAt(incident);
   const checks = answer?.explanation.checks ?? [
     `Compare ${topTag(incident) ?? 'the sensor'} with its local gauge.`,
   ];
   return [
-    `${incident.plant}, ${processName(topTag(incident)).toLowerCase()}. Alarm since ${formatClock(incident.start_ts_ms)}.`,
+    `${incident.plant}, ${processName(topTag(incident)).toLowerCase()}. Alarm since ${time.clock(incident.start_ts_ms)}, ${time.zoneAt(incident.start_ts_ms)}.`,
     ...(silence
-      ? [`Our data stopped${silence.since === null ? '' : ` at ${formatClock(silence.since)}`}.`]
+      ? [`Our data stopped${silence.since === null ? '' : ` at ${time.clock(silence.since)}`}.`]
       : []),
     '',
-    at === null ? 'We have no readings.' : `Readings at ${formatClock(at)}:`,
+    at === null ? 'We have no readings.' : `Readings at ${time.clock(at)}:`,
     ...readings(incident, tags).map((line) => `- ${line}`),
     '',
     'Please check:',
@@ -123,16 +125,16 @@ export function securityPack({ incident, tags, answer, silence, operator }: Fact
 }
 
 /** A first draft of the log entry for a resolved incident, from its own facts. The operator edits it. */
-export function logEntry(incident: Incident, answer: Answer | null): string {
+export function logEntry(incident: Incident, answer: Answer | null, time: PlantTime): string {
   const times = (incident.peak_score / incident.line).toFixed(1);
   const lasted =
     incident.end_ts_ms === undefined
       ? ''
-      : ` to ${formatClock(incident.end_ts_ms)} (${formatDuration(incident.end_ts_ms - incident.start_ts_ms)})`;
+      : ` to ${time.clock(incident.end_ts_ms)} (${formatDuration(incident.end_ts_ms - incident.start_ts_ms)})`;
   const cause = answer?.explanation.cause;
   const suggested =
     cause && cause.class !== 'unknown'
       ? ` Copilot suggested${answer.outdated ? ', before the alarm last came back or got worse' : ''}: ${causeInWords(cause).toLowerCase()}.`
       : '';
-  return `${topTag(incident) ?? 'No tag'} in alarm from ${formatClock(incident.start_ts_ms)}${lasted}, peak ${times} times the alarm line.${suggested}`;
+  return `${topTag(incident) ?? 'No tag'} in alarm from ${time.clock(incident.start_ts_ms)}${lasted}, ${time.zoneAt(incident.start_ts_ms)}, peak ${times} times the alarm line.${suggested}`;
 }

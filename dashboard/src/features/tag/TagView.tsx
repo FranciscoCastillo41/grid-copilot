@@ -4,11 +4,11 @@ import { tagsQuery } from '@/api/plants';
 import type { components } from '@/gen/alerts-api';
 import type { Silence } from '@/lib/freshness';
 import type { TagWindow } from '@/lib/tagWindow';
-import { formatDateTime } from '@/lib/time';
 import { DetailPane } from '@/ui/DetailPane';
 import { Failure } from '@/ui/Failure';
 import { Message } from '@/ui/Message';
 import { PlantProcess } from '@/ui/PlantProcess';
+import { usePlantTime } from '@/ui/plantTime';
 import { SilenceBanner } from '@/ui/SilenceBanner';
 import { Skeleton } from '@/ui/Skeleton';
 import { Readings } from './Readings';
@@ -40,6 +40,7 @@ type Props = {
 
 /** One tag on its own: a long trend, its alarms, and its readings second by second (DESIGN.md 4.1, level 4). */
 export function TagView(props: Props) {
+  const time = usePlantTime();
   const { plant, tag, plants, incidents, clock, silence, window, mover, back } = props;
   const own = plants.data?.find(({ id }) => id === plant);
   const tags = useQuery({ ...tagsQuery(plant), enabled: own !== undefined });
@@ -108,7 +109,8 @@ export function TagView(props: Props) {
       meta={
         <>
           <PlantProcess plant={plant} tag={tag} onOpenDiagram={props.onOpenDiagram} />
-          {ended && clock !== null ? ` · data ended ${formatDateTime(clock)}` : ''}
+          {ended && clock !== null ? ` · data ended ${time.dateTime(clock)}` : ''}
+          {time.whose ? ` · ${time.whose}` : ''}
           {known && !known.used_by_model ? ' · not used by the detector' : ''}
         </>
       }

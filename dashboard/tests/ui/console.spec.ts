@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { NOW } from '../../mocks/data';
-import type { Scenario } from '../../mocks/handlers';
+import { PLANTS_ANSWER, type Scenario } from '../../mocks/handlers';
 import { open } from '../open';
 
 type Screen = {
@@ -46,7 +46,7 @@ const screens: readonly Screen[] = [
     name: 'stale-incident',
     scenario: 'stale',
     url: STALE,
-    ready: 'Since 21 Dec 2026, 14:26:56, plant time.',
+    ready: 'Since 21 Dec 2026, 15:26:56, Berlin time.',
   },
   { name: 'cleared', scenario: 'shift', url: CLEARED, ready: 'Escalated to high' },
   {
@@ -144,14 +144,14 @@ const screens: readonly Screen[] = [
     name: 'trend',
     scenario: 'shift',
     url: CLEARED,
-    ready: 'Readings to 13:01:30.',
+    ready: 'Readings to 22:01:30.',
     act: toTrend,
   },
   {
     name: 'trend-pointed',
     scenario: 'shift',
     url: FIRST,
-    ready: 'Readings to 14:30:00.',
+    ready: 'Readings to 23:30:00.',
     act: async (page) => {
       await toTrend(page);
       // One step is about a pixel wide here: well inside one, or rounding decides which reading shows.
@@ -170,14 +170,14 @@ const screens: readonly Screen[] = [
     name: 'trend-stuck',
     scenario: 'trend-stuck',
     url: FIRST,
-    ready: 'Readings stop at 14:30:00. Trying again.',
+    ready: 'Readings stop at 23:30:00. Trying again.',
     act: toTrend,
   },
   {
     name: 'trend-quiet-sensor',
     scenario: 'quiet-sensor',
     url: FIRST,
-    ready: 'Readings to 14:30:00.',
+    ready: 'Readings to 23:30:00.',
     act: toTrend,
   },
   {
@@ -198,28 +198,28 @@ const screens: readonly Screen[] = [
     name: 'tag',
     scenario: 'shift',
     url: `${FIRST}&tag=hai-01/P1_FT03`,
-    ready: '20 Dec 2026, 10:09:56',
+    ready: '20 Dec 2026, 19:09:56',
     act: toTag,
   },
   {
     name: 'tag-earlier',
     scenario: 'shift',
     url: `/?tag=hai-01/P1_FT03&span=10m&until=${NOW - 90 * 60_000}`,
-    ready: '20 Dec 2026, 10:09:56',
+    ready: '20 Dec 2026, 19:09:56',
     act: toTag,
   },
   {
     name: 'tag-stale',
     scenario: 'stale',
     url: '/?tag=hai-02/P3_LIT01&span=4h',
-    ready: 'Since 21 Dec 2026, 14:26:56, plant time.',
+    ready: 'Since 21 Dec 2026, 15:26:56, Berlin time.',
     act: toTag,
   },
   {
     name: 'tag-loading',
     scenario: 'trend-loading',
     url: '/?tag=hai-01/P1_FT03',
-    ready: '20 Dec 2026, 10:09:56',
+    ready: '20 Dec 2026, 19:09:56',
     act: async (page) => {
       // Skeletons wait before they show.
       await expect(page.getByRole('status', { name: 'Loading readings' })).toBeVisible();
@@ -246,7 +246,7 @@ const screens: readonly Screen[] = [
     name: 'diagram-stale',
     scenario: 'stale',
     url: '/?diagram=hai-02/P1',
-    ready: 'Since 21 Dec 2026, 14:26:56, plant time.',
+    ready: 'Since 21 Dec 2026, 15:26:56, Berlin time.',
     act: (page) => page.getByText('Return tank', { exact: true }).waitFor(),
   },
   {
@@ -320,6 +320,29 @@ test.describe('below the supported width', () => {
     await expect(page.getByText('Opened, low')).toBeVisible();
     await expect(page).toHaveScreenshot('incident-1024.png', { maxDiffPixels: 20, fullPage: true });
   });
+});
+
+test('a trend drawn before its plant’s zone is known writes the right times once it is', async ({ page }) => {
+  const incident = page.getByRole('region', { name: 'Incident' });
+  const strips = incident.locator('canvas');
+  const since = incident.getByText(/ · since/);
+  const lowest = async () => {
+    await page.keyboard.press('l');
+    await expect(strips).toHaveCount(4);
+    return strips.last();
+  };
+  await open(page, 'plants-late', CLEARED);
+  await page.getByText('Escalated to high').waitFor();
+  await expect(since).toContainText('this console’s time');
+  const early = await (await lowest()).screenshot();
+  await page.evaluate((name) => dispatchEvent(new Event(name)), PLANTS_ANSWER);
+  await expect(since).toContainText('Seoul time');
+  await expect.poll(async () => (await strips.last().screenshot()).equals(early)).toBe(false);
+  const late = await strips.last().screenshot();
+
+  await open(page, 'shift', CLEARED);
+  await expect(since).toContainText('Seoul time');
+  await expect.poll(async () => (await (await lowest()).screenshot()).equals(late)).toBe(true);
 });
 
 test.describe('the focus', () => {

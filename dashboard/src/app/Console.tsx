@@ -179,7 +179,7 @@ export function Console() {
           />
         </Middle>
       </main>
-      <Announcer incidents={incidents} />
+      <Announcer incidents={incidents} times={feed.times} />
       {overlay === 'palette' ? <CommandPalette items={items()} {...overlayProps} /> : null}
       {overlay === 'help' ? <KeyboardHelp {...overlayProps} /> : null}
     </div>

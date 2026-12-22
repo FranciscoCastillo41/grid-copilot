@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { similarQuery } from '@/api/incidents';
 import type { components } from '@/gen/alerts-api';
 import { verdicts } from '@/lib/describe';
-import { formatDateTime, formatDuration } from '@/lib/time';
+import { formatDuration } from '@/lib/time';
 import { Failure } from '@/ui/Failure';
+import { usePlantTime } from '@/ui/plantTime';
 import { Skeleton } from '@/ui/Skeleton';
 import styles from './CopilotPane.module.css';
 
@@ -14,6 +15,7 @@ const tagsOf = (incident: Incident) => incident.evidence?.top_tags?.map(({ tag }
 
 /** Earlier alarms on the same plant that share a top tag, and what people made of them. Works without the copilot. */
 export function SimilarIncidents({ incident, onSelect }: Props) {
+  const time = usePlantTime();
   const similar = useQuery(similarQuery(incident));
   const mine = new Set(tagsOf(incident));
   return (
@@ -35,7 +37,7 @@ export function SimilarIncidents({ incident, onSelect }: Props) {
             <li key={earlier.id}>
               <button type="button" className={styles.earlier} onClick={() => onSelect(earlier.id)}>
                 <span className={styles.line}>
-                  <span>{formatDateTime(earlier.start_ts_ms)}</span>
+                  <span>{time.dateTime(earlier.start_ts_ms)}</span>
                   <span>{earlier.verdict ? verdicts[earlier.verdict] : 'No verdict'}</span>
                 </span>
                 <span className={`${styles.line} ${styles.source}`}>

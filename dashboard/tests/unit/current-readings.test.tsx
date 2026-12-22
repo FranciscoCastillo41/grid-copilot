@@ -7,7 +7,8 @@ import { memoryOf } from '../../mocks/readings';
 import { open } from './openConsole';
 
 const BOILER = '/?diagram=hai-01/P1';
-const instrument = (name: RegExp) => screen.findByRole('button', { name });
+/** The first one in a file also waits for the code that draws it, which on a busy machine takes over a second. */
+const instrument = (name: RegExp) => screen.findByRole('button', { name }, { timeout: 3000 });
 
 describe('the readings on the plant diagram', () => {
   /** The service with a plant list that is `lag` ms behind its history. */

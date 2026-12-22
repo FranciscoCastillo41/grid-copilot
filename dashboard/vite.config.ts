@@ -53,6 +53,7 @@ export default defineConfig(({ mode }) => {
     build: { manifest: true },
     test: {
       environment: 'jsdom',
+      env: { TZ: 'UTC' },
       include: ['tests/unit/*.test.{ts,tsx}'],
       setupFiles: ['tests/setup.ts'],
       css: { modules: { classNameStrategy: 'non-scoped' as const } },

@@ -2,11 +2,12 @@ import type { ReactNode, Ref } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { verdicts, whatHappened } from '@/lib/describe';
 import { alarmKey, readingsAt, topTag } from '@/lib/incidents';
-import { formatDuration, formatMoment } from '@/lib/time';
+import { formatDuration } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
 import { Message } from '@/ui/Message';
 import { PaneBoundary } from '@/ui/PaneBoundary';
 import { PlantProcess } from '@/ui/PlantProcess';
+import { usePlantTime } from '@/ui/plantTime';
 import { History } from './History';
 import styles from './IncidentPanel.module.css';
 import { TagReadings } from './TagReadings';
@@ -41,6 +42,7 @@ const states = (incident: Schemas['Incident']) =>
 
 /** One incident: what happened, where, and what has been done about it (DESIGN.md 8.3). */
 export function IncidentPanel(props: Props) {
+  const time = usePlantTime();
   const { incident, tags, now, warning, headingRef, trendRef, actions, onOpenTag, onOpenDiagram } = props;
   const tag = topTag(incident);
   const readings = incident.evidence?.top_tags ?? [];
@@ -58,8 +60,9 @@ export function IncidentPanel(props: Props) {
           <p className={styles.meta}>
             <PlantProcess plant={incident.plant} tag={tag} onOpenDiagram={onOpenDiagram} /> · since{' '}
             <time dateTime={new Date(incident.start_ts_ms).toISOString()}>
-              {formatMoment(incident.start_ts_ms, now)}
+              {time.moment(incident.start_ts_ms, now)}
             </time>
+            {time.whose ? `, ${time.whose}` : ''}
             {until === null
               ? ''
               : ` (${incident.end_reason === undefined ? '' : 'lasted '}${formatDuration(until - incident.start_ts_ms)})`}

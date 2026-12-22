@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { streamQuery } from '@/api/stream';
-import { formatClock } from '@/lib/time';
+import { timeIn } from '@/lib/time';
 import { StaleBanner } from '@/ui/StaleBanner';
 import { useNow } from '@/ui/useNow';
 
@@ -9,11 +9,12 @@ export function FeedStatus() {
   const { data: stream } = useQuery(streamQuery);
   const now = useNow();
   if (stream?.kind !== 'down') return null;
+  const own = timeIn(null);
   const seconds = Math.max(0, Math.ceil((stream.retryAt - now) / 1000));
   return (
     <StaleBanner
       what="New alarms are not arriving"
-      detail={`Since ${formatClock(stream.since)}. ${seconds > 0 ? `Retrying in ${seconds} s` : 'Retrying now'}.`}
+      detail={`Since ${own.clock(stream.since)}, ${own.whose}. ${seconds > 0 ? `Retrying in ${seconds} s` : 'Retrying now'}.`}
     />
   );
 }

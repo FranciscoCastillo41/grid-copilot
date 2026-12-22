@@ -2,10 +2,10 @@ import { queryOptions, type UseQueryResult, useQuery } from '@tanstack/react-que
 import type { TagHistory } from '@/api/plants';
 import type { components } from '@/gen/alerts-api';
 import type { TagWindow } from '@/lib/tagWindow';
-import { formatClock, formatDateTime } from '@/lib/time';
 import { ChartFailure } from '@/ui/ChartFailure';
 import { Failure } from '@/ui/Failure';
 import { Message } from '@/ui/Message';
+import { usePlantTime } from '@/ui/plantTime';
 import { StaleBanner } from '@/ui/StaleBanner';
 import styles from './TagPlot.module.css';
 
@@ -34,6 +34,7 @@ const chartQuery = queryOptions({
 
 /** The trend itself, or why there is none. */
 export function TagPlot({ readings, enabled, held, ...rest }: Props) {
+  const time = usePlantTime();
   const chart = useQuery({ ...chartQuery, enabled });
   const history = readings.data?.history;
   if (!history && readings.error) {
@@ -65,8 +66,8 @@ export function TagPlot({ readings, enabled, held, ...rest }: Props) {
   if (history.start_ts_ms === null || (until !== null && until < held.oldest)) {
     return (
       <Message>
-        No readings are kept from this time. They run from {formatDateTime(held.oldest)} to{' '}
-        {formatDateTime(held.newest)}.
+        No readings are kept from this time. They run from {time.dateTime(held.oldest)} to{' '}
+        {time.dateTime(held.newest)}.
       </Message>
     );
   }
@@ -76,7 +77,7 @@ export function TagPlot({ readings, enabled, held, ...rest }: Props) {
       {readings.error !== null || readings.failureCount > 1 ? (
         <StaleBanner
           what="The trend is not updating"
-          detail={`Readings stop at ${formatClock(history.newest_ts_ms ?? held.newest)}. Trying again.`}
+          detail={`Readings stop at ${time.clock(history.newest_ts_ms ?? held.newest)}. Trying again.`}
         />
       ) : null}
       <TagChart {...rest} history={history} held={{ ...held, start: history.start_ts_ms }} />

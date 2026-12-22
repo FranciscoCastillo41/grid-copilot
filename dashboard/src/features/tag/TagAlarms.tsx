@@ -1,8 +1,9 @@
 import { verdicts } from '@/lib/describe';
 import { alarmKey } from '@/lib/incidents';
-import { formatDuration, formatMoment } from '@/lib/time';
+import { formatDuration } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
 import { Failure } from '@/ui/Failure';
+import { usePlantTime } from '@/ui/plantTime';
 import { Skeleton } from '@/ui/Skeleton';
 import styles from './TagAlarms.module.css';
 import type { useTagAlarms } from './useTagAlarms';
@@ -19,6 +20,7 @@ const SHOWN = 10;
 
 /** Every alarm this tag stood out in, and what people made of it. Each one opens. */
 export function TagAlarms({ tag, alarms, now, onSelect }: Props) {
+  const time = usePlantTime();
   const { list, loading, error, more, retry } = alarms;
   return (
     <section>
@@ -30,7 +32,7 @@ export function TagAlarms({ tag, alarms, now, onSelect }: Props) {
           <li key={incident.id}>
             <button type="button" className={styles.alarm} onClick={() => onSelect(incident.id)}>
               <AlarmGlyph alarm={alarmKey(incident.severity)} cleared={incident.end_reason !== undefined} />
-              <span className={styles.when}>{formatMoment(incident.start_ts_ms, now)}</span>
+              <span className={styles.when}>{time.moment(incident.start_ts_ms, now)}</span>
               <span className={styles.outcome}>
                 {incident.end_ts_ms === undefined
                   ? now === null

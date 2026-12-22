@@ -147,8 +147,14 @@ priority (for example a P3) is a contract change (`alert.v1` severity) and needs
 
 Every number uses tabular figures (`font-variant-numeric: tabular-nums`) so live values do not jitter. Values
 always carry units (`4.21 bar`, `88.0 °C`, `1,204 L/h`), right-aligned in columns. Timestamps: relative for
-recency in feeds ("2 min ago", with the absolute time in a tooltip and `<time datetime>`), absolute 24-hour plant
-local time with seconds in incident detail. Sentence case everywhere except alarm words.
+recency in feeds ("2 min ago", with the absolute time in a tooltip and `<time datetime>`), absolute 24-hour
+time with seconds in incident detail. Sentence case everywhere except alarm words.
+
+Every time about a plant is in that plant's own zone (`time_zone` in the service), so it matches the clock on site and
+in its logs. Where it differs from this console's, the title block of the alarm, tag or diagram says whose it is ("Seoul
+time"), as do the overview, a row that shows a time instead of an age, and the announcement of a new alarm; with no zone
+known it says "this console's time". Text that leaves the console always names the zone, or its offset ("GMT+09:00").
+The OT security pack is in UTC. The moment this console lost its connection is in this console's time, and says so.
 
 ## 4. Space and layout
 
@@ -283,7 +289,7 @@ priority. It opens in place. Acknowledging acts on one alarm at a time; there is
 
 ### 8.3 Incident panel
 
-Header: glyph, priority word, title, plant, "since 13:21:42 (4 min)", state, and actions with their shortcut
+Header: glyph, priority word, title, plant, "since 13:21:42, Seoul time (4 min)", state, and actions with their shortcut
 hints (Ack `A`, Verdict `V`, Resolve `R`). The title is `type.heading`; a button that cannot be used is not shown. Then, in order, each section under a quiet
 `type.small` medium `text.secondary` label, so the title and the readings lead:
 1. **What happened**: one sentence from the alert (score over its line, duration).
@@ -436,7 +442,7 @@ are the testbed's (Korea), so they match the dataset's manual.
 
 One tag in place of the incident and the copilot; the feed stays. It opens from a tag's name in **Where**, from the
 plant diagram (8.5), with `T`, or from the palette, and its address holds the tag and the time shown, so it can be sent to a colleague. In order:
-1. The tag and what it measures in `type.heading`, plant and process under it, and a button back to where it was opened.
+1. The tag and what it measures in `type.heading`, plant, process and whose time it is under it, and a button back to where it was opened.
 2. **The time shown**: 10 minutes, 1 hour or 4 hours, **Earlier**, **Later** and **Latest**. These stay when the trend
    fails, so a bad window can always be left.
 3. **The reading** in `type.kpi` with the second it was taken, its bar against normal, and how far off it is. Pointing at

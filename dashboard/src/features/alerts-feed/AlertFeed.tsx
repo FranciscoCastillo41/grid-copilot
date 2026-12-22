@@ -129,6 +129,7 @@ export function AlertFeed({
           selected={selected}
           followFocus={followFocus}
           clocks={feed.clocks}
+          times={feed.times}
           more={feed.moreResolved}
           stalePlants={feed.stalePlants}
           tags={feed.tags}

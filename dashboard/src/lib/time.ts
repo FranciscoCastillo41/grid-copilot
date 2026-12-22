@@ -1,5 +1,3 @@
-import { TIME_ZONE } from './recorded';
-
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -22,21 +20,67 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(ms / HOUR)} h${minutes > 0 ? ` ${minutes} min` : ''}`;
 }
 
-const zone = TIME_ZONE ? { timeZone: TIME_ZONE } : {};
-const clock = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  ...zone,
-});
-const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...zone });
+/** How a plant's times are written: in the zone where it stands, so a clock on site reads the same. */
+export type PlantTime = {
+  /** 24-hour time with seconds: "13:21:42". */
+  clock: (ts: number) => string;
+  /** "13 Sept 2020, 13:21:42". */
+  dateTime: (ts: number) => string;
+  /** The clock time, with the date in front when `ts` is not on the same day as `reference`. */
+  moment: (ts: number, reference: number | null) => string;
+  /** Whose time it is, for the screen: "Seoul time", or empty when this console is in the same zone. */
+  whose: string;
+  /** Whose time it is, for text read elsewhere: always said, as "GMT+09:00" when the zone has no name to give. */
+  zoneAt: (ts: number) => string;
+};
 
-/** 24-hour plant time with seconds: "13:21:42". */
-export const formatClock = (ts: number): string => clock.format(ts);
+function formats(timeZone: string | undefined) {
+  const zone = timeZone === undefined ? {} : { timeZone };
+  const time = { hour: '2-digit', minute: '2-digit', second: '2-digit' } as const;
+  return {
+    clock: new Intl.DateTimeFormat('en-GB', { ...time, ...zone }),
+    day: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...zone }),
+    offset: new Intl.DateTimeFormat('en-GB', { timeZoneName: 'longOffset', ...zone }),
+  };
+}
 
-/** The clock time, with the date in front when `ts` is not on the same day as `reference`. */
-export const formatMoment = (ts: number, reference: number | null): string =>
-  reference !== null && day.format(ts) === day.format(reference) ? formatClock(ts) : formatDateTime(ts);
+function known(zone: string | null): string | null {
+  try {
+    if (zone !== null) formats(zone);
+    return zone;
+  } catch {
+    // A zone this browser has never heard of.
+    return null;
+  }
+}
 
-/** "13 Sept 2020, 13:21:42". */
-export const formatDateTime = (ts: number): string => `${day.format(ts)}, ${clock.format(ts)}`;
+function build(named: string | null): PlantTime {
+  const zone = known(named);
+  const { clock, day, offset } = formats(zone ?? undefined);
+  // By name: two places that agree today may change their clocks on different days.
+  const same = clock.resolvedOptions().timeZone === new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // "Etc/GMT-9" is nine hours ahead of GMT: its name would mislead, its offset does not.
+  const place = zone?.includes('/') && !zone.startsWith('Etc/') ? zone.split('/').at(-1) : undefined;
+  const zoneAt = (ts: number) =>
+    place === undefined
+      ? (offset.formatToParts(ts).find(({ type }) => type === 'timeZoneName')?.value ?? 'GMT')
+      : `${place.replaceAll('_', ' ')} time`;
+  const dateTime = (ts: number) => `${day.format(ts)}, ${clock.format(ts)}`;
+  return {
+    clock: (ts) => clock.format(ts),
+    dateTime,
+    moment: (ts, reference) =>
+      reference !== null && day.format(ts) === day.format(reference) ? clock.format(ts) : dateTime(ts),
+    whose: zone === null ? 'this console’s time' : same ? '' : zoneAt(0),
+    zoneAt,
+  };
+}
+
+const built = new Map<string | null, PlantTime>();
+
+/** Times in an IANA zone ("Asia/Seoul"); in this console's own when it is null or unknown here. */
+export function timeIn(zone: string | null): PlantTime {
+  const time = built.get(zone) ?? build(zone);
+  built.set(zone, time);
+  return time;
+}

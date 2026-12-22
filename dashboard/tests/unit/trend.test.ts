@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { timeIn } from '@/lib/time';
 import {
   describeStrip,
   isolated,
@@ -87,13 +88,15 @@ describe('a strip', () => {
   it('is told in a few sentences to whoever cannot see it', () => {
     const times = [0, 1, 2, 3].map((s) => Date.UTC(2026, 11, 21, 14, 0, s));
     const alarm = { start_ts_ms: times[1] ?? 0 };
-    expect(describeStrip(strip(), times, [alarm])).toMatch(
+    expect(describeStrip(strip(), times, [alarm], timeIn(null))).toMatch(
       /^P1_FT03 went from 280\.0 mmH2O at \d\d:00:00 to 500\.0 to 560\.0 mmH2O at \d\d:00:03, lowest 280\.0, highest 560\.0 mmH2O\. Normal 212\.0 to 348\.0 mmH2O\. In alarm since \d\d:00:01\.$/,
     );
-    expect(describeStrip(strip(), times, [{ ...alarm, end_ts_ms: times[2] ?? 0 }])).toMatch(
+    expect(describeStrip(strip(), times, [{ ...alarm, end_ts_ms: times[2] ?? 0 }], timeIn(null))).toMatch(
       /In alarm from \d\d:00:01 to \d\d:00:02\.$/,
     );
-    expect(describeStrip(strip({ min: [null], max: [null] }), times, [alarm])).toBe('P1_FT03: no readings.');
+    expect(describeStrip(strip({ min: [null], max: [null] }), times, [alarm], timeIn(null))).toBe(
+      'P1_FT03: no readings.',
+    );
   });
 });
 

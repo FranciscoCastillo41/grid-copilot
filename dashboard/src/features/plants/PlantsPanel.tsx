@@ -1,7 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { components } from '@/gen/alerts-api';
 import { plantFreshness } from '@/lib/freshness';
-import { formatDateTime } from '@/lib/time';
+import { timeIn } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
 import { Failure } from '@/ui/Failure';
 import { LinkButton } from '@/ui/LinkButton';
@@ -54,12 +54,13 @@ export function PlantsPanel({ plants, incidents, onOpen }: Props) {
               <th scope="col">Plant</th>
               <th scope="col">In alarm</th>
               <th scope="col">Data</th>
-              <th scope="col">Plant time</th>
+              <th scope="col">Last reading</th>
             </tr>
           </thead>
           <tbody>
             {plants.data.map((plant) => {
               const own = (inAlarm ?? []).filter((i) => i.plant === plant.id);
+              const time = timeIn(plant.time_zone);
               const high = own.filter((i) => i.severity === 'high').length;
               const low = own.length - high;
               return (
@@ -86,7 +87,9 @@ export function PlantsPanel({ plants, incidents, onOpen }: Props) {
                     <PlantFreshness freshness={plantFreshness(plant, plants.dataUpdatedAt, now)} />
                   </td>
                   <td>
-                    {plant.last_frame_ts_ms > 0 ? formatDateTime(plant.last_frame_ts_ms) : 'No data yet'}
+                    {plant.last_frame_ts_ms > 0
+                      ? [time.dateTime(plant.last_frame_ts_ms), time.whose].filter(Boolean).join(', ')
+                      : 'No data yet'}
                   </td>
                 </tr>
               );

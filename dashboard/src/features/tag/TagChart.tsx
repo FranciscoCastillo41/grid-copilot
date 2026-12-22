@@ -3,9 +3,9 @@ import type { components } from '@/gen/alerts-api';
 import { density } from '@/gen/tokens';
 import { alarmSpan } from '@/lib/incidents';
 import { moveView, type TagWindow, viewOf } from '@/lib/tagWindow';
-import { formatClock, formatMoment } from '@/lib/time';
 import { describeStrip, lastReading, tagStrip } from '@/lib/trend';
 import { AlarmSpans } from '@/ui/AlarmSpans';
+import { usePlantTime } from '@/ui/plantTime';
 import { TimePointer } from '@/ui/TimePointer';
 import { TrendStrip } from '@/ui/TrendStrip';
 import { CurrentReading } from './CurrentReading';
@@ -30,6 +30,7 @@ type Props = {
 
 /** The trend of one tag over the time chosen. Dragging it looks earlier or later. */
 export function TagChart(props: Props) {
+  const time = usePlantTime();
   const { tag, known, history, held, window, alarms, waiting, data, onWindow } = props;
   const [chosen, setChosen] = useState<number | null>(null);
   const { start, oldest, newest } = held;
@@ -86,15 +87,15 @@ export function TagChart(props: Props) {
             times={times}
             range={view}
             shaded={shaded}
-            label={describeStrip(strip, times, inView)}
+            label={describeStrip(strip, times, inView, time)}
             pointed={pointed}
             onPoint={setChosen}
           />
         </div>
         <AlarmSpans alarms={shaded} range={view} />
         <TimePointer strips={[strip]} times={times} pointed={pointed} onPoint={setChosen}>
-          {said} {formatMoment(view.from, newest)} to {formatClock(view.to)}.
-          {oldest > view.from ? ` None are kept from before ${formatClock(oldest)}.` : ''}
+          {said} {time.moment(view.from, newest)} to {time.moment(view.to, view.from)}.
+          {oldest > view.from ? ` None are kept from before ${time.clock(oldest)}.` : ''}
         </TimePointer>
       </div>
     </>
