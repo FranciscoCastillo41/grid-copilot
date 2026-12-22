@@ -22,6 +22,8 @@ type Props = {
   feed: ReturnType<typeof useFeed>;
   operator: string;
   popup: PopupName | null;
+  /** The alarm whose title should take the focus when it opens. */
+  focusOn: RefObject<string | null>;
   headings: Record<'incident' | 'trend' | 'copilot', RefObject<HTMLHeadingElement | null>>;
   onPopup: (popup: PopupName | null) => void;
   onRecord: (action: (operator: string) => IncidentAction) => void;
@@ -32,7 +34,7 @@ type Props = {
 
 /** The selected incident and, beside it, the copilot. */
 export function Detail(props: Props) {
-  const { incident, query, feed, operator, popup, headings } = props;
+  const { incident, query, feed, operator, popup, headings, focusOn } = props;
   const { onPopup, onRecord, onSelect, onOpenTag, onOpenDiagram } = props;
   const { data: stream } = useQuery(streamQuery);
   const silence = incident ? silenceOf(incident.plant, feed, stream) : null;
@@ -46,6 +48,12 @@ export function Detail(props: Props) {
       heading.current?.focus({ preventScroll: true });
     shown.current = true;
   }, [heading]);
+  // After whatever led here has closed and given the focus back.
+  useEffect(() => {
+    if (incident === undefined || focusOn.current !== incident.id || !heading.current) return;
+    focusOn.current = null;
+    heading.current.focus({ preventScroll: true });
+  });
   return (
     <PlantTimeContext value={incident ? feed.times(incident.plant) : timeIn(null)}>
       <div

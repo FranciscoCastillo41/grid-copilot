@@ -5,13 +5,17 @@ import type { TrendMover } from '@/features/tag/TagTrend';
 import { PaneBoundary } from '@/ui/PaneBoundary';
 import styles from './Console.module.css';
 import { DiagramDetail } from './DiagramDetail';
+import { HandoverDetail } from './HandoverDetail';
 import { TagDetail } from './TagDetail';
 import type { usePlace } from './usePlace';
 
 type Props = {
   place: ReturnType<typeof usePlace>;
   feed: ReturnType<typeof useFeed>;
+  operator: string;
   mover: Ref<TrendMover>;
+  /** Opens an alarm from the handover. */
+  onSelect: (incident: string) => void;
   /** Opens the diagram of what is in front. */
   onDiagram: () => void;
   /** The selected alarm. */
@@ -19,11 +23,11 @@ type Props = {
 };
 
 /**
- * Beside the feed: every plant, or the selected alarm, with a diagram and then a tag in front of it. What is behind keeps
- * its place: closing what is in front shows it as it was left.
+ * Beside the feed: every plant, or the selected alarm, with a diagram and then a tag, or the handover, in front of it.
+ * What is behind keeps its place: closing what is in front shows it as it was left.
  */
-export function Middle({ place, feed, mover, onDiagram, children }: Props) {
-  const { selected, diagram, tag, window, front, openTag, openDiagram } = place;
+export function Middle({ place, feed, operator, mover, onSelect, onDiagram, children }: Props) {
+  const { selected, diagram, tag, handover, window, front, openTag, openDiagram } = place;
   const behind = selected === null ? 'Close' : 'Back to the alarm';
   return (
     <>
@@ -47,9 +51,20 @@ export function Middle({ place, feed, mover, onDiagram, children }: Props) {
             back={behind}
             onOpenDiagram={openDiagram}
             onOpenTag={openTag}
-            onClose={place.closeDiagram}
+            onClose={place.closeFront}
           />
         </Activity>
+      ) : null}
+      {handover ? (
+        <HandoverDetail
+          shift={handover}
+          feed={feed}
+          operator={operator}
+          back={behind}
+          onShift={place.openHandover}
+          onSelect={onSelect}
+          onClose={place.closeFront}
+        />
       ) : null}
       {tag ? (
         <TagDetail

@@ -291,6 +291,7 @@ export const copilotDown = (): Incident[] => {
   if (!first || !second) return [];
   const answer = (at: Incident, explanation: Schemas['Alert']['explanation'] & object): Incident => ({
     ...at,
+    explanations: 1,
     events: [
       ...(at.events ?? []).filter(({ event }) => event.kind !== 'explained'),
       logged(at, 'explained', at.last_seq, at.opened_ts_ms + 30_000, { explanation }),

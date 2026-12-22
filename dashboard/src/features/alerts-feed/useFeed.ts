@@ -77,6 +77,8 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
   return {
     /** The read behind the rows, for its loading and failed states. */
     source,
+    /** The read behind every alarm not resolved yet, whatever the feed shows. */
+    active,
     /** Undefined until the list has been read once: unknown is not the same as none. */
     incidents,
     /** Older resolved alarms exist than the ones listed. */

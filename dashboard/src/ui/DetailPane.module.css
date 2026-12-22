@@ -41,3 +41,18 @@
   padding: var(--space-2) var(--space-4) var(--space-6);
   overflow-y: auto;
 }
+
+@media print {
+  .view {
+    display: block;
+    height: auto;
+  }
+
+  .header > button {
+    display: none;
+  }
+
+  .body {
+    overflow: visible;
+  }
+}

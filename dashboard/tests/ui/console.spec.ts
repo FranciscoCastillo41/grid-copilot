@@ -268,6 +268,26 @@ const screens: readonly Screen[] = [
     url: '/?diagram=hai-01/P1',
     ready: 'The service holds no readings for this plant yet. They start again after each restart.',
   },
+  { name: 'handover', scenario: 'shift', url: '/?handover=12h', ready: 'Before you leave' },
+  {
+    name: 'handover-stale',
+    scenario: 'stale',
+    url: '/?handover=8h',
+    ready: 'No data since 21 Dec 2026, 15:26:56, Berlin time.',
+  },
+  {
+    name: 'handover-loading',
+    scenario: 'loading',
+    url: '/?handover=8h',
+    ready: 'Shift handover',
+    act: (page) => expect(page.getByRole('status', { name: 'Loading handover' })).toBeVisible(),
+  },
+  {
+    name: 'handover-down',
+    scenario: 'error',
+    url: '/?handover=8h',
+    ready: 'The handover could not be written',
+  },
   { name: 'help', scenario: 'shift', ready: 'Data ended', act: (page) => page.keyboard.press('?') },
 ];
 
@@ -343,6 +363,22 @@ test('a trend drawn before its plant’s zone is known writes the right times on
   await open(page, 'shift', CLEARED);
   await expect(since).toContainText('Seoul time');
   await expect.poll(async () => (await (await lowest()).screenshot()).equals(late)).toBe(true);
+});
+
+test('the handover prints on white, whole, without the feed and the sidebar', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, 'shift', '/?handover=8h');
+  const notes = page.getByLabel('Notes for the next shift');
+  await notes.fill('FT03 is swapped at 07:00.\n'.repeat(12));
+  await page.setViewportSize({ width: 794, height: 1123 });
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+  await expect(page.getByRole('navigation')).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Alarms' })).toBeHidden();
+  await expect(page.getByText('From Francisco, 21 Dec 2026, 14:30:00')).toBeVisible();
+  await expect(page).toHaveScreenshot('handover-print.png', { fullPage: true });
+  await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBeUndefined();
 });
 
 test.describe('the focus', () => {

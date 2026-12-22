@@ -80,12 +80,13 @@ A burst is more than 10 alarms opened within 10 minutes (the usual alarm-flood d
 There is **no "acknowledge all"**. Acknowledging says "a person has seen this"; a bulk key would make that untrue
 exactly when it matters. `Enter` opens a group and `A` `N` walks through it.
 
-### 3.3 Handover (`/handover`)
+### 3.3 Handover (`/?handover=8h`)
 
 Built from the incident log for the last 8 or 12 hours of each plant's own clock. Sections in the order the next
-shift needs them: data problems, still in alarm, cleared but not resolved, suspected cyber, closed this shift. The
+shift needs them: data problems, still in alarm, cleared but not resolved, suspected cyber, resolved. The API
+says when an alarm ended, not when it was resolved, so the last list goes by its end. The
 outgoing operator adds notes and ticks a short checklist, then copies or prints it. The alert API has no place to
-store a handover, so the page says plainly that the notes stay on this computer until copied.
+store a handover, so the page says plainly that the notes stay in this browser tab until copied or printed.
 
 ### 3.4 Overview (no incident selected)
 

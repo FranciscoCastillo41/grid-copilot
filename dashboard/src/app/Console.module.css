@@ -57,3 +57,30 @@
     border-left: 0;
   }
 }
+
+/* On paper: what is open, without the feed and the sidebar, over as many pages as it takes. */
+@media print {
+  .console,
+  .panes {
+    display: block;
+    height: auto;
+  }
+
+  .console > nav,
+  .panes > :nth-child(2) {
+    display: none;
+  }
+
+  .console {
+    padding: 0;
+  }
+
+  .panes {
+    overflow: visible;
+    background: none;
+  }
+
+  .panes > * + * + * {
+    border: 0;
+  }
+}
