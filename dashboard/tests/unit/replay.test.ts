@@ -6,10 +6,11 @@ import { trendRange } from '@/lib/trend';
 import { fold } from '../../mocks/service';
 import { attackNotes } from '../../replay/attacks';
 import { createPlayer, scenesOf } from '../../replay/player';
-import { readRecording } from '../../replay/recording';
+import { recordingSchema } from '../../replay/recording';
+import file from '../../replay/recording.json?raw';
 
 type Incident = components['schemas']['Incident'];
-const recording = readRecording();
+const recording = recordingSchema.parse(JSON.parse(file));
 
 const list = async (player: ReturnType<typeof createPlayer>): Promise<Incident[]> => {
   const response = await getResponse(player.handlers, new Request('http://localhost:3000/api/incidents'));

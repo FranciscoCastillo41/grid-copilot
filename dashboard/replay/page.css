@@ -20,3 +20,19 @@ body {
   flex: 1;
   min-height: 0;
 }
+
+/* Until the console takes its place. */
+.replay-intro {
+  padding: var(--space-6);
+}
+
+.replay-intro h1 {
+  margin: 0;
+  font:
+    var(--type-heading-weight) var(--type-heading-size) / var(--type-heading-line) var(--font-family-sans);
+}
+
+.replay-intro p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+}

@@ -54,6 +54,36 @@ test('a visitor watches an attack, opens the alarm and acknowledges it, with not
   expect(asked.filter((path) => !path.startsWith('/grid-copilot/'))).toEqual([]);
 });
 
+test('says what is coming before the recording is there', async ({ page }) => {
+  let send = () => {};
+  const held = new Promise<void>((resolve) => {
+    send = resolve;
+  });
+  await page.route(/recording-.*\.json$/, (route) => held.then(() => route.continue()));
+  await page.goto('./', { waitUntil: 'commit' });
+  await expect(page.getByRole('heading', { name: 'Grid copilot: recorded attacks, replayed' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Loading the recording…');
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  send();
+  await expect(page.getByText('attack 1 of 12')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Alarms', exact: true })).toBeVisible();
+  await expect(page.getByText('Loading the recording…')).toHaveCount(0);
+});
+
+test('a recording that cannot be downloaded says so, and Retry brings it', async ({ page }) => {
+  let missing = true;
+  await page.route(/recording-.*\.json$/, (route) =>
+    missing ? route.fulfill({ status: 404 }) : route.continue(),
+  );
+  await page.goto('./');
+  await expect(page.getByRole('alert')).toContainText('The replay could not be loaded');
+  await expect(page.getByRole('alert')).toContainText('The server answered 404');
+  missing = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('attack 1 of 12')).toBeVisible();
+});
+
 test('a visitor opens a sensor from the alarm and looks at it on its own', async ({ page }) => {
   await openAtFirstAlarm(page);
   await page.getByRole('button', { name: /P2_VT01/ }).click();
