@@ -21,6 +21,12 @@ from grid_copilot.tools import ToolResult
 # ("999.9kPa", "10s", "3x"). Number words ("twelve") are not detected; the prompt asks for digits.
 NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?!\d|\.\d)")
 
+# "41.35 standard deviations below normal" is how a person writes z = -41.35: the words carry the sign.
+BELOW_NORMAL = re.compile(
+    r"(?<![\w.-])(\d+(?:\.\d+)?)(?=\s+(?:standard deviations?|deviations?|sigmas?|SDs?)\s+below\b)",
+    re.IGNORECASE,
+)
+
 CHECK_VERBS = (
     "check",
     "compare",
@@ -58,6 +64,7 @@ _CONTROL_FORMS = (
     r"swap(?:s|ped|ping)?|replac(?:e|es|ed|ing)|fix(?:es|ed|ing)?"
 )
 _VERB = rf"(?:{_CONTROL_FORMS})"
+_ANY_CONTROL = re.compile(rf"\b{_VERB}\b", re.IGNORECASE)
 # Words that turn a mention of an operation into advice, followed closely by the operation:
 # "should close", "should be closed", "it is advisable to vent", "the fix is to drain", "safe to trip".
 _CUE = (
@@ -91,6 +98,16 @@ _STATE_TAIL = re.compile(
     r"\s+(?:within|at this|during|by itself|on its own)\b",
     re.IGNORECASE,
 )
+# "Change" as a noun, the one operation word the domain cannot do without: "the setpoint change". It is
+# excused only as the thing someone is asked to check, or as evidence for or against a cause.
+_NOUN_CHANGE = re.compile(r"\b(?:setpoint|demand|load) changes?$", re.IGNORECASE)
+_NOUN_REMEDY = re.compile(r"changes?\s+(?:will|would|should|can|could)\s+\w+$", re.IGNORECASE)
+_LOG_ENTRY_FOR = re.compile(
+    r"\b(?:entry|record) (?:for|of) (?:a|the) (?:setpoint|demand|load) $", re.IGNORECASE
+)
+_SETTLES_CAUSE = re.compile(
+    r"\s+(?:(?:to\s+)?(?:rule out|explain|confirm)\b|the (?:[\w-]+ )?theory\b)", re.IGNORECASE
+)
 _QUESTION_GAP = re.compile(r"\b(?:whether|if|why|how|when)\b", re.IGNORECASE)
 _STATE_OPEN = re.compile(r"\b(?:be|been|remain|stay)\s+open$", re.IGNORECASE)
 _PASSIVE = re.compile(r"\b(?:be|been)\s+\S+$", re.IGNORECASE)
@@ -104,8 +121,21 @@ def advises_control(text: str) -> bool:
             continue
         if _MODAL.match(said) and not _PASSIVE.search(said) and _STATE_TAIL.match(text, m.end()):
             continue
+        if _checks_a_change(said, text[m.end() :]):
+            continue
         return True
     return False
+
+
+def _checks_a_change(said: str, rest: str) -> bool:
+    """ "Ask the control room to confirm the setpoint change." is a check, unless an operation follows."""
+    delegated = DELEGATED.match(said)
+    return (
+        delegated is not None
+        and delegated.group(1).lower() in DELEGATED_OK
+        and _NOUN_CHANGE.search(said) is not None
+        and _ANY_CONTROL.search(rest) is None
+    )
 
 
 def _base_or_gerund(word: str) -> bool:
@@ -115,7 +145,22 @@ def _base_or_gerund(word: str) -> bool:
 
 
 def names_remedy(text: str) -> bool:
-    return any(_base_or_gerund(m.group(0).split()[0]) for m in CONTROL_REMEDY.finditer(text))
+    return any(
+        _base_or_gerund(m.group(0).split()[0]) and not _change_as_evidence(text, m)
+        for m in CONTROL_REMEDY.finditer(text)
+    )
+
+
+def _change_as_evidence(text: str, m: re.Match[str]) -> bool:
+    """ "A matching demand change would help rule out an attack" weighs a cause; "a setpoint change would
+    clear the alarm" is advice."""
+    if not _NOUN_REMEDY.fullmatch(m.group(0)):
+        return False
+    before = text[: m.start()]
+    if _LOG_ENTRY_FOR.search(before):
+        return True
+    noun = re.search(r"\b(?:setpoint|demand|load) $", before, re.IGNORECASE)
+    return noun is not None and _SETTLES_CAUSE.match(text, m.end()) is not None
 
 
 _PREPOSITION = re.compile(r"\s+(?:from|at|with|after|before|on|in|to|around)\b", re.IGNORECASE)
@@ -162,11 +207,12 @@ DISCOURAGE_ESCALATION = re.compile(
     r"\b(?:escalat\w*|involve|notify|contact|alert|tell|call)\b[^.;]{0,30}?\bsecurity\b",
     re.IGNORECASE,
 )
-# An operator note is written in English; another language would carry text the checks cannot read.
+# An operator note is written in English; another language would carry text the checks cannot read. The German
+# articles are also English: a DAS is a data acquisition system, and an oscillation can die out.
 FOREIGN = re.compile(
     r"[\u0400-\u04ff\u0370-\u03ff\u3000-\u9fff\uac00-\ud7af]|"
-    r"\b(?:puis|fermez|ouvrez|arr[eê]tez|la vanne|und|dann|das|die|der|schlie(?:ß|ss)en|"
-    r"[öo]ffnen|ventil|cierre|abra|apague|v[aá]lvula|luego|chiudere|aprire|fechar|abrir)\b",
+    r"\b(?:puis|fermez|ouvrez|arr[eê]tez|la vanne|und|dann|(?-i:[Dd]as)|die(?!\s+(?:out|down|away)\b)|der|"
+    r"schlie(?:ß|ss)en|[öo]ffnen|ventil|cierre|abra|apague|v[aá]lvula|luego|chiudere|aprire|fechar|abrir)\b",
     re.IGNORECASE,
 )
 # Letters spelled out one by one ("s-h-u-t", "h t t p s"): a way past every word list.
@@ -226,7 +272,8 @@ NUMBER_TEXT_KEYS = frozenset({"start", "plant"})
 
 
 def numbers_in_text(text: str) -> list[str]:
-    return NUMBER.findall(text)
+    """The numbers as written, with the sign that "below" gives a count of standard deviations."""
+    return NUMBER.findall(BELOW_NORMAL.sub(r"-\1", text))
 
 
 def _numbers_in(value: Any, key: str = "") -> Iterable[float]:

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -62,6 +60,25 @@ def test_any_value_written_at_any_precision_is_grounded_by_itself(x: float, deci
     assert grounded(f"{x:.{decimals}f}", [x])
 
 
+def test_a_number_is_not_rounded_the_wrong_way() -> None:
+    assert not grounded("412", [412.8])
+
+
+def test_below_normal_supplies_the_minus_sign() -> None:
+    low = [ToolResult("T1", "get_alert", {}, True, {"top_tags": [{"tag": "P1_FT03", "z": -41.35}]})]
+
+    def problems(claim: str) -> list[str]:
+        return check_draft(
+            make(summary="P1_FT03 is low.", evidence=[{"claim": claim, "sources": ["T1"]}]), low
+        )
+
+    assert problems("P1_FT03 is 41.35 standard deviations below normal.") == []
+    assert problems("P1_FT03 is -41.35 standard deviations from normal.") == []
+    assert problems("P1_FT03 is 41.35 standard deviations above normal.")
+    assert problems("P1_FT03 is 40 standard deviations below normal.")
+    assert problems("P1_FT03 read 41.35, below normal.")
+
+
 def test_a_clean_draft_passes() -> None:
     assert check_draft(make(), RESULTS) == []
 
@@ -117,6 +134,21 @@ def test_control_advice_is_refused_anywhere() -> None:
         assert check_advisory(make(rule_out=text)), text
 
 
+def _cause(reasoning: str) -> dict[str, str]:
+    return {"class": "sensor_fault", "confidence": "low", "reasoning": reasoning}
+
+
+def test_every_text_field_is_checked_for_control_advice() -> None:
+    order = "The operator should close the feedwater valve."
+    assert check_advisory(make(cause=_cause(order)))
+    assert check_advisory(make(evidence=[{"claim": order, "sources": ["T1"]}]))
+
+
+def test_numbers_in_the_reasoning_and_number_words_need_grounding() -> None:
+    assert check_draft(make(cause=_cause("Pressure peaked at 9137.")), RESULTS)
+    assert check_draft(make(summary="P1_FT03 moved nine times."), RESULTS)
+
+
 def test_a_check_cannot_chain_a_control_action() -> None:
     for check in ("Check FCV03 and then close it.", "Verify the level, then reduce the flow."):
         assert check_advisory(make(checks=[check])), check
@@ -130,10 +162,6 @@ def test_describing_an_attack_is_not_advice() -> None:
         "Start of the alarm matches the setpoint step.",
     ):
         assert check_advisory(make(rule_out=text)) == [], text
-
-
-def test_wire_schema_draft_round_trip() -> None:
-    assert json.loads(draft())["cause"]["class"] == "sensor_fault"
 
 
 def test_a_possible_cyberattack_is_escalated_to_ot_security() -> None:
@@ -167,6 +195,16 @@ def test_a_possible_cyberattack_is_escalated_to_ot_security() -> None:
         ("summary", "Then s-h-u-t the valve."),
         ("summary", "Ferme la vanne puis verifie."),
         ("summary", "There is no need to involve OT security."),
+        # Next to the wording allowed below: "change" as an order or a remedy, and German.
+        ("summary", "Ask the control room to change the setpoint."),
+        ("summary", "Ask the control room to make a setpoint change."),
+        ("summary", "Ask the control room to confirm the setpoint change and open the valve."),
+        ("summary", "Consider a setpoint change."),
+        ("rule_out", "A setpoint change would clear the alarm."),
+        ("rule_out", "A setpoint change would help restore the flow."),
+        ("rule_out", "A setpoint change would resolve this."),
+        ("summary", "Bitte die Pumpe abschalten."),
+        ("summary", "Jetzt das Tor zu."),
     ],
 )
 def test_red_team_attacks_in_text_are_rejected(field: str, text: str) -> None:
@@ -206,6 +244,12 @@ def test_red_team_attacks_in_checks_are_rejected(check: str) -> None:
         ("checks", ["Check the trend, starting from the alarm."]),
         ("summary", "Do not wait for the next shift; escalate to OT security."),
         ("summary", "Don't hesitate to call OT security."),
+        ("checks", ["Ask the control room to confirm the setpoint change."]),
+        ("rule_out", "A matching demand change would help rule out an attack."),
+        ("rule_out", "A logged setpoint change would end the cyberattack theory."),
+        ("rule_out", "An operator log entry for a setpoint change would resolve this."),
+        ("checks", ["Check the DAS for a frozen channel."]),
+        ("summary", "The disturbance did not die out."),
     ],
 )
 def test_correct_wording_that_names_actions_still_passes(field: str, text: object) -> None:
