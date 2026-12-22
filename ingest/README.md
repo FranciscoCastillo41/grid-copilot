@@ -42,6 +42,10 @@ data/processed/hai/21.03/
 
 Labels never share a file with features, so a model cannot read them by accident.
 
+A split is written to `.<split>.tmp` beside its final place and renamed in once its manifest is written, so a run that
+fails keeps the previous output, and a run that is killed leaves at most a dot directory that the next run clears.
+A file whose every row is dropped (for example a time format it cannot read) is an error, not an empty split.
+
 ## Test and check
 
 ```bash
@@ -82,5 +86,7 @@ What is planned: [`docs/ROADMAP.md`](../docs/ROADMAP.md).
   through a spreadsheet, while `hai-test2.csv` is per second. Such a file is restamped from its features by row
   (`restamp_minute_labels`), and only when both files have the same number of rows and every label row's minute is its
   feature row's minute; otherwise ingest refuses.
+- The manifest counts the feature file's issues only, so a label file with a dropped row or a bad cell is refused, with
+  the counts in the error.
 - The download needs Git LFS and can fail on the dataset owner's bandwidth budget. The Kaggle mirror
   `icsdataset/hai-security-dataset` serves the same files (verify them against the LFS pointers' SHA-256).

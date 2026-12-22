@@ -47,6 +47,20 @@ pub enum IngestError {
     /// A worker thread stopped without delivering its batch.
     #[error("a parser thread stopped before finishing chunk {0}")]
     WorkerLost(u64),
+    /// The file has data rows, but the row policy dropped every one (for example a time format it cannot read).
+    #[error(
+        "{path}: all {rows_read} rows were dropped ({bad_timestamp} bad timestamp, {wrong_field_count} wrong field count)"
+    )]
+    NoRowsKept {
+        /// The input file.
+        path: PathBuf,
+        /// Data rows in the file.
+        rows_read: u64,
+        /// Rows whose timestamp could not be parsed.
+        bad_timestamp: u64,
+        /// Rows with the wrong number of fields.
+        wrong_field_count: u64,
+    },
     /// The time axis is broken beyond what the row policy can absorb.
     #[error("time axis error: {0}")]
     TimeAxis(String),
