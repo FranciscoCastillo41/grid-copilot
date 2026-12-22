@@ -12,10 +12,14 @@ type Screen = {
   act?: (page: Page) => Promise<void>;
 };
 
-/** How far it scrolls depends on what is around the trend, so the rest of the incident has to be there first. */
+/**
+ * How far it scrolls depends on what is around the trend, so the rest of the incident has to be there first. And it
+ * has to have slid in: Playwright answers a hover on something that still moves by scrolling it elsewhere.
+ */
 async function toTrend(page: Page): Promise<void> {
   await page.locator('table').getByText('Measured flowrate of the return water tank').waitFor();
   await page.getByText('Opened, low').waitFor();
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().map(({ finished }) => finished)));
   await page.keyboard.press('l');
 }
 
