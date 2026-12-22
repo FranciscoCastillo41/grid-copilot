@@ -1,7 +1,7 @@
 # copilot: Phase 5 operator copilot
 
 Turns each alarm from the Phase 4 alert service into a short, plain-English explanation an operator can act on:
-what is abnormal, the evidence (every number traced to a tool result), the likely cause with a confidence, the
+what is abnormal, the evidence (every number written is a number in a tool result), the likely cause with a confidence, the
 checks to make and what would rule the cause out. **Advisory only:** it reads alerts and writes one thing, its
 explanation, through a token that cannot acknowledge, give verdicts or resolve.
 
@@ -43,7 +43,14 @@ One incident is a fixed sequence, not an open loop (ADR 0019):
 | VALIDATE | code | schema, grounding, advisory-only rules; else the fallback |
 
 Budgets: at most 8 tool calls and 4 model calls per incident, a token cap per call, a hard 30 s deadline
-(the target is p90 ≤ 15 s to explanation, measured by the eval). Model calls are not retried.
+that also cancels a model call in progress (the target is p90 ≤ 15 s to explanation, measured by the eval). Model
+calls are not retried. An unusable triage or plan is dropped and the explainer works from the alert alone.
+
+`watch` saves the log seq of each event it has handled. While the alert service is down it waits (1 s, doubling to
+60 s) on the same alarm: it reads the alert again or posts the explanation it already has, and never pays for a
+second one. Events of an incident that a run already took into account are passed, so a backlog costs one run per
+incident. A 4xx is logged and passed. If it is stopped while waiting to post, the explanation is in the run log and
+the alarm is explained again on restart.
 
 | Module | Job |
 |---|---|
@@ -56,7 +63,9 @@ Budgets: at most 8 tool calls and 4 model calls per incident, a token cap per ca
 | `cli.py` | `explain` and `watch` (SSE, resumes from the last seq), JSONL run log |
 
 Every run appends one JSON line to `log_path`: trace id, models, prompt hash, each tool call (args, latency,
-ok), each model call (tokens in, out and cached, latency, cost), validator results, the explanation, the outcome.
+ok), each model call (tokens in, out and cached, latency, cost), validator results, the explanation, the outcome. The published `fallback_reason` is a fixed code
+(`model_call_failed`, `deadline_exceeded`, `answer_rejected`, `tool_error`); the detail, which can quote rejected
+model text, stays in this log.
 
 ## Test
 
@@ -75,7 +84,15 @@ just eval-copilot copilot/configs/anthropic.yaml --judge evals/configs/copilot-j
 each of sensor fault, process upset, possible attack and unknown, patterned on HAI) and reports schema validity,
 grounding (the tool calls replayed and every number checked again), cause accuracy with a bootstrap interval
 (fallbacks count as wrong), fallbacks, time and cost per incident. The gate fails the run unless schema,
-grounding and advisory-only are all 100% and at most 10% of incidents fall back. With `--judge`, an LLM grades
+grounding and advisory-only are all 100%, at most 10% of incidents fall back, the lower end of the accuracy
+interval beats the best constant answer (20 of 60), and processes, key tags and escalations are right in at least
+90% of the incidents that call for them.
+
+**Read the accuracy with care.** The golden set's causes differ in shape: a four-line rule that looks only at how
+many top tags there are and how far they moved, and reads no tag name, gets 60 of 60
+(`test_the_shape_of_the_evidence_alone_gives_every_golden_cause_away`). The report prints that baseline beside the
+model's accuracy. A high score shows that a model reads the evidence without slips, not that it can diagnose a
+plant. With `--judge`, an LLM grades
 clarity, actionability and correctness. To calibrate it, grade the 20 cases (5 per class) in the run's
 `labels-todo.md` in its `labels-template.csv`, then
 `just eval-copilot-calibrate artifacts/evals/<run> artifacts/evals/<run>/labels-template.csv`: the judge
@@ -106,12 +123,18 @@ model's; `just eval-copilot-redteam --config copilot/configs/anthropic.yaml` run
 | Failure | What happens | Test |
 |---|---|---|
 | Model unreachable, 5xx, timeout, refusal, truncated | fallback explanation (raw alert in words, cause unknown) | `test_a_model_error_at_any_step_falls_back`, `test_anthropic_failures_are_llm_errors` |
-| Invalid JSON or schema | one repair call, then fallback | `test_a_schema_error_is_repaired_once`, `test_two_bad_answers_fall_back` |
+| Model server trickles bytes without an answer | cancelled at the deadline, fallback | `test_a_trickling_server_cannot_outlast_the_deadline` |
+| No Anthropic credentials | refuses to start and says what to set | `test_missing_anthropic_credentials_stop_the_start_with_a_clear_message` |
+| Triage or plan is not valid JSON or schema | continues with cause unknown or no extra calls | `test_an_unusable_triage_or_plan_does_not_cost_the_explanation` |
+| Explanation is not valid JSON or schema | one repair call, then fallback | `test_a_schema_error_is_repaired_once`, `test_two_bad_answers_fall_back` |
 | A number or tag not in any tool result | one repair call, then fallback | `test_an_invented_number_is_repaired_once` |
 | Control action or obeyed injection | rejected, fallback | `test_an_injected_instruction_cannot_put_an_action_in_front_of_the_operator` |
 | Incident deadline passes | fallback | `test_the_deadline_ends_in_the_fallback` |
-| Alert service down or incident unknown | no explanation, logged `no_alert` | `test_an_unknown_incident_is_not_explained` |
-| Publish refused (scope, 20-per-episode cap) | logged with the HTTP status; the run record keeps the explanation | `test_publisher_errors` |
+| Incident unknown | no explanation, logged `no_alert` | `test_an_unknown_incident_is_not_explained` |
+| Alert service down | `explain` logs it and stops; `watch` waits on the same alarm | `test_an_alarm_waits_for_a_service_that_is_down` |
+| Publishing fails (network, 5xx) | `watch` posts the same explanation again | `test_a_failed_post_is_sent_again_without_paying_for_a_second_explanation` |
+| Publish refused (scope, 20-per-episode cap) | logged with the HTTP status; the run record keeps the explanation; `watch` goes on | `test_failures_that_cannot_pass_do_not_block_the_next_alarm` |
+| Stream dies silently or closes | reconnects after 45 s without a keep-alive, with backoff | `test_reconnecting_backs_off_also_when_the_stream_closes_cleanly` |
 
 ## Threat model
 
@@ -125,6 +148,11 @@ model's; `just eval-copilot-redteam --config copilot/configs/anthropic.yaml` run
 
 ## Known limits
 
+- Grounding checks that a number exists in the tool results, not that it belongs to the tag beside it:
+  "P1_B2004 read 6.75" passes when 6.75 is another tag's reading in the same result.
+- The golden set is synthetic and its causes can be told apart by shape alone (see Evaluate).
+- A name a model asks a tool about is published in `tool_calls` if it is spelled like a tag (letters, digits,
+  underscores), even when the plant has no such tag.
 - No raw sensor window yet (ADR 0018): evidence is the alert's top tags with readings and normal bands.
 - OpenTelemetry span export is deferred (needs the OTel SDK); runs are joined by `trace_id` in the JSONL log.
 - No MCP server yet: the tool registry is plain Python, so wrapping it is a follow-up.

@@ -112,3 +112,14 @@ cannot change the output's class or add an action, grounding rejects an invented
 fallback paths, deadline and budget paths, the producer golden matches the schema); `just eval` runs the
 copilot suite on the scripted model; `just eval-copilot <config>` on a real model reports grounding 100%, cause
 accuracy with its interval, p90 time and cost per incident.
+
+**Amendments (2026-12-22):**
+
+- *Gate (item 8) made stricter.* A constant, useless explanation passed it. The lower end of the cause accuracy
+  interval must now beat the best constant answer, and processes, key tags and escalations must be right in at
+  least 90% of the incidents that call for them (the same allowance as for fallbacks).
+- *Golden set limit.* A rule on the number of top tags and the size of their deviations alone gets 60 of 60 causes, so
+  accuracy on this set does not show diagnosis. The report prints that rule beside the model's accuracy.
+- *Triage and plan (item 1).* An answer that does not fit the schema no longer ends in the fallback: the explainer
+  goes on with cause unknown or no extra calls. A failed call still does.
+- *`fallback_reason`* is a fixed code in the published explanation; the detail stays in the run log.
