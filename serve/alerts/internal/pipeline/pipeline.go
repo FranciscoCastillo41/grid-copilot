@@ -30,6 +30,9 @@ const (
 	OverflowShed  = "shed"  // drop the frame after ShedAfter and count it (live feeds cannot wait)
 )
 
+// maxClockSkew is how far a frame's own time may run ahead of its arrival before the frame is refused.
+const maxClockSkew = 5 * time.Minute
+
 // Plant is one monitored stream.
 type Plant struct {
 	ID      string
@@ -217,7 +220,9 @@ func (p *Pipeline) Run(parent context.Context, plants []Plant) error {
 		p.setStatus(pl.ID, "starting")
 		w, after, retired, err := p.newWorker(ctx, pl)
 		if err != nil {
+			// The other plants stay monitored; /readyz answers 503 until someone fixes this one and restarts.
 			p.setStatus(pl.ID, "failed: "+err.Error())
+			p.log.Error("plant not started", "plant", pl.ID, "err", err)
 			errs <- err
 			continue
 		}
@@ -314,8 +319,8 @@ type worker struct {
 	sinceCP int
 	live    *plantLive
 	m       struct {
-		frames, dup, unscored, suppressed interface{ Inc() }
-		lag, score, open                  interface{ Set(float64) }
+		frames, dup, future, unscored, suppressed interface{ Inc() }
+		lag, score, open                          interface{ Set(float64) }
 	}
 }
 
@@ -334,6 +339,7 @@ func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (w *worker, after in
 		stream: model.NewStream(), live: p.plantLive(pl.ID)}
 	w.m.frames = p.m.Frames.WithLabelValues(pl.ID)
 	w.m.dup = p.m.FramesDuplicate.WithLabelValues(pl.ID)
+	w.m.future = p.m.FramesFuture.WithLabelValues(pl.ID)
 	w.m.unscored = p.m.FramesUnscored.WithLabelValues(pl.ID)
 	w.m.suppressed = p.m.Suppressed.WithLabelValues(pl.ID)
 	w.m.lag = p.m.Lag.WithLabelValues(pl.ID)
@@ -395,6 +401,11 @@ func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 	last, has := w.eng.LastTS()
 	if has && f.TS <= last {
 		w.m.dup.Inc()
+		return
+	}
+	// One frame stamped in the future would make every real frame after it look like a duplicate.
+	if !f.Ingested.IsZero() && f.TS > f.Ingested.Add(maxClockSkew).UnixMilli() {
+		w.m.future.Inc()
 		return
 	}
 	if has && f.TS-last != frame.StepMS {

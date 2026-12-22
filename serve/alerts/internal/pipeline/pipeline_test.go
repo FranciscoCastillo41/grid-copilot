@@ -73,19 +73,20 @@ func TestShedCountsAndBlockWaits(t *testing.T) {
 	}
 }
 
-// flakyStore fails the n-th Apply and records every checkpoint it accepted.
+// flakyStore fails Apply calls failAt to failTo (0: from then on) and records every checkpoint it accepted.
 type flakyStore struct {
 	*store.Store
 	mu      sync.Mutex
 	calls   int
 	failAt  int
+	failTo  int
 	written []int64
 }
 
 func (f *flakyStore) Apply(ctx context.Context, commits []store.Commit, routes store.RouteFor) ([]store.Stored, error) {
 	f.mu.Lock()
 	f.calls++
-	fail := f.calls >= f.failAt // a persistent failure: the writer's retries do not help
+	fail := f.calls >= f.failAt && (f.failTo == 0 || f.calls <= f.failTo)
 	f.mu.Unlock()
 	if fail {
 		return nil, errors.New("disk full")
@@ -144,7 +145,7 @@ func TestStoreFailureStopsPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	fs := &flakyStore{Store: st, failAt: 3}
+	fs := &flakyStore{Store: st, failAt: 3, failTo: 5} // one commit and both its retries; the disk then works again
 	cfg := Config{Model: m, ModelRef: ref, Params: incident.Parity(m.Anchor), QueueFrames: 4, Overflow: OverflowBlock,
 		CheckpointEvery: 5, WriteBatch: 1}
 	p := New(cfg, fs, nil, NewHub(nil), metrics.New(), quietLog())
@@ -247,5 +248,133 @@ func TestPlantsWhileRunning(t *testing.T) {
 		if h.Newest != ps["p1"].LastFrameTS || (h.Newest-h.Oldest)/1000+1 != ps["p1"].Frames {
 			t.Fatalf("run of %d s: history %+v for %+v", n, h, ps["p1"])
 		}
+	}
+}
+
+// testPipeline is a pipeline over the fixture model and an empty store.
+func testPipeline(t *testing.T, fs *flakyStore) (*Pipeline, *scorer.Model) {
+	t.Helper()
+	m, ref := fixtureModel(t)
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "a.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	fs.Store = st
+	cfg := Config{Model: m, ModelRef: ref, Params: incident.Parity(m.Anchor), QueueFrames: 4, Overflow: OverflowBlock,
+		CheckpointEvery: 5, WriteBatch: 1, HistoryS: 3600}
+	return New(cfg, fs, nil, NewHub(nil), metrics.New(), quietLog()), m
+}
+
+// TestOneBusyCommitIsRetried: a commit that loses to a concurrent writer once does not stop monitoring.
+func TestOneBusyCommitIsRetried(t *testing.T) {
+	p, m := testPipeline(t, &flakyStore{failAt: 2, failTo: 2})
+	if err := p.Run(context.Background(), []Plant{synthPlant(m, 100)}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// feed is a source made of a function.
+type feed func(ctx context.Context, emit source.Emit) error
+
+func (f feed) Run(ctx context.Context, _ int64, emit source.Emit) error { return f(ctx, emit) }
+
+// normal is a frame at every tag's mean; with off, its first used tag is far from it.
+func normal(m *scorer.Model, ts int64, off bool) frame.Frame {
+	idx, mean, std, _, _, _ := m.Basis()
+	v := make([]float64, len(m.InputTags()))
+	for i, j := range idx {
+		v[j] = mean[i]
+	}
+	if off {
+		v[idx[0]] += 1000 * std[0]
+	}
+	return frame.Frame{TS: ts, Values: v}
+}
+
+// TestStoreFailureStopsALiveFeed: a feed that never ends is stopped too, so a supervisor can restart the service.
+func TestStoreFailureStopsALiveFeed(t *testing.T) {
+	p, m := testPipeline(t, &flakyStore{failAt: 1})
+	endless := feed(func(ctx context.Context, emit source.Emit) error {
+		for ts := int64(1000); ; ts += 1000 {
+			if err := emit(ctx, normal(m, ts, false)); err != nil {
+				return err
+			}
+		}
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := p.Run(ctx, []Plant{{ID: "p1", Source: endless}}); !errors.Is(err, ErrStore) || ctx.Err() != nil {
+		t.Fatalf("Run returned %v, its context %v", err, ctx.Err())
+	}
+}
+
+// TestScoresDoNotCrossAGap: seconds from before an outage never count towards the score after it.
+func TestScoresDoNotCrossAGap(t *testing.T) {
+	p, m := testPipeline(t, &flakyStore{failAt: 1 << 30})
+	src := feed(func(ctx context.Context, emit source.Emit) error {
+		return errors.Join(emit(ctx, normal(m, 10_000, true)), emit(ctx, normal(m, 20_000, false)))
+	})
+	if err := p.Run(context.Background(), []Plant{{ID: "p1", Source: src}}); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := m.Raw(normal(m, 0, false).Values, 0)
+	got := p.History("p1").Read(history.Query{From: 20_000, To: 20_000, MaxPoints: 2}).Score.Max
+	if len(got) != 1 || got[0] != float32(want) {
+		t.Fatalf("score after the gap %v, want %v", got, want)
+	}
+}
+
+// TestAFrameFromTheFutureDoesNotBlindThePlant: without the check, every real frame after it is an old duplicate.
+func TestAFrameFromTheFutureDoesNotBlindThePlant(t *testing.T) {
+	p, m := testPipeline(t, &flakyStore{failAt: 1 << 30})
+	now := time.UnixMilli(1_700_000_000_000)
+	src := feed(func(ctx context.Context, emit source.Emit) error {
+		var errs []error
+		for i, ts := range []int64{now.UnixMilli(), 4_102_444_800_000, now.UnixMilli() + 1000} {
+			f := normal(m, ts, false)
+			f.Ingested = now.Add(time.Duration(i) * time.Second)
+			errs = append(errs, emit(ctx, f))
+		}
+		return errors.Join(errs...)
+	})
+	if err := p.Run(context.Background(), []Plant{{ID: "p1", Source: src}}); err != nil {
+		t.Fatal(err)
+	}
+	st := p.Plants()["p1"]
+	if st.Frames != 2 || st.LastFrameTS != now.UnixMilli()+1000 {
+		t.Fatalf("%d frames scored, last at %d", st.Frames, st.LastFrameTS)
+	}
+	if got := testutil.ToFloat64(p.m.FramesFuture.WithLabelValues("p1")); got != 1 {
+		t.Fatalf("%v frames refused, want 1", got)
+	}
+}
+
+// TestEngineChangeRetiresOpenIncident: an incident opened under one engine config does not continue under another.
+func TestEngineChangeRetiresOpenIncident(t *testing.T) {
+	ctx := context.Background()
+	fs := &flakyStore{failAt: 1 << 30}
+	p, m := testPipeline(t, fs)
+	if err := p.Run(ctx, []Plant{synthPlant(m, 15)}); err != nil {
+		t.Fatal(err)
+	}
+	if p.Plants()["p1"].OpenIncident == "" {
+		t.Fatal("setup: no incident is open after 15 s")
+	}
+	if cp, ok, err := fs.LoadCheckpoint(ctx, "p1"); err != nil || !ok || cp.LastTS != 1_600_000_014_000 {
+		t.Fatalf("final checkpoint %v %v %v, want the last frame", cp.LastTS, ok, err)
+	}
+	cfg := p.cfg
+	cfg.Params.ClearAfterS = 60
+	again := New(cfg, fs, nil, NewHub(nil), metrics.New(), quietLog())
+	if err := again.Run(ctx, []Plant{synthPlant(m, 15)}); err != nil {
+		t.Fatal(err)
+	}
+	incs, _, err := fs.List(ctx, store.Filter{})
+	if err != nil || len(incs) != 1 || incs[0].EndReason != incident.ReasonModelChanged {
+		t.Fatalf("%+v, err %v", incs, err)
+	}
+	if id := again.Plants()["p1"].OpenIncident; id != "" {
+		t.Fatalf("plant still reports %s open", id)
 	}
 }

@@ -175,3 +175,16 @@ func BenchmarkReadFourHours(b *testing.B) {
 		w.Read(q)
 	}
 }
+
+// TestBlocksAreNotSharedAfterAnOutage: memory freed by a long outage is reused once, so readings after it never
+// overwrite each other.
+func TestBlocksAreNotSharedAfterAnOutage(t *testing.T) {
+	w := New(600)
+	fill(w, 0, 300)
+	const back = 100_000_000
+	fill(w, back, 121)
+	got := w.Read(Query{From: back, To: back + 120_000, Tags: []int{0}, MaxPoints: 200}).Tags[0].Min
+	if len(got) != 121 || got[0] != 0 || got[60] != 60 || got[120] != 120 {
+		t.Fatalf("%d points: %v", len(got), got)
+	}
+}

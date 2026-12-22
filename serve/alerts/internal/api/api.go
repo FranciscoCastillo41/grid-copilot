@@ -81,17 +81,18 @@ type TagInfo struct {
 
 // Server holds the handlers' dependencies.
 type Server struct {
-	Store     *store.Store
-	Hub       *pipeline.Hub
-	Pipeline  Status
-	Metrics   *metrics.Metrics
-	Log       *slog.Logger
-	Info      map[string]any // model provenance shown on /readyz
-	Heartbeat time.Duration  // SSE keep-alive comment interval
-	Tokens    []Token        // empty: no authentication (only allowed on a loopback address)
-	Models    map[string]PlantModel
-	TagInfo   map[string]TagInfo // may be empty
-	Now       func() time.Time   // nil: time.Now
+	Store         *store.Store
+	Hub           *pipeline.Hub
+	Pipeline      Status
+	Metrics       *metrics.Metrics
+	Log           *slog.Logger
+	Info          map[string]any // model provenance shown on /readyz
+	Heartbeat     time.Duration  // SSE keep-alive comment interval
+	StreamTimeout time.Duration  // how long a write to a stream client may wait before the client is dropped
+	Tokens        []Token        // empty: no authentication (only allowed on a loopback address)
+	Models        map[string]PlantModel
+	TagInfo       map[string]TagInfo // may be empty
+	Now           func() time.Time   // nil: time.Now
 }
 
 // Handler returns the routed handler with RED metrics on every route.
@@ -165,6 +166,9 @@ func (w *statusWriter) Flush() {
 		f.Flush()
 	}
 }
+
+// Unwrap lets http.ResponseController reach the connection, which the stream's write deadline needs.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (s *Server) red(route string, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -536,6 +540,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	// A client that stops reading is dropped once a write has waited this long; it resumes from Last-Event-ID.
+	// Without a deadline the blocked write would hold its goroutine for good, and shutdown for its whole grace period.
+	rc := http.NewResponseController(w)
+	extend := func() { _ = rc.SetWriteDeadline(time.Now().Add(s.StreamTimeout)) }
+	extend()
 	// A Node proxy holds the headers back until the first byte of the body, so a quiet plant would leave the
 	// console "connecting" until the first keep-alive.
 	if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
@@ -550,6 +559,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
+			extend()
 			for _, e := range evs {
 				if writeEvent(w, e) != nil {
 					return
@@ -565,6 +575,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case <-hb.C:
+			extend()
 			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil {
 				return
 			}

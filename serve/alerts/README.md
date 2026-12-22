@@ -28,7 +28,8 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
   - `merge_gap_s` (grouping across clears): a new alarm within this many seconds of a clear emits `reopened`
     on the same incident id instead of paging a new one. A reopened incident needs a new acknowledgement and
     is routed again (routes default to `opened`, `reopened` and `escalated`).
-  - `hold_on_nan`: a second with no score holds the current state, so a dropped tag cannot clear an alarm.
+  - `hold_on_nan`: a second with no score holds the current state, so a dropped tag can neither clear an alarm nor
+    restart the count towards one.
   - Per-plant maintenance windows: nothing opens inside them, and suppressed seconds are counted.
   - A gap in the 1 Hz stream closes an open incident (`stream_gap`). A restart under a different model or
     params hash closes it with `model_changed`, so no incident spans two models.
@@ -47,19 +48,21 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
   - On restart, each plant resumes after its checkpoint.
   - Incident ids are deterministic, and the log is unique on (incident, kind, ts), so replayed frames add
     nothing.
-- **Delivery without double pages.** Webhooks carry `Idempotency-Key: incident:kind:ts:route`. Failed
+- **Delivery without double pages.** Webhooks carry `Idempotency-Key: incident:kind:ts:route`. Only a 2xx counts as
+  delivered; a redirect does not. Failed
   deliveries retry with exponential backoff, jitter, a timeout and a maximum number of attempts. A crash
   between send and mark resends with the same key. Each route has its own worker, so a hung pager cannot
   hold up tickets.
 - **Fail-stop on store errors.** If the store cannot commit, the pipeline stops and the process exits
-  non-zero instead of scoring frames it cannot record.
+  non-zero instead of scoring frames it cannot record; compose restarts it. A plant whose source or checkpoint fails
+  is logged and turns `/readyz` to 503, while the others stay monitored.
 - **Bounded memory.** Every queue between stages is bounded:
   - With `overflow=block` (replay), the source waits and lag is reported.
   - With `overflow=shed` (live), a frame is dropped after `shed_after` and counted. Which frames drop depends on
     timing, so exactly-once in the log is only guaranteed with `block`.
-  - Each plant keeps at most `history_s` seconds of readings for charts, about 1.2 MB per hour. Lower it to watch more
-    than about 8 plants in 150 MB.
-  - A slow stream client is disconnected and resumes from `Last-Event-ID`.
+  - Each plant keeps at most `history_s` seconds of readings for charts, about 1.2 MB per hour. At the default 4 h, 14 plants
+    fit in 150 MB with the image's `GOGC=30`; lower it for more.
+  - A stream client that takes nothing for 5 s is disconnected and resumes from `Last-Event-ID`.
 - **Advisory only.** The service reads streams and writes its own database and webhooks. No code path writes
   to a control system.
 
@@ -100,7 +103,7 @@ and unit, every operation an example, and errors are RFC 9457 `application/probl
 
 | Endpoint | What |
 |---|---|
-| `GET /incidents?plant=&status=&severity=&opened_since=&opened_until=&limit=&cursor=&view=summary` | Most recently opened first; cursor pages; `view=summary` is a compact row without evidence |
+| `GET /incidents?plant=&status=&severity=&opened_since_ms=&opened_until_ms=&limit=&cursor=&view=summary` | Most recently opened first; cursor pages; `view=summary` is a compact row without evidence |
 | `GET /incidents/{id}` | Incident with its full event history |
 | `POST /incidents/{id}/ack` `{operator, note?, verdict?: real\|false_alarm\|unsure}` | 201 first time; 200 with the original on repeat |
 | `POST /incidents/{id}/verdict` `{operator, verdict, note?}` | Revise the verdict (the latest wins; all stay in the log); 200 if unchanged |
@@ -129,7 +132,7 @@ without the raw data.
 
 | Metric | Meaning |
 |---|---|
-| `alerts_frames_total`, `_shed_total`, `_duplicate_total`, `_unscored_total` | Frame flow by plant |
+| `alerts_frames_total`, `_shed_total`, `_duplicate_total`, `_future_total`, `_unscored_total` | Frame flow by plant |
 | `alerts_source_lag_seconds` | Backpressure |
 | `alerts_score`, `alerts_open_incidents` | Current state |
 | `alerts_incident_events_total{kind,severity}` | Incident activity (alarms per hour) |
@@ -154,8 +157,8 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 | `internal/scorer` | A stream of checks restarted at any second continues exactly, and a dropped reading gives no score; Phase 3's params sha256 is recomputed exactly; wrong pins, unknown fields, other detectors and a CNN champion are refused |
 | `internal/incident` (table + 2 fuzz targets) | Debounce, hysteresis, grouping, escalation, suppression, gaps; parity mode equals an independent run oracle; checkpoint → JSON → restore at any second continues identically |
 | `internal/history` | A one-second spike survives an hour in 60 points; gaps are null; old readings go and their memory is reused; chart steps hold still while the range slides; reading while appending under `-race` |
-| `internal/store` | Idempotent commits, append-only triggers, checkpoint never moves back, ack once |
-| `internal/route` | Severity rules; retry with the same key, stop after the first 2xx; give up after `max_attempts` |
+| `internal/store` | Idempotent commits, append-only triggers, checkpoint never moves back, ack once; busy readers never hold up a commit; the lists read only indexes |
+| `internal/route` | Severity rules; retry with the same key, stop after the first 2xx; a redirect, a 4xx or a hung receiver is never a delivery; a store that is busy at start delays pages, not loses them |
 | `internal/app` | End-to-end API, ack, SSE resume; graceful stop and restart gives the same log |
 | `cmd/alerts` chaos | SIGKILLs the real binary mid-stream until the replay completes. The log equals an uninterrupted run, and every delivery is made with its key |
 | `internal/app` `TestLoad` (opt-in) | Sensor-to-visible percentiles for N plants; see `serve/BENCHMARKS.md` |
@@ -172,7 +175,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 |---|---|---|
 | Control system | The alert service is used to act on the plant | No write path exists: it only reads frames and writes its own SQLite file and outbound webhooks |
 | Model and threshold | A swapped artifact or edited threshold silently changes what alarms | sha256 pins in config; refuses mismatches and unknown fields; provenance on every event |
-| Sensor stream | Malformed or hostile frames (NaN, missing tags, duplicates, time travel) | Manifest and hash checks on replay; NaN never alarms and is counted; duplicates and out-of-order frames are ignored; gaps close incidents |
+| Sensor stream | Malformed or hostile frames (NaN, missing tags, duplicates, time travel) | Manifest and hash checks on replay; NaN never alarms and is counted; duplicates, out-of-order frames and frames stamped more than 5 min ahead of their arrival are ignored and counted; gaps close incidents |
 | Audit log | An incident is edited or deleted after the fact | Append-only table enforced by triggers; acknowledgements, verdicts, resolutions and explanations are new events, never updates, each naming the token that wrote it |
 | Operators | Alarm floods or double pages erode trust | Debounce, hysteresis, grouping, maintenance suppression; idempotency keys on every delivery |
 | Service availability | Slow consumers or scoring lag exhaust memory | Bounded queues, explicit shedding with a metric, slow SSE clients dropped |
@@ -184,6 +187,8 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 
 - The control checks and PCA only. A CNN or hybrid champion needs `serve/infer` (Rust, ONNX) and `score.v1`; the service refuses such
   a frozen rule rather than serving something else.
+- One missing second closes an incident (`stream_gap`). If the alarm goes on it reopens and is routed again, so a feed that
+  loses a second a minute pages every minute. A tolerance needs its own decision: it changes what counts as one alarm.
 - Severity is derived from the score alone. Per-process grouping (P1–P4) and asset-based routing need tag
   metadata.
 - Events carry a W3C `trace_id` and webhooks a `traceparent`, but spans are not exported to an OpenTelemetry

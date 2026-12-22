@@ -85,15 +85,27 @@ type Router struct {
 	mu sync.Mutex
 }
 
+// NewClient is the webhook client. It does not follow redirects: Go would repeat the POST as a GET without a body, and
+// the 200 to that would mark an alarm delivered that nobody received. A 3xx counts as a failed attempt instead.
+func NewClient() *http.Client {
+	return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
 // Run sends deliveries until ctx ends.
-func (r *Router) Run(ctx context.Context) error {
+func (r *Router) Run(ctx context.Context) {
 	names := make([]string, 0, len(r.Routes))
 	for name := range r.Routes {
 		names = append(names, name)
 	}
 	orphans, err := r.Outbox.FailUnrouted(ctx, names)
-	if err != nil {
-		return fmt.Errorf("router start: %w", err)
+	for attempt := 1; err != nil; attempt++ { // a busy store at start must not leave the service without a pager
+		r.Log.Error("router start, will retry", "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(r.backoff(attempt)):
+		}
+		orphans, err = r.Outbox.FailUnrouted(ctx, names)
 	}
 	for route, n := range orphans {
 		r.Log.Warn("failing deliveries for a route no longer configured", "route", route, "deliveries", n)
@@ -112,7 +124,7 @@ func (r *Router) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			wg.Wait()
-			return nil
+			return
 		case <-r.Wake:
 			for _, w := range wakes {
 				select {

@@ -70,8 +70,8 @@ type Params struct {
 	// MergeGapS groups across a clear: an alarm starting within this many seconds of the last incident's end
 	// re-opens that incident (same id, kind "reopened") instead of paging a new one. 0 disables it.
 	MergeGapS int
-	// HoldOnNaN: a second with no score neither extends nor ends an open incident (a sensor dropout in the
-	// middle of an attack must not clear it). Parity mode counts NaN as quiet, as Phase 3 does.
+	// HoldOnNaN: a second with no score neither extends nor ends an open incident, nor restarts the debounce of one
+	// about to open (a sensor dropout in the middle of an attack must not clear or hide it). Parity mode counts NaN as quiet, as Phase 3 does.
 	HoldOnNaN bool
 }
 
@@ -291,6 +291,7 @@ func (e *Engine) Step(s Sample) (events []Event, suppressed bool) {
 
 	if st.Open == nil {
 		switch {
+		case math.IsNaN(s.Score) && e.p.HoldOnNaN && !e.Suppressed(s.TS):
 		case !above:
 			st.Above = 0
 		case e.Suppressed(s.TS):
