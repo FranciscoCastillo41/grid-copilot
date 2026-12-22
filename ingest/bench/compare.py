@@ -7,7 +7,8 @@
 Runs `hai-cli ingest`, the polars baseline and the pandas baseline on the same
 file, several times each, and prints a markdown table of wall time, rows/s
 and peak RSS. Each run is a fresh process; peak RSS comes from `os.wait4`,
-so it works the same on macOS and Linux.
+so it works the same on macOS and Linux. The implementations take turns, so
+other load on the machine falls on all of them alike.
 
 Usage (from the repo root, after `cargo build --release` in ingest/):
   uv run ingest/bench/compare.py data/raw/hai/hai-21.03/train3.csv.gz --runs 5
@@ -85,15 +86,21 @@ def main() -> None:
         print(
             f"Machine: {platform.platform()}, {platform.machine()}, {os.cpu_count()} logical CPUs, Python {platform.python_version()}\n"
         )
-        print("| Implementation | Median wall (s) | p90 wall (s) | Rows/s (median) | Peak RSS (MiB) |")
+        load_before = os.getloadavg()[0]
+        results: dict[str, list[tuple[float, float]]] = {name: [] for name in commands}
+        for _ in range(args.runs):
+            for name, cmd in commands.items():
+                results[name].append(measure(cmd))
+        print(
+            f"1-minute load average: {load_before:.1f} before, {os.getloadavg()[0]:.1f} after (includes this benchmark)\n"
+        )
+        print("| Implementation | Median wall (s) | Max wall (s) | Rows/s (median) | Peak RSS (MiB) |")
         print("|---|---:|---:|---:|---:|")
-        for name, cmd in commands.items():
-            results = [measure(cmd) for _ in range(args.runs)]
-            walls = sorted(w for w, _ in results)
+        for name, runs in results.items():
+            walls = [w for w, _ in runs]
             med = statistics.median(walls)
-            p90 = walls[min(len(walls) - 1, int(0.9 * len(walls)))]
-            rss = max(r for _, r in results)
-            print(f"| {name} | {med:.2f} | {p90:.2f} | {rows / med:,.0f} | {rss:.0f} |")
+            rss = max(r for _, r in runs)
+            print(f"| {name} | {med:.2f} | {max(walls):.2f} | {rows / med:,.0f} | {rss:.0f} |")
 
 
 if __name__ == "__main__":

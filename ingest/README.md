@@ -66,9 +66,10 @@ The contract is specified in `contracts/sensor_frame/`; `tests/contract.rs` chec
 ## Performance budget
 
 Target: ≥ 1M rows/s per core, peak RSS ≤ 2× the largest input. Current numbers in
-[`BENCHMARKS.md`](BENCHMARKS.md): train3 (479k rows, gzip) in 1.28 s on 4 cores (~373k rows/s,
-faster than polars at 1.74 s), 291 MiB peak. Per core the parse stage is ~450k rows/s, so **not yet at the
-per-core target**; single-threaded gzip decompression (~0.7 s on train3) is now the floor.
+[`BENCHMARKS.md`](BENCHMARKS.md). On train3 (479k rows, gzip, 4 CPUs) it takes as long as polars (medians of 3.6–4.1 s
+against 3.1–4.2 s on a shared cloud VM), in less than half the memory (359 against 740 MiB peak), and about half as
+long as pandas. The parse stage does ~450k rows/s per core, so **not yet at the per-core target**; single-threaded
+gzip decompression is the floor.
 
 ## Known limits
 
