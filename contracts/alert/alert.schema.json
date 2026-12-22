@@ -139,7 +139,8 @@
               },
               "z": {
                 "type": "number",
-                "minimum": 0
+                "minimum": 0,
+                "description": "How far out the tag is. PCA: its absolute residual, in standard deviations of its training data. Control checks: the ratio of the worst failed check that reads it."
               },
               "value": {
                 "type": "number",
@@ -203,7 +204,7 @@
               }
             }
           },
-          "description": "Control checks that failed, worst first (1.2, ADR 0030). Absent when the model is not made of checks."
+          "description": "Control checks above the alarm line, worst first, at most three (1.2, ADR 0030). Absent when the model is not made of checks."
         }
       }
     },

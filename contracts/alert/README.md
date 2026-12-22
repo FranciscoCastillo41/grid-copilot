@@ -28,13 +28,14 @@ Guarantees a consumer can rely on:
 - `model` is the plant's own champion: plants can be calibrated separately, so two plants can carry different
   hashes and lines.
 - `score` is the detector's smoothed score: PCA's over 10 s, or for the control checks the worst error over 3 s in
-  units of that check's largest normal error. `null` when the second had no score (a missing tag).
+  units of that check's largest normal error. `null` when the second had no score (a missing tag, or the
+  checks still filling their 63 s of history).
 - 1.1: `trace_id` (32 hex) is derived from the event's unique key, so it is stable across replays; webhooks send
   it as `traceparent`. Each `evidence.top_tags` entry carries the raw `value` and the tag's `normal_mean` and
   `normal_std` (training statistics), in the tag's unit. API events carry `client`, the token name that wrote
   them. `verdict` events revise the incident's verdict (the latest in an episode wins); `resolved` closes it in
   this system; `explained` carries the copilot's `explanation`, a JSON object naming its own `schema`.
-- 1.2: `evidence.checks` names up to three control checks that failed, worst first, with loop, meaning, reading and
+- 1.2: `evidence.checks` names up to three control checks above the alarm line, worst first, with loop, meaning, reading and
   expected reading (ADR 0030). Absent under PCA. It only adds, so 1.1 events still validate.
 - 1.1 only adds: events written by a 1.0 producer (no `trace_id`, no tag values) still validate, and the
   service derives their `trace_id` when it reads them back. A strict 1.0 validator rejects 1.1 events (the 1.0

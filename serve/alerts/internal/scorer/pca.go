@@ -198,6 +198,9 @@ func (s *Smoother) Push(raw float64) float64 {
 			count++
 		}
 	}
+	if math.IsInf(sum, 0) { // readings near the largest float64: no score, never an unencodable +Inf
+		return math.NaN()
+	}
 	return sum / float64(count)
 }
 

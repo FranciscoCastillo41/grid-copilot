@@ -98,7 +98,7 @@ func TestFixtureParityOfTheChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := scorer.NewCheckModel(art)
+	m := scorer.NewCheckModel(art, frozen.Line)
 	src, err := source.OpenReplay("fixture", fixture+"test1", "21.03", m.InputTags(), 0)
 	if err != nil {
 		t.Fatal(err)

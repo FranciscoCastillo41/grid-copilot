@@ -216,7 +216,8 @@ type CheckModel struct {
 	checks    []boundCheck
 	lags      []int
 	smooth    int
-	span      int // seconds of readings a prediction reaches back over, this one included
+	span      int     // seconds of readings a prediction reaches back over, this one included
+	line      float64 // a check has failed above this many times its largest normal error
 }
 
 // boundCheck is a check with its tags looked up as positions in CheckModel.used.
@@ -227,9 +228,11 @@ type boundCheck struct {
 	inputs []int
 }
 
-// NewCheckModel binds an artifact to its input tag order.
-func NewCheckModel(a *CheckArtifact) *CheckModel {
-	m := &CheckModel{inputTags: a.InputTags, lags: a.LagsS, smooth: a.SmoothSeconds, span: slices.Max(a.LagsS) + 1}
+// NewCheckModel binds an artifact to its input tag order. line is the frozen alarm line: it decides which checks an
+// alarm names, never the score.
+func NewCheckModel(a *CheckArtifact, line float64) *CheckModel {
+	m := &CheckModel{inputTags: a.InputTags, lags: a.LagsS, smooth: a.SmoothSeconds, span: slices.Max(a.LagsS) + 1,
+		line: line}
 	slot := map[string]int{}
 	bind := func(tag string) int {
 		if i, ok := slot[tag]; ok {
@@ -322,8 +325,8 @@ func (s *checkStream) Push(values []float64, top int) Result {
 	best := 0.0
 	for i := range m.checks {
 		var sum float64
-		for r := range m.smooth {
-			sum += s.errs[r*len(m.checks)+i]
+		for r := range m.smooth { // oldest first, so a restored stream rounds the same way
+			sum += s.errs[(s.errRow+r)%m.smooth*len(m.checks)+i]
 		}
 		s.ratios[i] = math.Abs(sum/float64(m.smooth)) / m.checks[i].Limit
 		best = max(best, s.ratios[i])
@@ -354,7 +357,7 @@ func (s *checkStream) expect(c *boundCheck) float64 {
 	return min(max(out, min(c.Low, observed)), max(c.High, observed))
 }
 
-// explain names the checks above their own limit, worst first, and the tags they compare.
+// explain names the worst check and any others above the line, and the tags they compare.
 func (s *checkStream) explain(best float64, top int) Result {
 	order := make([]int, len(s.m.checks))
 	for i := range order {
@@ -364,7 +367,7 @@ func (s *checkStream) explain(best float64, top int) Result {
 	out := Result{Score: best}
 	named := map[int]bool{}
 	for _, i := range order {
-		if s.ratios[i] < 1 && len(out.Checks) > 0 {
+		if s.ratios[i] <= s.m.line && len(out.Checks) > 0 {
 			break
 		}
 		c := &s.m.checks[i]

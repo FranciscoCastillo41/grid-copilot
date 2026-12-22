@@ -404,3 +404,17 @@ func TestControlChecksAreRefusedWithAnotherRuleOrPlant(t *testing.T) {
 		t.Fatalf("a synthetic plant under the checks: %v", err)
 	}
 }
+
+// TestNoEngineSettingChangesTheTestedRule: neither parity mode nor hold_on_nan may shorten the hold.
+func TestNoEngineSettingChangesTheTestedRule(t *testing.T) {
+	ch, err := loadChampion(checksConfig(t).ChampionFor(config.Plant{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []config.Engine{{Parity: true}, {OpenAfterS: 9, ClearRatio: 0.5, ClearAfterS: 5, HighRatio: 2}} {
+		p := ch.Params(e)
+		if p.Line != 2.5 || p.OpenAfterS != 1 || p.ClearRatio != 1 || p.ClearAfterS != 31 || !p.HoldOnNaN {
+			t.Errorf("%+v gives %+v", e, p)
+		}
+	}
+}

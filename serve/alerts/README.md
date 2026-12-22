@@ -15,7 +15,7 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
 ## What it guarantees
 
 - **Same answers as offline.** The checks are scored in-process from a `check_scorer.v1` artifact and alarm by the rule
-  they were tested with (`evals/frozen/hai-checks.json`: the line and the hold), whatever the engine knobs say. An alarm
+  they were tested with (`evals/frozen/hai-checks.json`: the line and the hold), whatever the engine knobs below say. An alarm
   names the check that failed, its loop, the reading and what it should have been. The PCA is scored in-process from a `pca_scorer.v1` artifact, with the alarm
   line `k × anchor` taken from Phase 3's frozen params file. Both files are pinned by sha256 in the config, and
   the service refuses to start on a mismatch. In parity mode the incidents equal Phase 3's alarm runs
@@ -88,6 +88,9 @@ just alerts artifacts/serving/hai-21.03-alerts.json
 with the purge gap), and its anchor equals Phase 3's PCA anchor. On HAI 21.03 every test file matches: 402,005
 seconds, max relative score difference 1.5e-11, 68 of 68 alarm runs identical
 ([`serve/PARITY.md`](../PARITY.md) has the hashes, commit and per-split results).
+
+Changing a plant's detector on an existing store closes its open incident and carries on after the last second scored:
+older data is not scored again.
 
 ## API (`alerts_api.v1`)
 

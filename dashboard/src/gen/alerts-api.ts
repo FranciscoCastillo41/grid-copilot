@@ -329,7 +329,7 @@ export interface components {
                 /** @description The tag's training standard deviation, same unit. */
                 normal_std?: number;
             }[] | null;
-            /** @description Control checks that failed, worst first (1.2, ADR 0030). Absent when the model is not made of checks. */
+            /** @description Control checks above the alarm line, worst first, at most three (1.2, ADR 0030). Absent when the model is not made of checks. */
             checks?: {
                 /** @description Name of the check. */
                 check: string;
@@ -598,7 +598,7 @@ export interface components {
             last_frame_age_s: number | null;
             /** @description Frames scored since the service started. */
             frames: number;
-            /** @description Of those, seconds with no score (a missing tag). */
+            /** @description Of those, seconds with no score: a tag was missing, or the detector was still filling its history after a start, a gap or a missing tag. */
             frames_unscored: number;
             /** @description Frames dropped by overflow=shed. */
             frames_shed: number;

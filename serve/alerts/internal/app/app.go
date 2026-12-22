@@ -40,11 +40,12 @@ type Champion struct {
 }
 
 // Params is the engine config at this champion's line. A frozen rule with a hold was tested as a whole, so it
-// replaces the config's debounce and hysteresis: an incident lasts exactly as long as the alarm that was tested.
+// replaces the config's debounce, hysteresis and parity mode: an incident lasts as long as the alarm that was tested.
+// A second without a score is not a quiet one, so it never counts towards clearing.
 func (ch *Champion) Params(e config.Engine) incident.Params {
 	p := e.Params(ch.Line)
-	if ch.HoldS != nil && !e.Parity {
-		p.OpenAfterS, p.ClearRatio, p.ClearAfterS = 1, 1, *ch.HoldS+1
+	if ch.HoldS != nil {
+		p.OpenAfterS, p.ClearRatio, p.ClearAfterS, p.HoldOnNaN = 1, 1, *ch.HoldS+1, true
 	}
 	return p
 }
@@ -80,7 +81,7 @@ func loadChecks(cc config.Champion) (*Champion, error) {
 		return nil, fmt.Errorf("the alarm line was chosen for checks %s, the artifact holds %q", fz.ChecksSHA256, v)
 	}
 	return &Champion{
-		Model: scorer.NewCheckModel(art), Line: fz.Line, HoldS: &fz.HoldS,
+		Model: scorer.NewCheckModel(art, fz.Line), Line: fz.Line, HoldS: &fz.HoldS,
 		Ref: incident.ModelRef{
 			ArtifactSHA256: art.SHA256, ParamsSHA256: fz.FileSHA256, FrozenRunID: fz.SourceRunID,
 			DatasetVersion: cc.DatasetVersion, K: fz.Line, Anchor: 1, // scores are already in largest normal errors

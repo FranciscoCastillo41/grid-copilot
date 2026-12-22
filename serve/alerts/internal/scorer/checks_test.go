@@ -18,7 +18,7 @@ func fixtureChecks(t testing.TB) *CheckModel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewCheckModel(a)
+	return NewCheckModel(a, 2.5)
 }
 
 // valve is one check by hand: the position B follows the command A, 2 seconds back and 0 to 100 in training.
@@ -28,7 +28,7 @@ func valve() *CheckModel {
 		LagsS: []int{0, 2}, SmoothSeconds: 1,
 		Checks: []Check{{Name: "valve", Loop: "L1", Meaning: "The valve is not where it was told to be", Target: "B",
 			Inputs: []CheckInput{{Tag: "A", Centre: 50, Weights: []float64{0, 1}}}, Offset: 50, High: 100, Limit: 2}},
-	})
+	}, 2.5)
 }
 
 func TestAFailedCheckIsNamedWithWhatItExpected(t *testing.T) {
@@ -44,6 +44,30 @@ func TestAFailedCheckIsNamedWithWhatItExpected(t *testing.T) {
 	}
 	if len(last.Top) != 2 || last.Top[0].Tag != "B" || last.Top[1].Tag != "A" || *last.Top[0].NormalStd != 4 {
 		t.Fatalf("top tags %+v", last.Top)
+	}
+}
+
+// TestOnlyChecksOverTheLineAreNamed: an error that is large for a check, but below the alarm line, is not a failure.
+func TestOnlyChecksOverTheLineAreNamed(t *testing.T) {
+	follow := func(name, target string) Check {
+		return Check{Name: name, Loop: name, Meaning: "m", Target: target, High: 100, Limit: 1,
+			Inputs: []CheckInput{{Tag: "A", Weights: []float64{1}}}}
+	}
+	m := NewCheckModel(&CheckArtifact{InputTags: []string{"A", "B", "C"}, Normal: make([]TagStatistics, 3), LagsS: []int{0},
+		SmoothSeconds: 1, Checks: []Check{follow("b", "B"), follow("c", "C")}}, 2.5)
+	names := func(b, c float64) (out []string) {
+		s := m.NewStream()
+		s.Push([]float64{50, b, c}, 5)
+		for _, r := range s.Push([]float64{50, b, c}, 5).Checks {
+			out = append(out, r.Check)
+		}
+		return out
+	}
+	if got := names(48, 53); !reflect.DeepEqual(got, []string{"c"}) {
+		t.Errorf("one over the line: %v", got)
+	}
+	if got := names(46, 53); !reflect.DeepEqual(got, []string{"b", "c"}) {
+		t.Errorf("both over the line: %v", got)
 	}
 }
 
@@ -112,7 +136,7 @@ func TestAStreamResumesExactly(t *testing.T) {
 		}
 		for i := stop; i < len(want); i++ {
 			got := second.Push(frame(i), 3)
-			if math.IsNaN(got.Score) != math.IsNaN(want[i].Score) || math.Abs(got.Score-want[i].Score) > 1e-9*want[i].Score {
+			if math.IsNaN(got.Score) != math.IsNaN(want[i].Score) || (got.Score != want[i].Score && !math.IsNaN(got.Score)) {
 				t.Fatalf("stop at %d: second %d scored %v, want %v", stop, i, got.Score, want[i].Score)
 			}
 		}
