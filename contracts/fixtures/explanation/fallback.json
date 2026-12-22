@@ -54,11 +54,11 @@
   ],
   "generator": {
     "kind": "fallback",
-    "copilot_version": "0.2.0",
-    "prompt_sha256": "0d1fa88afd120591cc7ecffb0d9214c02b4cef243a5f7c51e18c4a8615f2bf66",
+    "copilot_version": "0.3.0",
+    "prompt_sha256": "0d90a34399f1990d20345eceab07c3b1f0abcccdc3f057717c1b1b9ba229cb90",
     "models": {
       "triage": "small-model"
     },
-    "fallback_reason": "LLMError: model unreachable"
+    "fallback_reason": "model_call_failed"
   }
 }

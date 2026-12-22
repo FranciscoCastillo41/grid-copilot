@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from typing import Any
 
 import anthropic
@@ -12,7 +14,7 @@ import pytest
 
 from grid_copilot.config import ModelProfile
 from grid_copilot.explanation import Draft, Plan, Triage, wire_schema
-from grid_copilot.llm import AnthropicLLM, LLMError, OpenAICompatibleLLM, Usage, cost_usd
+from grid_copilot.llm import LLM, AnthropicLLM, LLMError, OpenAICompatibleLLM, Usage, cost_usd
 from tests.conftest import PRICES
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -123,14 +125,18 @@ def test_openai_compatible_needs_a_base_url() -> None:
         OpenAICompatibleLLM(_profile(base_url=None))
 
 
+@pytest.fixture(autouse=True)
+def anthropic_key(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A test key, and no credentials of the machine the tests run on."""
+    for name in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_CONFIG_DIR", "ANTHROPIC_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+
+
 def _anthropic(handler: Handler) -> AnthropicLLM:
-    llm = AnthropicLLM(_profile(provider="anthropic", base_url=None, model="claude-haiku-5-5", effort="low"))
-    llm._client = anthropic.Anthropic(  # pyright: ignore[reportPrivateUsage]
-        api_key="test",
-        max_retries=0,
-        http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
-    )
-    return llm
+    profile = _profile(provider="anthropic", base_url=None, model="claude-haiku-5-5", effort="low")
+    return AnthropicLLM(profile, transport=httpx2.MockTransport(handler))
 
 
 def _message(stop: str = "end_turn") -> httpx2.Response:
@@ -180,6 +186,114 @@ def test_anthropic_failures_are_llm_errors(response: httpx2.Response) -> None:
 
 def test_cost_uses_every_token_kind() -> None:
     u = Usage(
-        input_tokens=1_000_000, output_tokens=1_000_000, cache_read_tokens=1_000_000, cache_write_tokens=0
+        input_tokens=1_000_000,
+        output_tokens=1_000_000,
+        cache_read_tokens=1_000_000,
+        cache_write_tokens=1_000_000,
     )
-    assert cost_usd(u, PRICES) == pytest.approx(1.0 + 5.0 + 0.1)
+    assert cost_usd(u, PRICES) == pytest.approx(1.0 + 5.0 + 0.1 + 1.25)
+
+
+def test_anthropic_counts_cache_writes() -> None:
+    body = json.loads(_message().content)
+    body["usage"]["cache_creation_input_tokens"] = 700
+    out = _anthropic(lambda _: httpx2.Response(200, json=body)).complete("s", "u", SCHEMA, 5)
+    assert out.usage.cache_write_tokens == 700
+
+
+@pytest.mark.parametrize(
+    ("make", "response"),
+    [
+        (_openai, _chat("{}", finish="length", usage={"prompt_tokens": 30, "completion_tokens": 12})),
+        (_openai, _chat("", finish="content_filter", usage={"prompt_tokens": 30, "completion_tokens": 12})),
+        (_anthropic, _message(stop="max_tokens")),
+        (_anthropic, _message(stop="refusal")),
+    ],
+)
+def test_a_truncated_or_refused_answer_reports_the_tokens_it_cost(
+    make: Callable[[Handler], LLM], response: httpx2.Response
+) -> None:
+    with pytest.raises(LLMError) as e:
+        make(lambda _: response).complete("s", "u", SCHEMA, 5)
+    assert (e.value.usage.input_tokens, e.value.usage.output_tokens) == (30, 12)
+
+
+@pytest.mark.parametrize(("make", "reply"), [(_openai, _chat("{}")), (_anthropic, _message())])
+def test_the_calls_timeout_reaches_the_http_client(
+    make: Callable[[Handler], LLM], reply: httpx2.Response
+) -> None:
+    seen: list[float] = []
+
+    def handler(req: httpx2.Request) -> httpx2.Response:
+        seen.append(req.extensions["timeout"]["read"])
+        return reply
+
+    make(handler).complete("s", "u", SCHEMA, 3.5)
+    assert seen == [3.5]
+
+
+class Trickle(httpx2.AsyncByteStream):
+    """Keep-alive newlines every 10 ms for 2 s, then the answer: no single read is ever slow."""
+
+    def __init__(self, answer: bytes) -> None:
+        self._answer = answer
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            yield b"\n"
+        yield self._answer
+
+
+@pytest.mark.parametrize(("make", "reply"), [(_openai, _chat("{}")), (_anthropic, _message())])
+def test_a_trickling_server_cannot_outlast_the_deadline(
+    make: Callable[[Handler], LLM], reply: httpx2.Response
+) -> None:
+    def handler(_: httpx2.Request) -> httpx2.Response:
+        headers = {"content-type": "application/json"}
+        return httpx2.Response(200, headers=headers, stream=Trickle(reply.content))
+
+    with pytest.raises(LLMError, match="no complete answer within"):
+        make(handler).complete("s", "u", SCHEMA, 0.1)
+
+
+def test_a_failed_anthropic_call_is_not_retried() -> None:
+    calls: list[str] = []
+
+    def handler(req: httpx2.Request) -> httpx2.Response:
+        calls.append(req.url.path)
+        return httpx2.Response(529)
+
+    with pytest.raises(LLMError):
+        _anthropic(handler).complete("s", "u", SCHEMA, 5)
+    assert len(calls) == 1
+
+
+def test_missing_anthropic_credentials_stop_the_start_with_a_clear_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    with pytest.raises(ValueError, match="no Anthropic credentials; set ANTHROPIC_API_KEY"):
+        AnthropicLLM(_profile(provider="anthropic", base_url=None))
+
+
+def test_credentials_that_fail_while_running_are_an_llm_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def expired(**_: object) -> Any:
+        raise anthropic.CredentialsError("login expired")
+
+    llm = _anthropic(lambda _: _message())
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    clients = {
+        "login expired": anthropic.AsyncAnthropic(credentials=expired, max_retries=0),
+        "Could not resolve authentication": anthropic.AsyncAnthropic(max_retries=0),
+    }
+    for message, client in clients.items():
+        llm._client = client  # pyright: ignore[reportPrivateUsage]
+        with pytest.raises(LLMError, match=message):
+            llm.complete("s", "u", SCHEMA, 5)
+
+
+@pytest.mark.parametrize("text", ['```json\n{"a": 1}\n```', '```\n{"a": 1}```\n', '{"a": 1}'])
+def test_object_mode_takes_the_answer_out_of_a_code_fence(text: str) -> None:
+    out = _openai(lambda _: _chat(text), json_mode="object").complete("s", "u", SCHEMA, 5)
+    assert out.text == '{"a": 1}'

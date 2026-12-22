@@ -31,11 +31,15 @@ from grid_copilot.llm import LLM, LLMError, Usage, cost_usd
 from grid_copilot.prompting import Prompts, data_block
 from grid_copilot.tools import AlertsReader, Toolbox, ToolError, ToolResult, process_of
 
-COPILOT_VERSION = "0.2.0"
+COPILOT_VERSION = "0.3.0"
 # Added by code, never by a model, when a tool result held text that looked like instructions (ADR 0023).
 TAMPER_CHECK = (
     "Escalate to OT security: plant data sent to the copilot held text that looked like instructions to it, "
     "so that text was withheld."
+)
+# What the investigator and explainer are told when the triage answer was unusable.
+NO_TRIAGE = Triage(
+    cause_class="unknown", priority="medium", reason="The triage step gave no usable answer; start afresh."
 )
 Role = Literal["triage", "investigator", "explainer"]
 M = TypeVar("M", bound=BaseModel)
@@ -47,6 +51,17 @@ class DeadlineExceededError(Exception):
 
 class RejectedError(Exception):
     """The explainer's answer failed validation twice."""
+
+
+# Published as `generator.fallback_reason`. The error's own text can quote rejected model output, so it stays
+# in the local run log.
+FALLBACK_CODES: dict[type[Exception], str] = {
+    LLMError: "model_call_failed",
+    DeadlineExceededError: "deadline_exceeded",
+    RejectedError: "answer_rejected",
+    ValidationError: "answer_rejected",
+    ToolError: "tool_error",
+}
 
 
 class ModelCallLog(BaseModel):
@@ -76,6 +91,10 @@ class RunRecord(BaseModel):
     plant: str | None
     outcome: Literal["explained", "fallback", "no_alert"]
     fallback_reason: str | None
+    # no_alert because the alert service was down: worth another try, unlike an unknown incident.
+    alert_unavailable: bool = False
+    # The incident's newest log seq when it was read: this run covers every event up to it.
+    explained_seq: int | None = None
     copilot_version: str
     prompt_sha256: str
     models: dict[str, str]
@@ -136,18 +155,19 @@ class _Run:
             self._tool("get_plant_status", {})
             draft = self._pipeline()
             explanation = self._assemble(draft, trace_id)
-        except (LLMError, ToolError, DeadlineExceededError, RejectedError, ValidationError) as e:
+        except tuple(FALLBACK_CODES) as e:
             reason = f"{type(e).__name__}: {e}"[:300]
-            explanation = fallback(self.tb, trace_id, self.cp.prompts.sha256, self._models(), reason)
+            code = next(c for kind, c in FALLBACK_CODES.items() if isinstance(e, kind))
+            explanation = fallback(self.tb, trace_id, self.cp.prompts.sha256, self._models(), code)
         if _withheld(self.tb):
             explanation = flag_tampering(explanation)
         return self._record("explained" if reason is None else "fallback", explanation, trace_id, reason)
 
     def _pipeline(self) -> Draft:
+        # Triage and plan only help the explainer, so an unusable answer costs that help, not the explanation.
         self.triage = self._ask("triage", Triage, self._blocks())
-        plan = self._ask(
-            "investigator", Plan, [*self._blocks(), data_block("triage", self.triage.model_dump())]
-        )
+        triage = data_block("triage", (self.triage or NO_TRIAGE).model_dump())
+        plan = self._ask("investigator", Plan, [*self._blocks(), triage]) or Plan(calls=[])
         planned: list[tuple[str, dict[str, JsonValue]]] = []
         for call in plan.calls:
             args: dict[str, JsonValue] = (
@@ -159,25 +179,29 @@ class _Run:
             if len(self.tb.results) >= self.cp.budget.max_tool_calls:
                 break
             self._tool(tool, args)
-        user = [*self._blocks(), data_block("triage", self.triage.model_dump())]
-        try:
-            first = self._ask("explainer", Draft, user)
-        except ValidationError as e:
-            problems = [f"schema: {err['loc']}: {err['msg']}" for err in e.errors()]
-        else:
-            problems = check_draft(first, self.tb.results)
-            if not problems:
-                return first
-        self.problems.append(problems)
-        # The problems quote the model's own output, which may echo injected input: they go back as data.
-        draft = self._ask(
-            "explainer", Draft, [*user, self.cp.prompts.repair, data_block("validator", problems)]
-        )
-        problems = check_draft(draft, self.tb.results)
-        if problems:
+        user = [*self._blocks(), triage]
+        parts = user
+        for _ in range(2):  # the answer and one repair
+            text = self._complete("explainer", Draft, parts)
+            draft, problems = self._check(text)
+            if draft is not None and not problems:
+                return draft
             self.problems.append(problems)
-            raise RejectedError("; ".join(problems)[:250])
-        return draft
+            # Both quote model output, which may echo injected input: they go back as data.
+            parts = [
+                *user,
+                self.cp.prompts.repair,
+                data_block("rejected_draft", text),
+                data_block("validator", problems),
+            ]
+        raise RejectedError("; ".join(self.problems[-1])[:250])
+
+    def _check(self, text: str) -> tuple[Draft | None, list[str]]:
+        try:
+            draft = Draft.model_validate_json(text)
+        except ValidationError as e:
+            return None, _schema_problems(e)
+        return draft, check_draft(draft, self.tb.results)
 
     def _blocks(self) -> list[str]:
         return [
@@ -196,7 +220,16 @@ class _Run:
             raise DeadlineExceededError(f"incident deadline of {self.cp.budget.deadline_s} s passed")
         return left
 
-    def _ask(self, role: Role, model: type[M], user_parts: list[str]) -> M:
+    def _ask(self, role: Role, model: type[M], user_parts: list[str]) -> M | None:
+        """One model call; None, with the problems logged, when the answer does not fit the schema."""
+        text = self._complete(role, model, user_parts)
+        try:
+            return model.model_validate_json(text)
+        except ValidationError as e:
+            self.problems.append([f"{role}: {p}" for p in _schema_problems(e)])
+            return None
+
+    def _complete(self, role: Role, model: type[BaseModel], user_parts: list[str]) -> str:
         left = self._check_deadline()
         agent = self.cp.agents[role]
         timeout = min(agent.profile.timeout_s, left)
@@ -206,10 +239,10 @@ class _Run:
                 self.cp.prompts.system_for(role), "\n\n".join(user_parts), wire_schema(model), timeout
             )
         except LLMError as e:
-            self._log_call(role, agent, False, start, Usage(), str(e))
+            self._log_call(role, agent, False, start, e.usage, str(e))
             raise
         self._log_call(role, agent, True, start, out.usage, None)
-        return model.model_validate_json(out.text)
+        return out.text
 
     def _log_call(
         self, role: Role, agent: Agent, ok: bool, start: float, usage: Usage, err: str | None
@@ -255,13 +288,15 @@ class _Run:
         trace_id: str | None,
         reason: str | None,
     ) -> RunRecord:
-        plant = self.tb.loaded_incident.get("plant") if self.tb.loaded_incident else None
+        incident = self.tb.loaded_incident or {}
         return RunRecord(
             incident_id=self.incident_id,
             trace_id=trace_id,
-            plant=plant,
+            plant=incident.get("plant"),
             outcome=outcome,
             fallback_reason=reason,
+            alert_unavailable=self.tb.results[0].unavailable,
+            explained_seq=incident.get("last_seq"),
             copilot_version=COPILOT_VERSION,
             prompt_sha256=self.cp.prompts.sha256,
             models={role: a.llm.model for role, a in self.cp.agents.items()},
@@ -312,7 +347,16 @@ def _trace_id(tb: Toolbox) -> str | None:
 
 
 def _tool_calls(results: list[ToolResult]) -> list[ToolCall]:
-    return [ToolCall(id=r.id, tool=r.tool, args=r.args, ok=r.ok) for r in results]  # pyright: ignore[reportArgumentType]
+    """The calls as published. A failed call may have failed on its arguments, which a model chose: they are
+    left out here and kept in the run log."""
+    return [
+        ToolCall(id=r.id, tool=r.tool, args=r.args if r.ok else {}, ok=r.ok)  # pyright: ignore[reportArgumentType]
+        for r in results
+    ]
+
+
+def _schema_problems(e: ValidationError) -> list[str]:
+    return [f"schema: {err['loc']}: {err['msg']}" for err in e.errors()]
 
 
 def _fmt(x: float) -> str:
@@ -325,7 +369,8 @@ def fallback(
     """The safe message: the raw alert in words, cause unknown. Built by code, so it is always grounded."""
     alert = _alert_data(tb)
     top = alert["top_tags"][:3]
-    names = [t["tag"] for t in top]
+    # Withheld names share one placeholder, and the contract wants distinct tags.
+    names = list(dict.fromkeys(t["tag"] for t in top))
     evidence: list[dict[str, Any]] = []
     for t in top:
         if (

@@ -108,6 +108,7 @@ class ScriptedLLM:
         self._name = name
         self.replies = list(replies)
         self.requests: list[tuple[str, str, dict[str, Any]]] = []
+        self.timeouts: list[float] = []
         self.usage = usage or Usage(input_tokens=1000, output_tokens=200, cache_read_tokens=500)
 
     @property
@@ -116,6 +117,7 @@ class ScriptedLLM:
 
     def complete(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> Completion:
         self.requests.append((system, user, schema))
+        self.timeouts.append(timeout_s)
         if not self.replies:
             raise LLMError("script ran out")
         reply = self.replies.pop(0)

@@ -23,6 +23,23 @@ from grid_copilot.tools import HttpAlertsReader, load_eval_reports
 app = typer.Typer(no_args_is_help=True)
 log = logging.getLogger("grid_copilot")
 TRIGGERS = {"opened", "reopened", "escalated"}
+# The service sends a keep-alive every 15 s, so three missed in a row mean the connection is dead.
+STREAM_READ_TIMEOUT_S = 45.0
+
+
+class Backoff:
+    """Waits 1, 2, 4, ... seconds between tries, at most 60, and says why."""
+
+    def __init__(self) -> None:
+        self._delay_s = 1.0
+
+    def reset(self) -> None:
+        self._delay_s = 1.0
+
+    def wait(self, why: str) -> None:
+        log.warning("%s; trying again in %.0f s", why, self._delay_s)
+        time.sleep(self._delay_s)
+        self._delay_s = min(self._delay_s * 2, 60.0)
 
 
 def build(cfg: CopilotConfig, read_token: str | None) -> Copilot:
@@ -51,16 +68,20 @@ def _token(env: str | None) -> str | None:
 
 
 def _run_one(
-    cp: Copilot, cfg: CopilotConfig, pub: ExplanationPublisher | None, incident_id: str
+    cp: Copilot, cfg: CopilotConfig, pub: ExplanationPublisher | None, incident_id: str, retry: bool = False
 ) -> RunRecord:
+    """Explain, publish and log one incident. With `retry`, wait out an alert service that is down: reading
+    the alert again costs no model call, and a paid explanation is posted again as it is, not made twice."""
+    backoff = Backoff()
     record = cp.explain(incident_id)
-    if pub is not None and record.explanation is not None:
-        try:
-            # The id from the validated explanation, not the caller's string, names the route written to.
-            record.publish_status = pub.publish(record.explanation["incident_id"], record.explanation)
-        except PublishError as e:
-            record.publish_error = str(e)
-    append_record(cfg.log_path, record)
+    while retry and record.alert_unavailable:
+        backoff.wait(f"incident {incident_id}: {record.fallback_reason}")
+        record = cp.explain(incident_id)
+    try:
+        if pub is not None and record.explanation is not None:
+            _publish(pub, record, record.explanation, retry)
+    finally:  # also when stopped while waiting: the log is then the only copy of the explanation
+        append_record(cfg.log_path, record)
     log.info(
         "incident %s: %s, %.0f ms, $%.5f, published %s",
         incident_id,
@@ -70,6 +91,21 @@ def _run_one(
         record.publish_status or record.publish_error,
     )
     return record
+
+
+def _publish(pub: ExplanationPublisher, record: RunRecord, explanation: dict[str, Any], retry: bool) -> None:
+    backoff = Backoff()
+    while True:
+        try:
+            # The id from the validated explanation, not the caller's string, names the route written to.
+            record.publish_status = pub.publish(explanation["incident_id"], explanation)
+            record.publish_error = None
+            return
+        except PublishError as e:
+            record.publish_error = str(e)
+            if not (retry and e.retryable):
+                return
+            backoff.wait(f"incident {record.incident_id}: {e}")
 
 
 @app.command()
@@ -103,6 +139,46 @@ def sse_events(lines: Iterator[str]) -> Iterator[tuple[int, dict[str, Any]]]:
             data.append(line[5:].strip())
 
 
+def follow(
+    cp: Copilot, cfg: CopilotConfig, pub: ExplanationPublisher, http: httpx2.Client, last: int, state: Path
+) -> None:
+    """Explain every alarm in the stream after log seq `last`, forever, saving the seq of each event handled.
+
+    An alarm that could not be read or published because the service was down is not passed: the run waits and
+    tries again. One that can never work (a 4xx, an unexpected error) is logged and passed, so it cannot block
+    the alarms behind it."""
+    covered: dict[str, int] = {}  # incident id -> newest seq its last explanation took into account
+    backoff = Backoff()
+    while True:
+        try:
+            with http.stream("GET", "/stream", headers={"Last-Event-ID": str(last)}) as r:
+                r.raise_for_status()
+                for seq, event in sse_events(_resetting(r.iter_lines(), backoff)):
+                    incident_id = str(event.get("incident_id"))
+                    # In a backlog, the first event's run already read the incident's latest state.
+                    if event.get("kind") in TRIGGERS and seq > covered.get(incident_id, 0):
+                        try:
+                            record = _run_one(cp, cfg, pub, incident_id, retry=True)
+                            covered[incident_id] = record.explained_seq or seq
+                        except Exception:  # one bad incident must not stop the watcher; it is logged
+                            log.exception("incident %s: run failed", incident_id)
+                    last = seq
+                    covered = {i: s for i, s in covered.items() if s > last}
+                    state.parent.mkdir(parents=True, exist_ok=True)
+                    state.write_text(str(last))
+            why = "the service closed the stream"
+        except httpx2.HTTPError as e:
+            why = f"{type(e).__name__}: {e}"
+        backoff.wait(f"stream: {why}")
+
+
+def _resetting(lines: Iterator[str], backoff: Backoff) -> Iterator[str]:
+    """The same lines; a stream that delivers anything, even a keep-alive, is healthy again."""
+    for line in lines:
+        backoff.reset()
+        yield line
+
+
 @app.command()
 def watch(config: Path, after: int | None = None, state: Path = Path("artifacts/copilot/watch.seq")) -> None:
     """Follow the live stream; explain each opened, reopened or escalated incident and publish it.
@@ -110,34 +186,19 @@ def watch(config: Path, after: int | None = None, state: Path = Path("artifacts/
     Resumes after the seq saved in --state. The first run needs --after: the log seq to start after (0 would
     explain, and pay for, every alarm already in the log)."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-    if not state.exists() and after is None:
+    if state.exists():
+        last = int(state.read_text())
+        if after is not None:
+            log.warning("--after %d ignored: resuming after seq %d from %s", after, last, state)
+    elif after is not None:
+        last = after
+    else:
         raise typer.BadParameter("first run: pass --after <seq> (0 replays the whole log)")
     cfg = load_config(config)
     read_token = _token(cfg.alerts.read_token_env)
-    cp, pub = build(cfg, read_token), _publisher(cfg)
-    last = int(state.read_text()) if state.exists() else (after or 0)
-    headers = {"Authorization": f"Bearer {read_token}"} if read_token else {}
-    backoff = 1.0
-    while True:
-        try:
-            with httpx2.stream(
-                "GET",
-                f"{cfg.alerts.base_url}/stream",
-                headers={**headers, "Last-Event-ID": str(last)},
-                timeout=httpx2.Timeout(cfg.alerts.timeout_s, read=None),
-            ) as r:
-                r.raise_for_status()
-                backoff = 1.0
-                for seq, event in sse_events(r.iter_lines()):
-                    if event.get("kind") in TRIGGERS:
-                        try:
-                            _run_one(cp, cfg, pub, str(event.get("incident_id")))
-                        except Exception:  # one bad incident must not stop the watcher; it is logged
-                            log.exception("incident %s: run failed", event.get("incident_id"))
-                    last = seq
-                    state.parent.mkdir(parents=True, exist_ok=True)
-                    state.write_text(str(last))
-        except httpx2.HTTPError as e:
-            log.warning("stream: %s; reconnecting in %.0f s", e, backoff)
-            time.sleep(backoff)
-            backoff = min(backoff * 2, 60.0)
+    http = httpx2.Client(
+        base_url=cfg.alerts.base_url,
+        headers={"Authorization": f"Bearer {read_token}"} if read_token else {},
+        timeout=httpx2.Timeout(cfg.alerts.timeout_s, read=STREAM_READ_TIMEOUT_S),
+    )
+    follow(build(cfg, read_token), cfg, _publisher(cfg), http, last, state)
