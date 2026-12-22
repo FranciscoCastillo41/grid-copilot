@@ -12,6 +12,7 @@ just eval-validate     # 21.03: fit, calibrate on test2+test4, freeze, score hel
 just eval-seeds        # CNN drift study: 5 seeds, validation only (~1 h)
 just eval-lstm         # ADR 0025: four LSTM autoencoder versions vs PCA on 21.03 (~1.5 h on 4 CPU cores)
 just eval-lstm-seeds   # its declared version with other seeds, validation only (~20 min a seed)
+just eval-loop         # ADR 0028: four control-loop detectors vs PCA on 21.03 (~4 min on 4 CPU cores)
 just fetch-care && just eval-care  # ADR 0026, ONCE: real wind turbines (5.5 GB download), needs no HAI data
 just final-exam        # ONCE, on the Mac: fetch + ingest 23.05, retrain, apply evals/frozen/hai-21.03.json
 just eval-recal        # ADR 0012 follow-up, NOT the exam: per-site recalibration on 23.05 (Mac, after the exam)

@@ -3,10 +3,10 @@
 Where things stand. What is next, and every open item, is in [`ROADMAP.md`](ROADMAP.md). Keep this under 25 lines: the
 session hook loads only the first 25. No part has passed its full Definition of Done yet (`/phase-gate`).
 
-| Part | State (2026-12-21) | Evidence |
+| Part | State (2026-12-22) | Evidence |
 |---|---|---|
 | 1 Data pipeline | Built; `hai-replay` open | `ingest/README.md`, ADR 0002–0005, 0008 |
-| 2 Models | PCA is champion; CNN, layered votes and graph detector did not beat it. An LSTM autoencoder tied it on 21.03 in one run, but fails with other seeds. No ONNX export yet | `model/README.md`, ADR 0006, 0013, 0015, 0016, 0025 |
+| 2 Models | PCA is champion; CNN, layered votes and graph detector did not beat it. An LSTM autoencoder tied it on 21.03 in one run, but fails with other seeds. A control-loop detector did not beat it either. No ONNX export yet | `model/README.md`, ADR 0006, 0013, 0015, 0016, 0025, 0028 |
 | 3 Evals | Harness and exams done; CI regression gate open | ADR 0009, 0012, table below |
 | Real machines | Wind turbines, 73 held-out datasets: alarms before 27/33 faults but also on 27/40 healthy ones, so no claim that it finds real faults | `evals/results/care-v6.md`, ADR 0026 |
 | 4 Serving | Go alert service built; matches Python on all five 21.03 test files; `docker compose up` run on the Mac; serves recent readings for charts | `serve/PARITY.md`, `serve/BENCHMARKS.md`, ADR 0011, 0018, 0024 |

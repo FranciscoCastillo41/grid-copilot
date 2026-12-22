@@ -56,6 +56,27 @@ make it command. This is our own implementation of the idea, not a reproduction.
 controller's output) and the manual. Its attack tables were visible while searching for the loop chapter. They name
 B4002 as a temperature setpoint; the tag table says the same, and it is included for that reason.
 
+**Result** (run `hai-21.03-loop-20261222T164654Z`, git `22149c0`, clean tree, parameters sha256 `59ff94f9…`;
+[`report`](../../evals/results/hai-21.03-loop.md)): **PCA stays champion.** The linear version without own history was
+declared on validation (F1 0.599 vs PCA 0.547, line 1.23 × anchor).
+
+| Held-out 21.03, fifth look | eTaPR F1 | Caught | False alarms/day | Median delay | Parameters |
+|---|---|---|---|---|---|
+| PCA | 0.743 [0.651, 0.818] | 21/25 | 0.36 | 24 s | 1,767 |
+| Linear loops, no own history (declared) | 0.677 [0.530, 0.797] | 21/25 | 0.72 | 18 s | 3,743 |
+
+- *No clear difference from PCA:* paired F1 difference −0.066 [−0.207, +0.051]. The validation lead (+0.052) was not clear
+  either and did not carry over.
+- *None of the other three beats PCA:* F1 0.599, 0.629 and 0.637. Linear with own history is clearly lower
+  (−0.143 [−0.285, −0.031]).
+- *Neural is not better than linear* in any clear way, so there is no case here for a bigger loop model.
+- *Under the looser scoring* the declared version catches 21/25 and PCA 24/25, but PCA raises 6.50 false alarms a day
+  there against 1.08. The two lines are not equally strict in alarms, so this ranks neither.
+- *What it does not show:* LoopRes reports its gain on 22.04 and 23.05, where PCA falls apart. 21.03 is the release where
+  PCA already does well, so this result neither confirms nor refutes theirs.
+
+A linear version was declared, so the seed study in item 7 does not apply. HAI 20.07 stays unread.
+
 **Alternatives considered:**
 - *Copy LoopRes exactly:* it does not cover 21.03, and its two extra tags do not exist there.
 - *Learn the loops from data:* its broken-pairing test lost 15 to 21 points, so the documented roles matter.

@@ -1,0 +1,80 @@
+{
+  "protocol": "ADR 0028",
+  "source_run_id": "hai-21.03-loop-20261222T164654Z",
+  "git_sha": "22149c04128da50a4e94de0f2af2bc516e17066e",
+  "dataset_version": "21.03",
+  "validation_splits": [
+    "test2",
+    "test4"
+  ],
+  "choices": {
+    "pca": {
+      "name": "pca",
+      "rule": {
+        "kind": "single",
+        "detector": "pca",
+        "k": 0.7937005259840997
+      },
+      "blend_line": null,
+      "val_f1": 0.5465403128391315,
+      "val_f1_guarded": 0.5401124298043679,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "loop_linear_own_history": {
+      "name": "loop_linear_own_history",
+      "rule": {
+        "kind": "single",
+        "detector": "loop_linear_own_history",
+        "k": 2.812910191436723
+      },
+      "blend_line": null,
+      "val_f1": 0.5432610637199815,
+      "val_f1_guarded": 0.541875481262438,
+      "val_false_alarms_per_day": 0.5917078716322645,
+      "feasible": true
+    },
+    "loop_linear_no_own_history": {
+      "name": "loop_linear_no_own_history",
+      "rule": {
+        "kind": "single",
+        "detector": "loop_linear_no_own_history",
+        "k": 1.2324997052516187
+      },
+      "blend_line": null,
+      "val_f1": 0.5985305149204633,
+      "val_f1_guarded": 0.5948154619750481,
+      "val_false_alarms_per_day": 0.5917078716322645,
+      "feasible": true
+    },
+    "loop_neural_own_history": {
+      "name": "loop_neural_own_history",
+      "rule": {
+        "kind": "single",
+        "detector": "loop_neural_own_history",
+        "k": 2.6623466196778147
+      },
+      "blend_line": null,
+      "val_f1": 0.5599465121481918,
+      "val_f1_guarded": 0.529090358156654,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    },
+    "loop_neural_no_own_history": {
+      "name": "loop_neural_no_own_history",
+      "rule": {
+        "kind": "single",
+        "detector": "loop_neural_no_own_history",
+        "k": 2.2573078327216938
+      },
+      "blend_line": null,
+      "val_f1": 0.5624946318453881,
+      "val_f1_guarded": 0.5539881443764829,
+      "val_false_alarms_per_day": 0.8875618074483969,
+      "feasible": true
+    }
+  },
+  "best_fusion": "loop_linear_no_own_history",
+  "champion": "pca",
+  "champion_reason": "loop_linear_no_own_history does not beat PCA by the ADR 0007 rule on held-out"
+}
