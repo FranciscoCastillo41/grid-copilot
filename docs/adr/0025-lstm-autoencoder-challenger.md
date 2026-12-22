@@ -61,6 +61,45 @@ epochs of reconstruction loss seen and no validation or held-out file scored):
 - *Held-out history:* besides the three later looks, Phase 2 scored this pile in aggregate and ADR 0009 confirmed PCA
   as champion on it, so the pile leans towards PCA if it leans at all.
 
+**Amendments after the run** (none changes a frozen choice):
+- *Number:* this ADR was 0023 when the run was made; its number, and the label in the frozen file and report, were
+  changed to 0025 because 0023 and 0024 were taken. The parameters hash is unchanged.
+- *Seed study:* seeds 8 and 9 were trained; seed 7 is the main run's own validation row, not trained again.
+- *Looser scoring is ours, not the public project's exact rule.* Ours takes the 99.5th percentile over single seconds.
+  For `window_mean`, already an error over the whole window, that is close to theirs. For PCA and `worst_tag` it is a
+  lower line than a percentile over 60 s window maxima, so it alarms more: an earlier check that used window maxima
+  gave PCA 24/25, median 13 s and 3.6 false alarms/day. Quote that one, not our 27/day, when comparing PCA with that project.
+
+**Result** (run `hai-21.03-lstm-20261221T215442Z`, git `d024dd4`, clean tree, parameters sha256 `c27d193f…`;
+[`report`](../../evals/results/hai-21.03-lstm.md)): **PCA stays champion.** The large `window_mean` version was
+declared on validation (F1 0.556 vs PCA 0.547, line 1.38 × anchor).
+
+| Held-out 21.03, fourth look | eTaPR F1 | Caught | False alarms/day | Median delay | Parameters |
+|---|---|---|---|---|---|
+| PCA | 0.743 [0.651, 0.818] | 21/25 | 0.36 | 24 s | 1,767 |
+| LSTM autoencoder (declared) | 0.700 [0.557, 0.819] | 22/25 | 0.36 | 24 s | 190,169 |
+
+- *No clear difference in this run:* paired F1 difference −0.042 [−0.199, +0.094]. It is the closest a neural
+  challenger has come. It catches one more attack (all of P2 and every multi-process attack, one fewer in P1) and ranks seconds
+  better (AUROC 0.978 vs 0.951).
+- *It does not survive a change of seed* ([`seeds`](../../evals/results/hai-21.03-lstm-seeds.json)). Same data,
+  same frozen `k`, validation pile:
+
+  | Seed | eTaPR F1 | Caught | False alarms/day |
+  |---|---|---|---|
+  | 7 (main run, fixed in advance) | 0.556 | 18/25 | 0.56 |
+  | 8 | 0.430 | 18/25 | 16.9 |
+  | 9 | 0.125 | 19/25 | 156 |
+
+  `k` was chosen with seed 7 on this same pile, which favours seed 7, and re-choosing `k` per seed might recover part of
+  the loss. But the recipe that has to transfer is "retrain, recompute the anchor, apply the frozen `k`", and that
+  recipe fails here. PCA has no such luck in it: retrained on the same data it gives the same detector.
+- *The looser scoring does not reproduce 25/25 at 4 s:* our declared version gets 24/25 at a median of 22 s, with 0.72
+  false alarms/day. Different preprocessing and training could explain the gap; that project's weights are not public.
+
+20.07 stays unread: nothing here clearly beats PCA. The two size-by-score runs of one size share the same weights, as
+they should with one seed; the large network ran all 40 epochs with its loss still falling slightly.
+
 **Alternatives considered:**
 - *Run the public project's code:* measures its recipe, but mixes its preprocessing with ours, and this repo ships only
   code it can defend line by line.
