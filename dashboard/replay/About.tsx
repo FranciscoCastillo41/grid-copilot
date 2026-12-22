@@ -10,6 +10,9 @@ const LINKS = {
   licence: 'https://creativecommons.org/licenses/by-sa/4.0/',
 };
 
+/** From the one exam on data the detector was not built with: evals/results/hai-checks.md and ADR 0029. */
+export const UNSEEN_CAUGHT = '34 of 52';
+
 /** What is real here, what is not, and whose data it is. */
 export function About({ player }: { player: Player }) {
   const [open, setOpen] = useState(false);
@@ -24,9 +27,14 @@ export function About({ player }: { player: Player }) {
         </p>
         <p>
           <strong>Real:</strong> every alarm, score and reading. They come from this project’s detector and
-          alert service, run on that data. It caught {player.caught} of these {player.total} attacks, and the
-          missed ones play too. Tags outside an alarm’s top three were kept once in ten seconds. Older alarms
-          were judged by the dataset’s own labels.
+          alert service, run on that data. Tags outside an alarm’s top three were kept once in ten seconds.
+          Older alarms were judged by the dataset’s own labels.
+        </p>
+        <p>
+          <strong>Not a blind test:</strong> it caught {player.caught} of these {player.total} attacks, but it
+          was built with them in view. On attacks it had not seen, from a later recording of the same plant
+          (HAI 23.05), it caught {UNSEEN_CAUGHT}. It caught none of the 15 that touched only heating, cooling
+          or the turbine.
         </p>
         <p>
           <strong>Not real:</strong> the copilot’s explanations. They are examples prepared for this page. The

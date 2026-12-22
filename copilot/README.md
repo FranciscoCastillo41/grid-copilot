@@ -36,7 +36,7 @@ One incident is a fixed sequence, not an open loop (ADR 0019):
 
 | Step | Who | What |
 |---|---|---|
-| GATHER | code | `get_alert` (top tags with reading and normal band), `get_plant_status` (is the data fresh) |
+| GATHER | code | `get_alert` (the control checks that failed, top tags with reading and normal band), `get_plant_status` (is the data fresh) |
 | TRIAGE | small model | cause class and priority |
 | INVESTIGATE | model | a JSON plan of extra read-only calls: `get_tag_metadata`, `get_similar_incidents`, `get_eval_stats`; code checks and runs them |
 | EXPLAIN | model | the explanation draft; one repair if the validator rejects it |

@@ -20,7 +20,13 @@ from grid_model.train import git_state
 from grid_evals.autoencoder import ChallengerPlan, run_challenger_validation
 from grid_evals.care import CarePlan, report_care, run_care
 from grid_evals.care_drift import run_drift
-from grid_evals.checks import ChecksPlan, run_checks_develop, run_checks_exam, run_checks_naming
+from grid_evals.checks import (
+    ChecksPlan,
+    export_checks,
+    run_checks_develop,
+    run_checks_exam,
+    run_checks_naming,
+)
 from grid_evals.copilot_golden import GoldenCase, build_golden, load_golden, write_golden
 from grid_evals.copilot_redteam import (
     InjectionCase,
@@ -175,6 +181,16 @@ def checks_exam(plan: Path, out: Path = RUNS, rehearse: bool = False) -> None:
 def checks_naming(plan: Path) -> None:
     """ADR 0029: how often the exam's alarms named a tampered loop, from the manual's attack list."""
     typer.echo(run_checks_naming(_checks_plan(plan)).model_dump_json(indent=2))
+
+
+@app.command()
+def checks_export(
+    plan: Path, version: str, out: Path, reference: str | None = None, alerts_config: Path | None = None
+) -> None:
+    """ADR 0030: write one release's control checks for the alert service, with scores to compare."""
+    _logging()
+    sha = export_checks(_checks_plan(plan), version, out, reference, alerts_config)
+    typer.echo(f"artifact {out} sha256 {sha}")
 
 
 @app.command()

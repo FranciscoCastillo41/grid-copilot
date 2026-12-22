@@ -1,6 +1,6 @@
 {
  "description": "HAI tag dictionary: what each point measures, its unit and range, for operators and the copilot.",
- "source": "HAI dataset technical details (hai_dataset_technical_details.pdf, github.com/icsdataset/hai commit 2a814cebc9a66b06c9e5cd545e2d72e65d383737), table HAI DATA POINTS",
+ "source": "HAI dataset technical details (hai_dataset_technical_details.pdf, github.com/icsdataset/hai commit 2a814cebc9a66b06c9e5cd545e2d72e65d383737), table HAI DATA POINTS. P2_CO_rpm and P2_HILout are not in it: their roles are inferred from training data (ADR 0028)",
  "license": "CC BY-SA 4.0, derived from the HAI dataset (see the repository README)",
  "tags": {
   "P1_B2004": {
@@ -405,6 +405,11 @@
     3200.0
    ]
   },
+  "P2_CO_rpm": {
+   "description": "Turbine speed command (role inferred from data)",
+   "unit": null,
+   "range": null
+  },
   "P2_Emerg": {
    "description": "Emergency button",
    "unit": "boolean",
@@ -412,6 +417,11 @@
     0.0,
     1.0
    ]
+  },
+  "P2_HILout": {
+   "description": "Turbine speed demand (role inferred from data)",
+   "unit": null,
+   "range": null
   },
   "P2_MASW": {
    "description": "Manual(1)/Auto(0) SW",

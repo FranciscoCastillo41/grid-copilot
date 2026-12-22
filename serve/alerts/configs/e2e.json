@@ -1,12 +1,12 @@
 {
   "dataset_version": "21.03",
   "artifact": {
-    "path": "contracts/fixtures/pca_scorer/21.03/pca_scorer.json",
-    "sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82"
+    "path": "contracts/fixtures/check_scorer/21.03/check_scorer.json",
+    "sha256": "ad7ad9caa2310d1bbc8f81f2db2b360b16fab3cbc6fc48d968d98d3702799cce"
   },
   "frozen": {
-    "path": "contracts/fixtures/pca_scorer/21.03/frozen_params.json",
-    "sha256": "d60bb398967627751a5fb22c360ba8ec31700d9be7119579feeb7834e3f0d0e0"
+    "path": "contracts/fixtures/check_scorer/21.03/frozen_checks.json",
+    "sha256": "77f1708a432c329f9d641d18dd5a9e4c9a957f8c0f69e8a8931efe25220f8c12"
   },
   "store_path": "data/alerts/e2e.db",
   "http_addr": "127.0.0.1:8099",
@@ -41,6 +41,17 @@
         "attack_len": 90,
         "offset": 12,
         "noise": 0.3
+      },
+      "champion": {
+        "dataset_version": "21.03",
+        "artifact": {
+          "path": "contracts/fixtures/pca_scorer/21.03/pca_scorer.json",
+          "sha256": "2c69d04abf3786cc21555d14fe502374f907b01447455a9770e0728ad56a7b82"
+        },
+        "frozen": {
+          "path": "contracts/fixtures/pca_scorer/21.03/frozen_params.json",
+          "sha256": "d60bb398967627751a5fb22c360ba8ec31700d9be7119579feeb7834e3f0d0e0"
+        }
       }
     }
   ],

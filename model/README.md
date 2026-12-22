@@ -14,7 +14,7 @@ Decision and results: [ADR 0006](../docs/adr/0006-phase2-detectors-and-threshold
 | 1D-CNN (primary) | `models/cnn.py` | Causal dilated CNN forecasts every tag one second ahead from the last 60 s of all tags; score the worst tag's miss. |
 | LSTM autoencoder | `models/lstm_ae.py` | Squeeze the last 60 s of all tags through a small bottleneck and rebuild them; score how badly the rebuild misses ([ADR 0025](../docs/adr/0025-lstm-autoencoder-challenger.md)). |
 | Control loops | `models/loop.py` | Per documented control loop, predict the commands from setpoint and reading, and the reading from the commands; score the worst miss ([ADR 0028](../docs/adr/0028-control-loop-challenger.md)). |
-| Control checks | `models/checks.py`, `configs/checks.yaml` | 20 linear checks on documented control relationships (command, valve position, process, second copy); each alarm names the loop that does not add up ([ADR 0029](../docs/adr/0029-control-checks.md)). |
+| Control checks | `models/checks.py`, `configs/checks.yaml` | 20 linear checks on documented control relationships (command, valve position, process, second copy); each alarm names the loop that does not add up ([ADR 0029](../docs/adr/0029-control-checks.md)). `export_checks.py` writes them for the alert service (ADR 0030). |
 
 All of them share one pipeline (`train.py`):
 

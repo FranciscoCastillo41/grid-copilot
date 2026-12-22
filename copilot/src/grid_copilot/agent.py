@@ -31,7 +31,9 @@ from grid_copilot.llm import LLM, LLMError, Usage, cost_usd
 from grid_copilot.prompting import Prompts, data_block
 from grid_copilot.tools import AlertsReader, Toolbox, ToolError, ToolResult, process_of
 
-COPILOT_VERSION = "0.2.0"
+COPILOT_VERSION = "0.3.0"
+# explanation.v1 allows no more things to check.
+MAX_CHECKS = 5
 # Added by code, never by a model, when a tool result held text that looked like instructions (ADR 0023).
 TAMPER_CHECK = (
     "Escalate to OT security: plant data sent to the copilot held text that looked like instructions to it, "
@@ -325,27 +327,45 @@ def fallback(
     """The safe message: the raw alert in words, cause unknown. Built by code, so it is always grounded."""
     alert = _alert_data(tb)
     top = alert["top_tags"][:3]
-    names = [t["tag"] for t in top]
-    evidence: list[dict[str, Any]] = []
-    for t in top:
-        if (
-            t.get("value") is not None
-            and t.get("normal_mean") is not None
-            and t.get("normal_std") is not None
-        ):
-            claim = (
-                f"{t['tag']} read {_fmt(t['value'])} against a normal of {_fmt(t['normal_mean'])} "
-                f"give or take {_fmt(t['normal_std'])}."
-            )
-        else:
-            claim = f"{t['tag']} was {_fmt(t['z'])} standard deviations from normal."
-        evidence.append({"claim": claim, "sources": [tb.results[0].id]})
+    failed = alert.get("failed_checks", [])
+    # The tag each failed check is about comes first; the others are what it was compared with.
+    names = list(dict.fromkeys(t["tag"] for t in [*failed, *top]))
+    claims: list[str] = []
+    if failed:
+        # The tags a failed check compares can each be normal on their own: none is called "far from normal".
+        claims = [
+            f"{c['tag']} read {_fmt(c['value'])} where the {c['check']} check expected {_fmt(c['expected'])}."
+            for c in failed
+        ]
+        where = f"Control checks that failed: {', '.join(f'{c["check"]} ({c["tag"]})' for c in failed)}."
+    else:
+        for t in top:
+            if (
+                t.get("value") is not None
+                and t.get("normal_mean") is not None
+                and t.get("normal_std") is not None
+            ):
+                claims.append(
+                    f"{t['tag']} read {_fmt(t['value'])} against a normal of {_fmt(t['normal_mean'])} "
+                    f"give or take {_fmt(t['normal_std'])}."
+                )
+            else:
+                claims.append(f"{t['tag']} was {_fmt(t['z'])} standard deviations from normal.")
+        where = f"The tags furthest from normal are {', '.join(names)}."
+    rule_out = (
+        "A logged manual override or controller change that explains the reading would rule out a fault or "
+        "attack. Readings inside their normal band do not: the check failed on how they fit together."
+        if failed
+        else "If the listed readings agree with local gauges and their trends are back inside the normal "
+        "band, a sensor or detector glitch is the likelier cause."
+    )
+    evidence = [{"claim": claim, "sources": [tb.results[0].id]} for claim in claims]
     processes = sorted({process_of(n) for n in names})
     return Explanation.model_validate(
         {
             "summary": (
                 f"The detector raised a {alert['severity']} severity alarm on {alert['plant']}. "
-                f"The tags furthest from normal are {', '.join(names)}. "
+                f"{where} "
                 "The copilot could not produce a checked explanation, so this shows the raw alert."
             ),
             "processes": processes,
@@ -359,12 +379,9 @@ def fallback(
             "priority": "high" if alert["severity"] == "high" else "medium",
             "checks": [
                 f"Compare {name} with a local gauge or a redundant sensor, and with its trend on the HMI."
-                for name in names
+                for name in names[:MAX_CHECKS]
             ],
-            "rule_out": (
-                "If the listed readings agree with local gauges and their trends are back inside the normal "
-                "band, a sensor or detector glitch is the likelier cause."
-            ),
+            "rule_out": rule_out,
             "incident_id": alert["incident_id"],
             "trace_id": trace_id,
             "plant": alert["plant"],
