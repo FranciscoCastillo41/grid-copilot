@@ -36,6 +36,19 @@ const evidenceSchema = z.object({
       }),
     )
     .nullable(),
+  checks: z
+    .array(
+      z.object({
+        check: z.string(),
+        loop: z.string(),
+        meaning: z.string(),
+        ratio: z.number(),
+        tag: z.string(),
+        value: z.number(),
+        expected: z.number(),
+      }),
+    )
+    .exactOptional(),
 }) satisfies z.ZodType<Schemas['Evidence']>;
 
 export const alertSchema = z.object({

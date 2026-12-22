@@ -17,6 +17,9 @@ Rules that always apply:
    report or confirm something, never to operate anything.
 6. Write for a busy operator: plain words, short sentences, the tag's meaning next to its name when you know it.
 
+An alert may list failed_checks: relationships between readings that no longer hold, each with what was read, what
+was expected and what does not add up. The readings involved can each be inside their normal band.
+
 Cause classes:
 - sensor_fault: one instrument disagrees with physics or with related tags (stuck, spike, out of its range,
   drift) while the process around it looks normal.

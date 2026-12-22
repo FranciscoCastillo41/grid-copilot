@@ -99,6 +99,7 @@ func TestTokenHashFromEnv(t *testing.T) {
 }
 
 func TestLoadRefuses(t *testing.T) {
+	token := `{"name":"a","sha256":"` + hash64 + `","scope":"read"}`
 	cases := map[string]string{
 		"unknown field":    strings.Replace(valid, `"store_path"`, `"surprise":1,"store_path"`, 1),
 		"no pin":           strings.Replace(valid, `"sha256":"x"`, `"sha256":""`, 1),
@@ -115,8 +116,16 @@ func TestLoadRefuses(t *testing.T) {
 		"route ack kind":   strings.Replace(valid, `"timeout":"3s"`, `"timeout":"3s","kinds":["acknowledged"]`, 1),
 		"history too long": strings.Replace(valid, `"store_path"`, `"history_s":172801,"store_path"`, 1),
 		"bad time zone":    strings.Replace(valid, `{"id":"p1",`, `{"id":"p1","time_zone":"Asia/Atlantis",`, 1),
-		"route bad sev":    strings.Replace(valid, `["high"]`, `["critical"]`, 1),
-		"shed no budget":   strings.Replace(valid, `"store_path"`, `"overflow":"shed","shed_after":"0s","store_path"`, 1),
+		"no top tags":      strings.Replace(valid, `"store_path"`, `"engine":{"top_tags":0},"store_path"`, 1),
+		"too many tags":    strings.Replace(valid, `"store_path"`, `"engine":{"top_tags":21},"store_path"`, 1),
+		"bad engine":       strings.Replace(valid, `"store_path"`, `"engine":{"clear_ratio":1.5},"store_path"`, 1),
+		"duplicate route":  strings.Replace(valid, `"routes":[`, `"routes":[{"name":"pager","url":"http://y","severities":["low"],"timeout":"3s"},`, 1),
+		"duplicate token":  strings.Replace(valid, `"store_path"`, `"auth":{"tokens":[`+token+`,`+token+`]},"store_path"`, 1),
+		"short token hash": strings.Replace(valid, `"store_path"`, `"auth":{"tokens":[{"name":"a","sha256":"e3b0c442","scope":"read"}]},"store_path"`, 1),
+		"maintenance ends before it starts": strings.Replace(valid, `{"id":"p1",`, `{"id":"p1","maintenance":[`+
+			`{"start":"2020-07-08T02:00:00Z","end":"2020-07-08T01:00:00Z","reason":"x"}],`, 1),
+		"route bad sev":  strings.Replace(valid, `["high"]`, `["critical"]`, 1),
+		"shed no budget": strings.Replace(valid, `"store_path"`, `"overflow":"shed","shed_after":"0s","store_path"`, 1),
 		"plant champion unpinned": strings.Replace(valid, `"source":{"kind":"synth"}`,
 			`"source":{"kind":"synth"},"champion":{"dataset_version":"23.05","artifact":{"path":"a2","sha256":""},"frozen":{"path":"f2","sha256":"z"}}`, 1),
 	}

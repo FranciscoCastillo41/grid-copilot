@@ -107,6 +107,23 @@ describe('messages', () => {
     expect(await navigator.clipboard.readText()).toMatch(/Report back to Francisco\. Take a radio\.$/);
   });
 
+  it('both messages say what does not add up when the detector names it', async () => {
+    const { user } = open('failed-check', at('6a'));
+    await screen.findByText(/Readings at|Reading at/);
+    for (const [key, label, heading] of [
+      ['c', 'Field message, not sent', 'What did not add up at 23:29:00:'],
+      ['s', 'OT security pack, not sent', 'What did not add up at 2026-12-21T14:29:00.000Z:'],
+    ] as const) {
+      await user.keyboard(key);
+      const text = await screen.findByLabelText<HTMLTextAreaElement>(label);
+      expect(text.value).toContain(heading);
+      expect(text.value).toContain(
+        '- The outflow valve command does not follow from the flow setpoint and reading: P1_FCV03D read 62.2 %, expected 51.0 %',
+      );
+      await user.keyboard('{Escape}');
+    }
+  });
+
   it('a message follows new facts until it is edited, then it is left alone', async () => {
     const { user, client } = open('shift', at('69'));
     await (await copilot()).findByText(/Sensor fault/);

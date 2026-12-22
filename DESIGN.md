@@ -146,7 +146,7 @@ priority (for example a P3) is a contract change (`alert.v1` severity) and needs
 | `type.kpi` | 28 / 34, medium | Level 1 overview numbers, and the reading in the tag view (8.13). |
 
 Every number uses tabular figures (`font-variant-numeric: tabular-nums`) so live values do not jitter. Values
-always carry units (`4.21 bar`, `88.0 °C`, `1,204 L/h`), right-aligned in columns. Timestamps: relative for
+always carry units (`4.21 bar`, `88.0 °C`, `1,204 L/h`) unless the plant's documents give none, right-aligned in columns. Timestamps: relative for
 recency in feeds ("2 min ago", with the absolute time in a tooltip and `<time datetime>`), absolute 24-hour
 time with seconds in incident detail. Sentence case everywhere except alarm words.
 
@@ -292,12 +292,15 @@ priority. It opens in place. Acknowledging acts on one alarm at a time; there is
 Header: glyph, priority word, title, plant, "since 13:21:42, Seoul time (4 min)", state, and actions with their shortcut
 hints (Ack `A`, Verdict `V`, Resolve `R`). The title is `type.heading`; a button that cannot be used is not shown. Then, in order, each section under a quiet
 `type.small` medium `text.secondary` label, so the title and the readings lead:
-1. **What happened**: one sentence from the alert (score over its line, duration).
+1. **What happened**: first the control checks that failed, worst first and at most three (ADR 0030): what does not add up
+   in `type.prose`, and under it in `type.small` `text.secondary` the reading, what it should have been and the time it was read. Then one
+   sentence from the alert (score over its line, duration). A detector without checks has only that sentence.
 2. **Where**: the top tags, each as a value row: tag, what it measures, the reading with unit, a horizontal bar with
    the `range.normal` band (training mean ± 2 standard deviations) and a marker at the reading, and the deviation in
-   standard deviations. A tag inside its band but ranked high says so: it is out of step with the other sensors. The
+   standard deviations. A tag inside its band but ranked high says why it is listed: it is out of step with the
+   other sensors, or a failed check compares it. The
    alarm line belongs to the plant's score, not to a tag, so it is never drawn on a tag's bar.
-3. **Trend**: the plant's score and the three top tags as trend strips (8.4), from ten minutes before the alarm to five
+3. **Trend**: the plant's score and up to three top tags as trend strips (8.4), from ten minutes before the alarm to five
    after it cleared, or to now while it lasts.
 4. **History**: the incident's events (opened, acknowledged by, verdict, resolved) in `type.small`.
 
@@ -433,7 +436,9 @@ the data has stopped. The console sends nothing; a person does.
 
 Only on the public replay (ADR 0023), above the console and never part of it. First line: that this is a recording, the
 plant time and which attack. Second line: what the attackers did and where the detector stands, "Under way, no alarm
-yet", "Alarm 50 s after it began" or "Missed". Buttons: **Pause**, **Speed**, **Next attack**, **About** (what is real,
+yet", "Alarm 50 s after it began", "Alarm 1 s before the labelled
+start" or "Missed". The first line also says that the detector was built with these attacks in view, and the last attack
+ends with its result on attacks it had not seen. Buttons: **Pause**, **Speed**, **Next attack**, **About** (what is real,
 what is not, whose data). Each attack ends with time standing still until the visitor moves on. `bg.raised` with a
 `border.strong` hairline below; no alarm colours, because it is not an alarm. It is outside the console, so its buttons
 are deliberately not in the keymap or the palette. The feed says "Recording" where it says "Live" elsewhere, and times

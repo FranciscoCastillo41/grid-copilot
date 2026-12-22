@@ -218,7 +218,7 @@ def latest_evidence_event(incident: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def get_alert(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
-    """The incident: status, severity, line and the newest evidence (top tags, readings, normal bands)."""
+    """The incident: status, severity, line and the newest evidence (failed checks, readings, bands)."""
     incident_id = args.get("incident_id")
     if not isinstance(incident_id, str) or not INCIDENT_ID.fullmatch(incident_id):
         raise ToolError("incident_id must be 24 hex characters")
@@ -226,6 +226,7 @@ def get_alert(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
     tb.loaded_incident = inc
     ev = latest_evidence_event(inc)
     model: dict[str, Any] = inc.get("model") or {}
+    failed: list[dict[str, Any]] = ev["evidence"].get("checks") or []
     return {
         "incident_id": inc["id"],
         "plant": inc["plant"],
@@ -242,7 +243,14 @@ def get_alert(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
         # The score history is summarised: thousands of per-second scores would cost tokens and, as a pool of
         # numbers, would "ground" almost any small number by coincidence.
         **_score_summary(ev["evidence"].get("scores") or []),
-        "top_tags": ev["evidence"]["top_tags"],
+        # Under control checks a tag's `z` is its check's error ratio, not standard deviations: left out, so
+        # that nobody reads it as one. The ratio is in `failed_checks`.
+        "top_tags": [
+            {k: v for k, v in t.items() if k != "z" or not failed} for t in ev["evidence"]["top_tags"]
+        ],
+        # alert.v1 1.2: what a control check expected and what it read (ADR 0030). A PCA alarm has none.
+        # Not named "checks" here: that is what the explanation calls the things an operator can look at.
+        **({"failed_checks": failed} if failed else {}),
         "detector_run_id": model.get("frozen_run_id"),
         "dataset_version": model.get("dataset_version"),
     }

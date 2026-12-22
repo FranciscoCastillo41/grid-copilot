@@ -151,6 +151,16 @@ def test_get_alert_summarises_the_score_history() -> None:
     assert not tb.call("get_alert", {"incident_id": "X/ack?x="}).ok
 
 
+def test_get_alert_says_what_a_failed_check_expected() -> None:
+    data = Toolbox(reader(), {}, 8).call("get_alert", {"incident_id": INCIDENT}).data
+    [check] = data["failed_checks"]
+    assert check["meaning"] == "The outflow reading does not match the valve opening"
+    assert (check["tag"], check["value"], check["expected"]) == ("P1_FT03", 412.5, 311.75)
+    assert all("z" not in tag for tag in data["top_tags"]), (
+        "a check's error ratio is not a number of deviations"
+    )
+
+
 def test_similar_incidents_are_from_the_past_only() -> None:
     tb = Toolbox(reader(), {}, 8)
     tb.call("get_alert", {"incident_id": INCIDENT})

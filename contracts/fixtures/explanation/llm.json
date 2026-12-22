@@ -91,7 +91,7 @@
   "generator": {
     "kind": "llm",
     "copilot_version": "0.3.0",
-    "prompt_sha256": "0d90a34399f1990d20345eceab07c3b1f0abcccdc3f057717c1b1b9ba229cb90",
+    "prompt_sha256": "3fbaab847841c5ce5f42eee2a2ba9d3fa3cebe0cf71f7d25df2fbb7155bc4695",
     "models": {
       "triage": "small-model",
       "investigator": "big-model",

@@ -1,4 +1,5 @@
 import type { components } from '@/gen/alerts-api';
+import { formatReading } from './format';
 import { formatDuration } from './time';
 
 type Schemas = components['schemas'];
@@ -30,6 +31,13 @@ export function whatHappened(incident: Incident, now: number | null): string {
   };
   const state = incident.end_reason ? ending[incident.end_reason] : 'It is still in alarm.';
   return `${peak} ${state}${reopened}`;
+}
+
+type Check = NonNullable<Schemas['Evidence']['checks']>[number];
+
+/** What a failed control check found, in numbers: "P1_PCV01D read 66.3 %, expected 72.2 %". Say when, beside it. */
+export function foundAgainstExpected(check: Check, unit: string | null | undefined): string {
+  return `${check.tag} read ${formatReading(check.value, unit)}, expected ${formatReading(check.expected, unit)}`;
 }
 
 /** Half-width of the normal band drawn for a tag, in its training standard deviations. */

@@ -1,10 +1,26 @@
 # Serving parity on full HAI data
 
+## Control checks (ADR 0030), 2026-12-22
+
+`just checks-parity <version> <split>` fits the checks on a release's normal days, exports them, and compares the service with
+Python on every second: the score, and the runs of seconds above the frozen line (2.5). The hold is tested separately
+(`TestControlChecksRunAsTested`). No label is read.
+
+| Release | Test files | Seconds | Max relative score diff | Runs Go / Python | Identical |
+|---|---|---|---|---|---|
+| 21.03 | 5 | 402,005 | 6.0e-12 | 144 / 144 | yes |
+| 22.04 | 4 | 361,200 | 1.0e-11 | 107 / 107 | yes |
+| 23.05 | 2 | 284,400 | 1.6e-11 | 221 / 221 | yes |
+
+Total: 1,047,605 seconds, 472 of 472 runs identical. The relative tolerance is 1e-9. Rule: `evals/frozen/hai-checks.json`.
+
+## PCA
+
 The Go alert service against the Python reference, on every second of real HAI test files (ADR 0011 follow-up).
 `grid-model export-pca` fits the PCA exactly as Phase 3 did; `alerts parity` replays the split through the
 service's scorer and compares every smoothed score and every alarm run at the frozen line `k × anchor`.
 
-## HAI 21.03, 2026-12-21
+### HAI 21.03, 2026-12-21
 
 | Item | Value |
 |---|---|

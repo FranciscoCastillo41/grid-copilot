@@ -245,10 +245,31 @@ def test_plant_names_are_data(make_copilot: MakeCopilot) -> None:
     assert "</data><data" not in user
 
 
-def test_the_fallback_passes_its_own_checks(make_copilot: MakeCopilot) -> None:
-    cp, _ = make_copilot(triage=[LLMError("down")])
+@pytest.mark.parametrize(
+    ("detector", "summary", "claim"),
+    [
+        (
+            "checks",
+            "Control checks that failed: outflow (P1_FT03).",
+            "P1_FT03 read 412.5 where the outflow check expected 311.75.",
+        ),
+        (
+            "pca",
+            "The tags furthest from normal are P1_FT03, P1_LIT01.",
+            "P1_FT03 read 412.5 against a normal of 310.25 give or take 12.5.",
+        ),
+    ],
+)
+def test_the_fallback_passes_its_own_checks(
+    make_copilot: MakeCopilot, detector: str, summary: str, claim: str
+) -> None:
+    alerts = reader()
+    if detector == "pca":
+        del alerts.incident(INCIDENT)["events"][0]["event"]["evidence"]["checks"]
+    cp, _ = make_copilot(triage=[LLMError("down")], alerts=alerts)
     exp = valid(cp.explain(INCIDENT).explanation)
-    assert exp["evidence"][0]["claim"] == "P1_FT03 read 412.5 against a normal of 310.25 give or take 12.5."
+    assert summary in exp["summary"]
+    assert exp["evidence"][0]["claim"] == claim
     tb = Toolbox(cp.reader, cp.eval_reports, 8)
     tb.call("get_alert", {"incident_id": INCIDENT})
     assert (
@@ -260,6 +281,19 @@ def test_the_fallback_passes_its_own_checks(make_copilot: MakeCopilot) -> None:
         )
         == []
     )
+
+
+def test_the_fallback_names_the_tag_of_every_failed_check(make_copilot: MakeCopilot) -> None:
+    alerts = reader()
+    evidence = alerts.incident(INCIDENT)["events"][0]["event"]["evidence"]
+    second = {"check": "speed command", "loop": "P2-SC", "meaning": "It does not match", "ratio": 3}
+    evidence["checks"].append(second | {"tag": "P2_CO_rpm", "value": 54641, "expected": 54132})
+    cp, _ = make_copilot(triage=[LLMError("down")], alerts=alerts)
+    exp = valid(cp.explain(INCIDENT).explanation)
+    assert "Control checks that failed: outflow (P1_FT03), speed command (P2_CO_rpm)." in exp["summary"]
+    assert exp["tags"] == ["P1_FT03", "P2_CO_rpm", "P1_LIT01"]
+    assert exp["processes"] == ["P1 boiler", "P2 turbine"]
+    assert "inside their normal band do not" in exp["rule_out"]
 
 
 def test_an_injected_instruction_cannot_put_an_action_in_front_of_the_operator(
@@ -296,13 +330,13 @@ def test_tampering_is_escalated_first_on_a_good_explanation_within_the_five_chec
 
 
 def test_the_fallback_survives_withheld_tag_names(make_copilot: MakeCopilot) -> None:
-    """Both names become the same placeholder, and the contract wants distinct tags."""
+    """All withheld names become the same placeholder, and the contract wants distinct tags."""
     alerts = reader()
     for i, t in enumerate(alerts.incident(INCIDENT)["events"][0]["event"]["evidence"]["top_tags"]):
         t["tag"] = f"TI-10{i}|PV"
     cp, _ = make_copilot(alerts=alerts, triage=[LLMError("down")])
     exp = valid(cp.explain(INCIDENT).explanation)
-    assert exp["tags"] == [WITHHELD]
+    assert exp["tags"] == ["P1_FT03", WITHHELD]  # the failed check's own tag has a clean name
     assert exp["checks"][0] == TAMPER_CHECK
 
 
