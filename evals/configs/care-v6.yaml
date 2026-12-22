@@ -10,5 +10,6 @@ detectors:
 hai_frozen: evals/frozen/hai-21.03.json
 development_farm: A
 heldout_farms: [B, C]
+fault_log_status_farms: [A]
 results_dir: evals/results
 workers: 3

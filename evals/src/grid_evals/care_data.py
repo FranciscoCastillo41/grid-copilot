@@ -29,7 +29,7 @@ MAX_MISSING = 0.01
 
 @dataclass(frozen=True)
 class Machine:
-    """One dataset: a turbine's normal-status rows in order, split into training and prediction."""
+    """One dataset: a turbine's usable rows in order, split into training and prediction."""
 
     farm: str
     event_id: int
@@ -121,7 +121,10 @@ def _features(described: pl.DataFrame, columns: list[str]) -> tuple[list[str], s
     return keep, angles
 
 
-def load_machine(path: Path, farm: str, event_id: int) -> Machine:
+def load_machine(path: Path, farm: str, event_id: int, *, live_status: bool = True) -> Machine:
+    """`live_status=False`: the farm's status column was written from its fault log, so in the prediction rows
+    it gives the answer away. It then cleans the training rows only, and every prediction row is kept.
+    """
     with zipfile.ZipFile(path) as archive:
         described = _csv(archive, farm, "feature_description.csv")
         raw = archive.read(_member(archive, farm, f"datasets/{event_id}.csv"))
@@ -136,8 +139,9 @@ def load_machine(path: Path, farm: str, event_id: int) -> Machine:
         )
         .sort("id")
         .with_columns(_hours("time_stamp").alias("hours"))
-        .filter(pl.col("status_type_id").is_in(NORMAL_STATUS))
     )
+    normal = pl.col("status_type_id").is_in(NORMAL_STATUS)
+    frame = frame.filter(normal if live_status else normal | (pl.col("train_test") != "train"))
     is_train = (frame["train_test"] == "train").to_numpy()
     values: list[FloatArray] = []
     tags: list[str] = []

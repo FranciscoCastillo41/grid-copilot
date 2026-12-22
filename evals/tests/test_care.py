@@ -191,6 +191,12 @@ def test_loader_drops_counters_and_abnormal_rows_and_splits_angles(tmp_path: Pat
     assert m.train.shape == (TRAIN - len(range(0, TRAIN, 97)), 4)
 
 
+def test_a_status_written_from_the_fault_log_is_ignored_in_prediction(tmp_path: Path) -> None:
+    m = load_machine(_archive(tmp_path / "a.zip"), "A", 0, live_status=False)
+    assert m.row_id.tolist() == list(range(TRAIN, TRAIN + PREDICTION))
+    assert m.train.shape[0] == TRAIN - len(range(0, TRAIN, 97))
+
+
 def test_prediction_rows_cannot_change_the_fit(tmp_path: Path) -> None:
     """Changing later prediction rows must not move earlier scores, and must show in the later ones."""
     m = load_machine(_archive(tmp_path / "a.zip"), "B", 11)

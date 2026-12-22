@@ -66,6 +66,15 @@ it after seeing the scores would prove nothing.
 - *Known risk, left as it is:* a sensor that shifts during the training tail widens PCA's error spread and can hide
   later faults on that turbine. Each dataset's anchor is in the report so this can be seen.
 
+**Amendment after opening farm A, before any score was computed and before any farm B or C label was read:**
+- *Farm A's status column gives the answer away, so it is not used on farm A's prediction rows.* It was written from the
+  fault log: in 11 of its 12 fault windows every row carries an abnormal status (in the last, 44%), and in all 10 normal
+  windows none does. Item 3 as written would have left almost nothing to score there; using the status as a signal would
+  have caught every fault without a detector. It still cleans farm A's training rows. Farms B and C keep item 3, because
+  their status comes from the turbines. So `k` is chosen with stopped rows counted and applied where they are not.
+- *Farm A has 12 faults and 10 normal datasets,* not the paper's 11 and 11: v6 relabelled one.
+- Farm A was then scored once as a dry run of the code. Nothing in the design changed after it.
+
 **Alternatives considered:**
 - *Kelmarsh:* one site over many years, but no fault labels; deriving them ourselves would mean marking our own exam.
 - *Petrobras 3W:* 1 Hz like HAI, but oil wells with short instances, so no year of normal data per machine to learn from.

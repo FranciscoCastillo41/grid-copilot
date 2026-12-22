@@ -63,6 +63,9 @@ class CarePlan(BaseModel):
     hai_frozen: Path = Field(description="Where each detector's as-shipped k comes from")
     development_farm: str
     heldout_farms: list[str] = Field(min_length=1)
+    fault_log_status_farms: list[str] = Field(
+        default_factory=list, description="Farms whose status column was derived from the fault log"
+    )
     results_dir: Path
     k_min: float = 0.5
     k_max: float = 8.0
@@ -127,8 +130,9 @@ def score_machine(machine: Machine, detectors: dict[str, Path]) -> Scored:
     )
 
 
-def _load_and_score(path: Path, detectors: dict[str, Path], key: tuple[str, int]) -> Scored:
-    return score_machine(load_machine(path, *key), detectors)
+def _load_and_score(plan: CarePlan, key: tuple[str, int]) -> Scored:
+    live_status = key[0] not in plan.fault_log_status_farms
+    return score_machine(load_machine(resolve(plan.archive), *key, live_status=live_status), plan.detectors)
 
 
 def counter_alarm(flags: BoolArray) -> BoolArray:
@@ -332,7 +336,7 @@ def _md5(path: Path) -> str:
 def _score_farms(plan: CarePlan, farms: list[str]) -> list[Scored]:
     path = resolve(plan.archive)
     keys = [(farm, i) for farm in farms for i in dataset_ids(path, farm)]
-    work = partial(_load_and_score, path, plan.detectors)
+    work = partial(_load_and_score, plan)
     if plan.workers == 1:
         return [work(k) for k in keys]
     # Not fork: a child forked after polars has started its threads waits for them forever.
