@@ -13,6 +13,7 @@ Decision and results: [ADR 0006](../docs/adr/0006-phase2-detectors-and-threshold
 | Isolation Forest | `models/iforest.py` | How easily one second is isolated from normal seconds. |
 | 1D-CNN (primary) | `models/cnn.py` | Causal dilated CNN forecasts every tag one second ahead from the last 60 s of all tags; score the worst tag's miss. |
 | LSTM autoencoder | `models/lstm_ae.py` | Squeeze the last 60 s of all tags through a small bottleneck and rebuild them; score how badly the rebuild misses ([ADR 0025](../docs/adr/0025-lstm-autoencoder-challenger.md)). |
+| Control loops | `models/loop.py` | Per documented control loop, predict the commands from setpoint and reading, and the reading from the commands; score the worst miss ([ADR 0028](../docs/adr/0028-control-loop-challenger.md)). |
 
 All of them share one pipeline (`train.py`):
 

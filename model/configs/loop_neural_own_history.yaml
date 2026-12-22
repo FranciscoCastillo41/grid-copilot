@@ -1,0 +1,65 @@
+# ADR 0028: control-loop detector. Hyperparameters are fixed in the ADR.
+name: loop_neural_own_history
+seed: 7
+dataset_version: "21.03"
+data:
+  root: data/processed/hai/21.03
+  train_splits: [train1, train2, train3]
+  test_splits: [test1, test2, test3, test4, test5]
+  val_fraction: 0.15
+  purge_seconds: 60
+scoring:
+  smooth_seconds: 10
+  target_false_alarms_per_day: 1.0
+model:
+  kind: loop
+  window: 60
+  own_history: true
+  ridge: 0.0001
+  network:
+    hidden: 128
+    epochs: 10
+    batch_size: 512
+    learning_rate: 0.001
+    train_stride: 5
+    patience: 2
+    threads: 4
+  # Roles from the control-loop chapter and tag table of the HAI technical manual (icsdataset/hai), except
+  # P2_HILout and P2_CO_rpm, which it does not list: their roles are inferred from training data (ADR 0028).
+  loops:
+    - name: P1-PC
+      setpoints: [P1_B2004, P1_B2016]
+      process: P1_PIT01
+      # PCV02 is left out: its command never moves in training and its position gauge shifts between days.
+      outputs: [P1_PCV01D, P1_PCV01Z]
+    - name: P1-LC
+      setpoints: [P1_B3004]
+      process: P1_LIT01
+      outputs: [P1_LCV01D, P1_LCV01Z]
+      feed_forward: [P1_FCV03D]
+      controller_feed_forward: [P1_FCV03D]
+    - name: P1-FC
+      setpoints: [P1_B3005]
+      process: P1_FT03
+      outputs: [P1_FCV03D, P1_FCV03Z]
+    # A cascade: the temperature controller (B4005) sets the flow setpoint (B400B), which drives the valves.
+    - name: P1-TC
+      setpoints: [P1_B4002, P1_B4022]
+      process: P1_TIT01
+      outputs: [P1_B4005, P1_B400B]
+      feed_forward: [P1_FT01, P1_FT02]
+    - name: P1-TC flow
+      setpoints: [P1_B4005, P1_B400B]
+      process: P1_FT02
+      outputs: [P1_FCV01D, P1_FCV01Z, P1_FCV02D, P1_FCV02Z]
+    # The speed demands are constant in 21.03 training and drop out; the grid simulator's request remains.
+    - name: P2-SC
+      setpoints: [P2_ASD, P2_MSD, P2_HILout]
+      process: P2_SIT01
+      outputs: [P2_CO_rpm]
+    # The level limits are constant too; the simulator's load demand and power output drive the pump and valve.
+    - name: P3-LC
+      setpoints: [P3_LH, P3_LL, P4_HT_LD, P4_HT_PO]
+      process: P3_LIT01
+      outputs: [P3_LCP01D, P3_LCV01D]
+      feed_forward: [P3_FIT01]

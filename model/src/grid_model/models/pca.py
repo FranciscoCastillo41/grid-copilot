@@ -15,18 +15,18 @@ class PCADetector:
         self.pca = PCA(n_components=config.explained_variance, svd_solver="full", random_state=seed)
         self.scale: FloatArray | None = None
 
-    def _residual(self, values: FloatArray) -> FloatArray:
+    def residual(self, values: FloatArray) -> FloatArray:
         recon = self.pca.inverse_transform(self.pca.transform(values))
         return values - recon
 
     def fit(self, fit: list[FloatArray], val: list[FloatArray]) -> None:
         self.pca.fit(np.concatenate(fit))
-        self.scale = per_tag_scale([self._residual(v) for v in val])
+        self.scale = per_tag_scale([self.residual(v) for v in val])
 
     def score(self, values: FloatArray) -> FloatArray:
         if self.scale is None:
             raise RuntimeError("fit before score")
-        return max_normalised_residual(self._residual(values), self.scale)
+        return max_normalised_residual(self.residual(values), self.scale)
 
     def describe(self) -> dict[str, object]:
         return {

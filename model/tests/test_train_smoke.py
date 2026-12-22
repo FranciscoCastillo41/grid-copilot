@@ -22,7 +22,7 @@ from grid_model.data import Normaliser as _Normaliser
 from grid_model.data import Split, load_split, select, time_split, varying_tags
 from grid_model.train import RunResult, run
 
-ALL_KINDS = ["zscore", "pca", "iforest", "cnn", "graph", "lstm_ae"]
+ALL_KINDS = ["zscore", "pca", "iforest", "cnn", "graph", "lstm_ae", "loop"]
 ARTIFACTS = ["run.json", "metrics.json", "test_scores.parquet", "config.resolved.json"]
 
 

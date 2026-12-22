@@ -15,6 +15,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -363,6 +364,13 @@ def check_same_hyperparameters(exam: dict[str, Path], reference: dict[str, Path]
             )
 
 
+def epochs_run(description: dict[str, Any]) -> int | dict[str, int]:
+    """Training epochs of a detector; one count per network when it is made of several."""
+    if "history" in description:
+        return len(description["history"])
+    return {name: len(part["history"]) for name, part in description["models"].items()}
+
+
 def seed_study(
     plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root: Path, detector: str = CONFIRM
 ) -> Path:
@@ -422,7 +430,7 @@ def seed_study(
                     "seed": seed,
                     "point": label,
                     "anchor": p.threshold,
-                    "epochs": len(p.detector.describe()["history"]),  # pyright: ignore[reportArgumentType]
+                    "epochs": epochs_run(p.detector.describe()),
                     **{k: v for k, v in s.model_dump().items() if k in ("events_caught", "auroc")},
                     "etapr_f1": s.etapr_f1.value,
                     "false_alarms_per_day": s.false_alarms_per_day.value,
