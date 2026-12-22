@@ -71,8 +71,14 @@ Any one of these, with the rest unchanged, lets the fleet cover its yearly cost:
 
 ## 7. Risks and limits
 
-- **The data is from a testbed.** It has staged attacks, not real equipment failures. We assume faults are caught as
-  often as attacks; nothing has tested that.
+- **There is no proof yet that it catches real equipment faults.** The results above are staged attacks on a testbed,
+  and the base case assumes faults are caught as often. Two tests on real wind turbines do not support that. The same
+  detector alarmed before {{faults_alarmed}} faults, but also in {{healthy_alarmed}} healthy periods
+  ([ADR 0026](../docs/adr/0026-real-wind-turbine-test.md), run {{faults_run}}). A version that compares neighbouring turbines alarmed
+  before {{stops_alarmed}} long stops (planned service could not be told from repair) and on {{twins_alarmed}} healthy twins
+  ([ADR 0027](../docs/adr/0027-relearning-normal-on-ten-years-of-turbines.md), run {{stops_run}}). Turbine data is
+  coarser (one row per 10 minutes) and a turbine is not a power plant, so the base case keeps its numbers; read its
+  outage savings as a hope to test, not a finding.
 - **Results drop on a changed plant:** from {{home_catch}} caught at home to {{exam_catch}} on the exams.
 - **The avoidable share of outage cost ({{base_share}}) is an assumption**, as is catching a failure early enough to act. Plants with good monitoring have less left to gain.
 - **Fewer false alarms have so far meant fewer catches.** Tuning the alarm line to the 23.05 site cut false alarms from

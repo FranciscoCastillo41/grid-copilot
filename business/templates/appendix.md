@@ -63,7 +63,7 @@ does not prove the diagnosis is right.
 - The first `just eval-copilot` run on a real model: put its cost per incident in `inputs.py` and add its quality scores.
 - A better detector: replace the eval report and run `just business`. CI fails until the documents match,
   and the command refuses to run if the result changes the story, so that a person rewrites the words.
-- Substations are left out: the detector has only been tested on power-plant data.
+- Substations are left out: the detector has not been tested on substation data.
 
 ## What leaves the site
 

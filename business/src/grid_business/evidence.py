@@ -62,14 +62,57 @@ def _run(run_id: str, scores: dict[str, Any]) -> DetectorRun:
 
 
 @dataclass(frozen=True)
+class FaultTest:
+    """Alarms before real turbine faults or stops, and in comparable periods of healthy turbines."""
+
+    run_id: str
+    faults: int
+    faults_alarmed: int
+    healthy: int
+    healthy_alarmed: int
+    gap_low: float  # lower 95% bound of the difference between the two shares
+
+
+def load_turbine_faults() -> FaultTest:
+    """ADR 0026: the champion, its alarm rule retimed for 10-minute data, on wind farms it had not seen."""
+    raw: dict[str, Any] = json.loads((RESULTS / "care-v6.json").read_text())
+    scores = raw["piles"]["heldout"]["retimed"][CHAMPION]
+    return FaultTest(
+        run_id=raw["run_id"],
+        faults=scores["faults"],
+        faults_alarmed=scores["faults_caught"],
+        healthy=scores["normals"],
+        healthy_alarmed=scores["normals_alarmed"],
+        gap_low=scores["ci95"]["gap"][0],
+    )
+
+
+def load_turbine_stops() -> FaultTest:
+    """ADR 0027: the sibling comparison (arm C) before long stops, each matched to a healthy twin."""
+    raw: dict[str, Any] = json.loads((RESULTS / "hot-v2.json").read_text())
+    arm = raw["arms"]["C"]
+    [claim] = [c for c in raw["claims"] if c["text"].startswith("C alarms before real stops")]
+    return FaultTest(
+        run_id=raw["run_id"],
+        faults=raw["pairs"],
+        faults_alarmed=arm["run_ups_alarmed"],
+        healthy=raw["pairs"],
+        healthy_alarmed=arm["twins_alarmed"],
+        gap_low=claim["ci95"][0],
+    )
+
+
+@dataclass(frozen=True)
 class Evidence:
-    """The held-out result on the release the rules were tuned on, and the two one-shot exams since,
-    and the later attempt to tune the last one to its site."""
+    """The held-out result on the release the rules were tuned on, the two one-shot exams since, the later
+    attempt to tune the last one to its site, and the two tests on real turbines."""
 
     home: DetectorRun
     exam_2204: DetectorRun
     exam_2305: DetectorRun
     recal_2305: DetectorRun
+    turbine_faults: FaultTest
+    turbine_stops: FaultTest
 
     @property
     def exams(self) -> tuple[DetectorRun, DetectorRun]:
@@ -98,4 +141,6 @@ def committed() -> Evidence:
         exam_2204=load("hai-22.04-layered-exam.json", "exam"),
         exam_2305=load("hai-23.05-exam.json", "exam"),
         recal_2305=load_recalibrated(),
+        turbine_faults=load_turbine_faults(),
+        turbine_stops=load_turbine_stops(),
     )

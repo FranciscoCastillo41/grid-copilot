@@ -104,8 +104,9 @@ def ranges(evidence: Evidence) -> dict[str, Range]:
             evidence.exam_catch_rate,
             home.catch_rate.value,
             f"Eval runs `{exam_2305.run_id}` (cautious), both exams pooled, {exams} (base), `{home.run_id}` "
-            "(optimistic). The evals count any alarm during an attack. Two untested assumptions: faults are "
-            "caught as often as staged attacks, and early enough to act",
+            "(optimistic). The evals count any alarm during an attack. Two assumptions: faults are caught as "
+            "often as staged attacks, which two tests on real turbines did not support (ADR 0026, 0027), and "
+            "early enough to act",
         ),
         "false_alarms": Range(
             "False alarms per day, per monitored process unit",
