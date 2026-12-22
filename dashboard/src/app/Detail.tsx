@@ -38,6 +38,7 @@ export function Detail(props: Props) {
   const { onPopup, onRecord, onSelect, onOpenTag, onOpenDiagram } = props;
   const { data: stream } = useQuery(streamQuery);
   const silence = incident ? silenceOf(incident.plant, feed, stream) : null;
+  const plant = feed.plants.data?.find(({ id }) => id === incident?.plant);
   // Once it has slid in it stays put: coming back to it from a tag is instant.
   const [arriving, setArriving] = useState(true);
   const shown = useRef(false);
@@ -66,6 +67,7 @@ export function Detail(props: Props) {
             query={query}
             tags={feed.tags}
             clocks={feed.clocks}
+            ended={plant?.state === 'done'}
             silence={silence}
             headingRef={headings.incident}
             trendRef={headings.trend}
