@@ -89,12 +89,13 @@ def _plan(tmp_path: Path, archive: Path) -> CarePlan:
         heldout_farms=["B", "C"],
         results_dir=tmp_path / "results",
         bootstrap_resamples=1000,
+        workers=2,
     )
 
 
 def _scored(flags: np.ndarray) -> Scored:
     n = flags.size
-    return Scored("B", 1, 5, np.arange(n), np.arange(n) / 6, {"pca": flags.astype(np.float64)})
+    return Scored("B", 1, 5, np.arange(n), np.arange(n) / 6, {"pca": flags.astype(np.float64)}, {}, 0)
 
 
 def test_counter_alarm_starts_at_72_and_clears_at_zero() -> None:
@@ -124,12 +125,12 @@ def test_outcome_on_a_fault() -> None:
     assert retimed.false_alarms == 0
 
 
-def test_alarm_running_into_the_window_is_caught_but_marked() -> None:
+def test_alarm_running_into_the_window_is_caught_marked_and_false() -> None:
     flags = np.zeros(1000, dtype=np.bool_)
     flags[450:510] = True
     event = Event(fault=True, first_id=500, last_id=799, end_hours=799 / 6)
     got = outcome(_scored(flags), event, "pca", 0.5, care.SHIPPED)
-    assert (got.alarmed, got.already_on, got.false_alarms) == (True, True, 0)
+    assert (got.alarmed, got.already_on, got.false_alarms) == (True, True, 1)
 
 
 def test_every_alarm_on_a_normal_dataset_is_false() -> None:
@@ -173,7 +174,7 @@ def test_choose_k_keeps_the_budget_when_it_can() -> None:
     quiet[1000:1200] = 1.5  # a day and a half above low lines: a false alarm there
     broken[2000:2600] = 6.0
     scored = [
-        Scored("A", i, i, np.arange(rows), np.arange(rows) / 6, {"pca": s})
+        Scored("A", i, i, np.arange(rows), np.arange(rows) / 6, {"pca": s}, {}, 0)
         for i, s in enumerate((broken, quiet))
     ]
     events = {0: Event(True, 2000, 2700, 450.0), 1: Event(False, 2000, 2700, 450.0)}
@@ -214,7 +215,7 @@ def test_run_freezes_before_heldout_labels_and_runs_once(
 
     monkeypatch.setattr(care, "read_events", spy)
     out = run_care(plan, tmp_path / "runs")
-    assert seen == [("A", False), ("B", True), ("C", True)]
+    assert seen == [("A", False), ("A", True), ("B", True), ("C", True)]
     report = json.loads((out / "report.json").read_text())
     headline = report["piles"]["heldout"][care.RETIMED]["pca"]
     assert (headline["faults_caught"], headline["faults"]) == (4, 4)
@@ -222,6 +223,23 @@ def test_run_freezes_before_heldout_labels_and_runs_once(
     assert "Held-out farms, pooled" in (plan.results_dir / "care-test.md").read_text()
     with pytest.raises(RuntimeError, match="spent"):
         run_care(plan, tmp_path / "runs")
+
+    before = (out / "report.json").read_text()
+    (out / "report.json").unlink()
+    care.report_care(plan, out)
+    assert (out / "report.json").read_text() == before
+    (out / "frozen.json").write_text((out / "frozen.json").read_text().replace('"k"', '"k" '))
+    with pytest.raises(RuntimeError, match="spent"):
+        care.report_care(plan, out)
+
+
+def test_a_dataset_with_no_usable_prediction_rows_counts_as_missed(tmp_path: Path) -> None:
+    m = load_machine(_archive(tmp_path / "a.zip"), "B", 10)
+    empty = replace(m, prediction=m.prediction[:0], row_id=m.row_id[:0], hours=m.hours[:0])
+    got = outcome(care.score_machine(empty, DETECTORS), Event(True, *FAULT, 0.0), "pca", 1.0, care.RETIMED)
+    assert (got.alarmed, got.accuracy, got.normal_days) == (False, None, 0.0)
+    with pytest.raises(ValueError, match="usable training rows"):
+        care.score_machine(replace(m, train=m.train[:160]), DETECTORS)
 
 
 def test_wrong_archive_is_refused(tmp_path: Path) -> None:

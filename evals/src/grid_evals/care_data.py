@@ -39,6 +39,7 @@ class Machine:
     prediction: FloatArray
     row_id: IntArray  # of the prediction rows
     hours: FloatArray  # time of the prediction rows
+    incomplete: int  # prediction rows left out because a sensor had no value
 
 
 @dataclass(frozen=True)
@@ -79,8 +80,15 @@ def _hours(column: str) -> pl.Expr:
 
 def read_events(path: Path, farm: str) -> dict[int, Event]:
     """The labels of a farm. For scoring only: a held-out farm's are read once, after freezing."""
+    columns = ["event_id", "event_label", "event_start_id", "event_end_id", "event_end"]
     with zipfile.ZipFile(path) as archive:
-        frame = _csv(archive, farm, "event_info.csv").with_columns(_hours("event_end").alias("end_hours"))
+        # Only what is scored, as text first: a bad byte in a free-text column must not stop the run.
+        text = archive.read(_member(archive, farm, "event_info.csv")).decode("utf-8", errors="replace")
+    frame = pl.read_csv(io.StringIO(text), separator=";", columns=columns, infer_schema=False).with_columns(
+        _hours("event_end").alias("end_hours")
+    )
+    if frame.null_count().pipe(lambda n: sum(n.row(0))):
+        raise ValueError(f"wind farm {farm}: empty cells in event_info.csv")
     unknown = set(frame["event_label"].unique()) - {"anomaly", "normal"}
     if unknown:
         raise ValueError(f"wind farm {farm}: unknown event labels {unknown}")
@@ -158,4 +166,5 @@ def load_machine(path: Path, farm: str, event_id: int) -> Machine:
         prediction=matrix[prediction],
         row_id=frame["id"].to_numpy()[prediction].astype(np.int64),
         hours=frame["hours"].to_numpy()[prediction].astype(np.float64),
+        incomplete=int((~is_train & ~complete).sum()),
     )

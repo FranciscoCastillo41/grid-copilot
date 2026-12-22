@@ -55,6 +55,17 @@ it after seeing the scores would prove nothing.
    checked against its MD5, and nothing here is served. Serving 10-minute data would need a contract version.
 8. **If the result is poor it is published as it is.** Any later improvement is a new ADR, and B and C are then spent.
 
+**Amendments after a code review, before any file of the dataset was opened:**
+- *An alarm that starts before a fault window and runs into it counts twice:* as caught (already on) and as a false
+  alarm. Otherwise an alarm stuck on for weeks would score as a free catch. Already-on is reported for normal windows too.
+- *A dataset with no usable prediction rows* counts as a missed fault or as a normal window without an alarm, and is left
+  out of CARE accuracy. The number of rows left out is reported per dataset.
+- *CARE coverage counts flags after the fault as wrong,* as the authors' own package does; our false-alarm rate does not.
+- *The held-out scores are saved and hashed before the labels are read.* If reading the labels or writing the report
+  fails, the report may be redone on exactly those scores and lines (`--report-only`); the lock refuses any others.
+- *Known risk, left as it is:* a sensor that shifts during the training tail widens PCA's error spread and can hide
+  later faults on that turbine. Each dataset's anchor is in the report so this can be seen.
+
 **Alternatives considered:**
 - *Kelmarsh:* one site over many years, but no fault labels; deriving them ourselves would mean marking our own exam.
 - *Petrobras 3W:* 1 Hz like HAI, but oil wells with short instances, so no year of normal data per machine to learn from.
