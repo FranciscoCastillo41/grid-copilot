@@ -31,11 +31,23 @@ const ShutdownGrace = 10 * time.Second
 
 // Champion is the loaded, pinned model and its alarm line.
 type Champion struct {
-	Model    *scorer.Model
-	Artifact *scorer.Artifact
-	Frozen   *scorer.Frozen
-	Line     float64
-	Ref      incident.ModelRef
+	Model scorer.Detector
+	Line  float64
+	Ref   incident.ModelRef
+	// HoldS is how long the frozen alarm rule keeps an alarm on after the last second above the line. Nil: the
+	// rule has none (PCA), and the engine config decides when an incident opens and clears.
+	HoldS *int
+}
+
+// Params is the engine config at this champion's line. A frozen rule with a hold was tested as a whole, so it
+// replaces the config's debounce, hysteresis and parity mode: an incident lasts as long as the alarm that was tested.
+// A second without a score is not a quiet one, so it never counts towards clearing.
+func (ch *Champion) Params(e config.Engine) incident.Params {
+	p := e.Params(ch.Line)
+	if ch.HoldS != nil {
+		p.OpenAfterS, p.ClearRatio, p.ClearAfterS, p.HoldOnNaN = 1, 1, *ch.HoldS+1, true
+	}
+	return p
 }
 
 // LoadPlantChampion loads one calibration (the global champion or a plant's own), e.g. for `alerts parity`.
@@ -43,6 +55,41 @@ func LoadPlantChampion(cc config.Champion) (*Champion, error) { return loadChamp
 
 // loadChampion loads both pinned files of one calibration and checks they belong together.
 func loadChampion(cc config.Champion) (*Champion, error) {
+	schema, err := scorer.PinnedSchema(cc.Artifact.Path, cc.Artifact.SHA256)
+	if err != nil {
+		return nil, fmt.Errorf("loading artifact: %w", err)
+	}
+	if schema == scorer.CheckSchemaVersion {
+		return loadChecks(cc)
+	}
+	return loadPCA(cc)
+}
+
+func loadChecks(cc config.Champion) (*Champion, error) {
+	art, err := scorer.LoadCheckArtifact(cc.Artifact.Path, cc.Artifact.SHA256)
+	if err != nil {
+		return nil, fmt.Errorf("loading artifact: %w", err)
+	}
+	fz, err := scorer.LoadChecksFrozen(cc.Frozen.Path, cc.Frozen.SHA256)
+	if err != nil {
+		return nil, fmt.Errorf("loading frozen params: %w", err)
+	}
+	if v := art.DatasetVersion(); v != cc.DatasetVersion {
+		return nil, fmt.Errorf("artifact was fitted on HAI %q, config says %s", v, cc.DatasetVersion)
+	}
+	if v := art.ChecksSHA256(); v != fz.ChecksSHA256 {
+		return nil, fmt.Errorf("the alarm line was chosen for checks %s, the artifact holds %q", fz.ChecksSHA256, v)
+	}
+	return &Champion{
+		Model: scorer.NewCheckModel(art, fz.Line), Line: fz.Line, HoldS: &fz.HoldS,
+		Ref: incident.ModelRef{
+			ArtifactSHA256: art.SHA256, ParamsSHA256: fz.FileSHA256, FrozenRunID: fz.SourceRunID,
+			DatasetVersion: cc.DatasetVersion, K: fz.Line, Anchor: 1, // scores are already in largest normal errors
+		},
+	}, nil
+}
+
+func loadPCA(cc config.Champion) (*Champion, error) {
 	art, err := scorer.LoadArtifact(cc.Artifact.Path, cc.Artifact.SHA256)
 	if err != nil {
 		return nil, fmt.Errorf("loading artifact: %w", err)
@@ -60,7 +107,7 @@ func loadChampion(cc config.Champion) (*Champion, error) {
 	}
 	line := fz.K * art.Anchor
 	return &Champion{
-		Model: m, Artifact: art, Frozen: fz, Line: line,
+		Model: m, Line: line,
 		Ref: incident.ModelRef{
 			ArtifactSHA256: art.SHA256, ParamsSHA256: fz.ParamsSHA256, FrozenRunID: fz.SourceRunID,
 			DatasetVersion: cc.DatasetVersion, K: fz.K, Anchor: art.Anchor,
@@ -136,7 +183,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 		byName[r.Name] = rt
 	}
 	pl := pipeline.New(pipeline.Config{
-		Model: ch.Model, ModelRef: ch.Ref, Params: c.Engine.Params(ch.Line), QueueFrames: c.QueueFrames,
+		Model: ch.Model, ModelRef: ch.Ref, Params: ch.Params(c.Engine), QueueFrames: c.QueueFrames,
 		Overflow: c.Overflow, ShedAfter: time.Duration(c.ShedAfter), CheckpointEvery: c.CheckpointEvery,
 		TopTags: c.Engine.TopTags, WriteBatch: c.WriteBatch, HistoryS: c.HistoryS,
 	}, st, route.RoutesFor(routes), hub, m, log)
@@ -280,15 +327,7 @@ func plantModels(c *config.Config, chs map[config.Champion]*Champion) map[string
 	out := make(map[string]api.PlantModel, len(c.Plants))
 	for _, p := range c.Plants {
 		ch := chs[c.ChampionFor(p)]
-		idx, mean, std, _, _, _ := ch.Model.Basis()
-		tags := make([]api.TagNormal, len(ch.Model.InputTags()))
-		for j, t := range ch.Model.InputTags() {
-			tags[j].Tag = t
-		}
-		for i, j := range idx {
-			tags[j].Used, tags[j].Mean, tags[j].Std = true, mean[i], std[i]
-		}
-		out[p.ID] = api.PlantModel{Ref: ch.Ref, Line: ch.Line, Tags: tags, TimeZone: p.TimeZone}
+		out[p.ID] = api.PlantModel{Ref: ch.Ref, Line: ch.Line, Tags: ch.Model.Normals(), TimeZone: p.TimeZone}
 	}
 	return out
 }
@@ -328,7 +367,11 @@ func buildPlants(c *config.Config, chs map[config.Champion]*Champion) ([]pipelin
 			}
 			src = r
 		case "synth":
-			idx, mean, std, pmean, comps, scale := ch.Model.Basis()
+			pca, ok := ch.Model.(*scorer.Model)
+			if !ok {
+				return nil, fmt.Errorf("plant %s: a synthetic plant is generated from a PCA, so it needs a PCA champion", p.ID)
+			}
+			idx, mean, std, pmean, comps, scale := pca.Basis()
 			s := p.Source
 			src = source.NewSynth(source.Synth{
 				Plant: p.ID, Start: s.StartMS, Frames: s.Frames, Speed: s.Speed, Seed: s.Seed,
@@ -343,7 +386,7 @@ func buildPlants(c *config.Config, chs map[config.Champion]*Champion) ([]pipelin
 			windows = append(windows, incident.Window{Start: w.Start.UnixMilli(), End: w.End.UnixMilli(), Reason: w.Reason})
 		}
 		out = append(out, pipeline.Plant{ID: p.ID, Source: src, Windows: windows, Model: ch.Model, ModelRef: ch.Ref,
-			Params: c.Engine.Params(ch.Line)})
+			Params: ch.Params(c.Engine)})
 	}
 	return out, nil
 }

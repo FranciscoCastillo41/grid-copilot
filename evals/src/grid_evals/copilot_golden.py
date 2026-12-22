@@ -121,9 +121,11 @@ def decimals(lo: float, hi: float) -> int:
 
 
 def tag_table(dictionary: dict[str, Any]) -> list[dict[str, Any]]:
-    """Every dictionary tag with a normal band inside its range, deterministic per tag name."""
+    """Every dictionary tag that has a range, with a normal band inside it, deterministic per tag name."""
     rows: list[dict[str, Any]] = []
     for name, d in sorted(dictionary["tags"].items()):
+        if d["range"] is None:
+            continue
         lo, hi = d["range"]
         r = random.Random(f"{GOLDEN_SEED}:{name}")
         places = decimals(lo, hi)

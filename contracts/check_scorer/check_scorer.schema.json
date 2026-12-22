@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/franciscocastillo41/grid-copilot/contracts/check_scorer/check_scorer.schema.json",
+  "title": "check_scorer.v1",
+  "description": "Linear checks on documented control relationships, as numbers (ADR 0029, 0030). expected = offset + (target change_s seconds ago, or 0 when change_s is 0) + sum over inputs and lags of weight x (reading lag seconds ago - centre), held inside [low, high] unless the target itself is outside. error = target - expected, averaged over smooth_seconds. score = the largest |error| / limit of any check.",
+  "version": "1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_version",
+    "input_tags",
+    "normal",
+    "lags_s",
+    "smooth_seconds",
+    "checks",
+    "provenance"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "check_scorer.v1"
+    },
+    "contract_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+    },
+    "input_tags": {
+      "description": "Every tag of the input frame, in sensor_frame.v1 manifest order",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "normal": {
+      "description": "Level of each input tag in training, in the tag's own unit, for display only",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mean",
+          "std"
+        ],
+        "properties": {
+          "mean": {
+            "type": "number"
+          },
+          "std": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "lags_s": {
+      "description": "How many seconds back each input is read",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 3600
+      }
+    },
+    "smooth_seconds": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/check"
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "dataset_version",
+        "checks_sha256"
+      ],
+      "properties": {
+        "dataset_version": {
+          "type": "string"
+        },
+        "checks_sha256": {
+          "description": "sha256 of the list of checks; the frozen alarm rule names the same one",
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "loop",
+        "meaning",
+        "target",
+        "change_s",
+        "inputs",
+        "offset",
+        "low",
+        "high",
+        "limit"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "loop": {
+          "description": "The control loop an alarm points at, as in the plant's manual",
+          "type": "string",
+          "minLength": 1
+        },
+        "meaning": {
+          "description": "What does not add up when the check fails, in words",
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string"
+        },
+        "change_s": {
+          "description": "Predict how far the target moves in this many seconds; 0 predicts its level",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tag",
+              "centre",
+              "weights"
+            ],
+            "properties": {
+              "tag": {
+                "type": "string"
+              },
+              "centre": {
+                "type": "number"
+              },
+              "weights": {
+                "description": "One per lag",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "offset": {
+          "type": "number"
+        },
+        "low": {
+          "description": "Smallest target reading in training",
+          "type": "number"
+        },
+        "high": {
+          "description": "Largest target reading in training",
+          "type": "number"
+        },
+        "limit": {
+          "description": "The largest error on normal days left out of the fit",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  }
+}

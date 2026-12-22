@@ -158,7 +158,7 @@ replay:
     cd dashboard && pnpm run build:replay && pnpm exec vite preview --mode replay --outDir dist-replay/grid-copilot
 
 # Record the replay again from the real detector and alert service. Needs `just fetch-hai`, `just ingest` and
-# `just alerts-parity` first; writes dashboard/replay/recording.json.
+# `just checks-parity` first; writes dashboard/replay/recording.json.
 record-replay:
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
     uv run --locked --all-packages python scripts/record_replay.py
@@ -185,6 +185,14 @@ alerts-parity version="21.03" split="test2" config="model/configs/pca.yaml" froz
     cd model && uv run grid-model export-pca ../{{config}} --out ../artifacts/serving/hai-{{version}}-pca.json --frozen ../{{frozen}} --reference {{split}} --alerts-config ../artifacts/serving/hai-{{version}}-alerts.json
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
     bin/alerts parity -config artifacts/serving/hai-{{version}}-alerts.json -plant hai-{{split}} -reference artifacts/serving/hai-{{version}}-pca.{{split}}_reference.csv
+
+# The same for the control checks (ADR 0030): export one release's checks and compare a test file with Python.
+# Needs `just fetch-hai <version>` and `just ingest <version>`.
+checks-parity version="21.03" split="test5":
+    mkdir -p artifacts/serving
+    cd evals && uv run evals checks-export configs/hai-checks.yaml {{version}} ../artifacts/serving/hai-{{version}}-checks.json --reference {{split}} --alerts-config ../artifacts/serving/hai-{{version}}-checks-alerts.json
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    bin/alerts parity -config artifacts/serving/hai-{{version}}-checks-alerts.json -plant hai-{{split}} -reference artifacts/serving/hai-{{version}}-checks.{{split}}_reference.csv
 
 # Phase 4: make a random local API token for `docker compose up`. Its sha256 goes into the untracked .env (other
 # lines kept); the token itself is printed once and stored nowhere. Run again to rotate it.

@@ -1,6 +1,7 @@
-"""The serving contracts of ADR 0011 (`pca_scorer.v1`, `alert.v1`): their golden fixtures, written by the
-producers (`model/tests/test_export.py`, `serve/alerts/internal/incident/golden_test.go`), satisfy the
-JSON Schemas, and the schemas reject what they should."""
+"""The serving contracts of ADR 0011 and 0030 (`pca_scorer.v1`, `check_scorer.v1`, `alert.v1`): their golden
+fixtures, written by the producers (`model/tests/test_export.py`, `model/tests/test_export_checks.py`,
+`serve/alerts/internal/incident/golden_test.go`), satisfy the JSON Schemas, and the schemas reject what they
+should."""
 
 import copy
 import json
@@ -45,6 +46,25 @@ def test_pca_scorer_schema_rejects(field: str, value: object) -> None:
         _validator("pca_scorer").validate(bad)
 
 
+def test_check_scorer_golden_is_valid() -> None:
+    art = _json(CONTRACTS / "fixtures" / "check_scorer" / "21.03" / "check_scorer.json")
+    _validator("check_scorer").validate(art)
+    assert len(art["normal"]) == len(art["input_tags"])
+    for check in art["checks"]:
+        assert {check["target"], *(i["tag"] for i in check["inputs"])} <= set(art["input_tags"])
+        assert all(len(i["weights"]) == len(art["lags_s"]) for i in check["inputs"])
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("limit", 0), ("meaning", ""), ("inputs", []), ("change_s", -1)]
+)
+def test_check_scorer_schema_rejects(field: str, value: object) -> None:
+    art = _json(CONTRACTS / "fixtures" / "check_scorer" / "21.03" / "check_scorer.json")
+    art["checks"][0][field] = value
+    with pytest.raises(ValidationError):
+        _validator("check_scorer").validate(art)
+
+
 ALERT_KINDS = ["opened", "escalated", "cleared", "acknowledged", "verdict", "resolved", "explained"]
 
 
@@ -55,12 +75,13 @@ def test_alert_goldens_are_valid(kind: str) -> None:
     assert event["kind"] == kind
 
 
-def test_alert_schema_is_1_1_and_keeps_1_0_events_valid() -> None:
-    """1.1 only adds: an event written by a 1.0 producer (no trace_id, no tag values) still validates."""
+def test_alert_schema_is_1_2_and_keeps_1_0_events_valid() -> None:
+    """1.1 and 1.2 only add: a 1.0 event (no trace_id, no tag values, no checks) still validates."""
     schema = _json(CONTRACTS / "alert" / "alert.schema.json")
-    assert schema["version"] == "1.1.0"
+    assert schema["version"] == "1.2.0"
     old = _json(CONTRACTS / "fixtures" / "alert" / "opened.json")
     del old["trace_id"]
+    del old["evidence"]["checks"]
     for tag in old["evidence"]["top_tags"]:
         for k in ("value", "normal_mean", "normal_std"):
             del tag[k]
@@ -116,7 +137,7 @@ def _examples() -> list[tuple[str, dict[str, Any], Any]]:
 def test_openapi_is_3_1_and_versioned() -> None:
     spec = _spec()
     assert spec["openapi"].startswith("3.1")
-    assert spec["info"]["version"] == "1.2.0"
+    assert spec["info"]["version"] == "1.3.0"
     assert "bearer" in spec["components"]["securitySchemes"]
 
 

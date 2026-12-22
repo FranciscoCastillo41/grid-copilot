@@ -17,7 +17,11 @@ import numpy as np
 import yaml
 from grid_model.config import CheckSetConfig
 from grid_model.data import load_split
+from grid_model.export import alerts_config as service_config
+from grid_model.export import write, write_reference
+from grid_model.export_checks import check_reference_rows, check_scorer
 from grid_model.models.checks import CheckSet, NormalFile
+from grid_model.train import git_state
 from pydantic import BaseModel, ConfigDict, Field
 
 from grid_evals.etapr import ranges
@@ -120,19 +124,27 @@ class Scored:
     ratios: list[FloatArray]
 
 
+@dataclass(frozen=True)
+class FittedChecks:
+    checks: CheckSet
+    tags: list[str]  # as the release names them, in column order
+    normal: list[NormalFile]
+    manifests: dict[str, str]  # training file -> manifest sha256
+
+
 def load_checks(path: Path) -> CheckSetConfig:
     return CheckSetConfig.model_validate(yaml.safe_load(path.read_text()))
 
 
-def score_release(config: CheckSetConfig, release: Release, splits: list[str]) -> Scored:
-    """Fit on the release's normal files and score `splits` without reading their labels."""
-    fitted = fit_all({PCA: release.pca}, release.root, release.version)
-    tracks = score_splits(fitted, release.root, release.version, splits)
+def fit_checks(config: CheckSetConfig, release: Release) -> FittedChecks:
+    """Fit the checks on the release's normal files."""
     root = resolve(release.root)
     normal: list[NormalFile] = []
     tags: list[str] = []
+    manifests: dict[str, str] = {}
     for name in release.train:
         split = load_split(root, name, release.version, labels=False)
+        manifests[name] = split.manifest_sha256
         if tags and split.tags != tags:
             raise ValueError(f"{name}: tags differ from {release.train[0]}")
         tags = split.tags
@@ -145,13 +157,21 @@ def score_release(config: CheckSetConfig, release: Release, splits: list[str]) -
         raise ValueError(f"HAI {release.version} lacks {checks.missing}, the plan says {release.absent}")
     checks.fit(normal)
     log.info("HAI %s: %d checks, skipped %s", release.version, len(checks.names), checks.skipped)
+    return FittedChecks(checks, tags, normal, manifests)
+
+
+def score_release(config: CheckSetConfig, release: Release, splits: list[str]) -> Scored:
+    """Fit on the release's normal files and score `splits` without reading their labels."""
+    fitted = fit_all({PCA: release.pca}, release.root, release.version)
+    tracks = score_splits(fitted, release.root, release.version, splits)
+    trained = fit_checks(config, release)
     ratios: list[FloatArray] = []
     for name in splits:
-        split = load_split(root, name, release.version, labels=False)
-        if split.tags != tags:
+        split = load_split(resolve(release.root), name, release.version, labels=False)
+        if split.tags != trained.tags:
             raise ValueError(f"{name}: tags differ from {release.train[-1]}")
-        ratios += [checks.ratios(seg.values) for seg in split.segments]
-    return Scored(release, fitted, checks, tracks, ratios)
+        ratios += [trained.checks.ratios(seg.values) for seg in split.segments]
+    return Scored(release, fitted, trained.checks, tracks, ratios)
 
 
 def with_labels(scored: Scored) -> Scored:
@@ -453,3 +473,38 @@ def run_checks_naming(plan: ChecksPlan) -> Naming:
     if loops is None:
         raise ValueError(f"{plan.attack_loops} has no list for HAI {plan.exam.version}")
     return naming(rows, loops)
+
+
+def export_checks(
+    plan: ChecksPlan, version: str, out: Path, reference: str | None, alerts_config: Path | None
+) -> str:
+    """ADR 0030: the checks of one release as the file the alert service loads. No label is read.
+
+    `reference`: also write this split's scores for `alerts parity`. `alerts_config`: and a service config
+    that replays it. Returns the artifact's sha256.
+    """
+    frozen = ChecksFrozen.model_validate_json(resolve(plan.frozen).read_text())
+    if frozen.checks_sha256 != file_sha256(resolve(plan.checks)):
+        raise RuntimeError(f"{plan.checks} changed after {plan.frozen} was written")
+    releases = {r.version: r for r in (*plan.develop, plan.exam)}
+    release = releases[version]
+    trained = fit_checks(load_checks(resolve(plan.checks)), release)
+    provenance: dict[str, object] = {
+        "dataset_version": version,
+        "checks_sha256": frozen.checks_sha256,
+        "frozen_source_run_id": frozen.source_run_id,
+        "train_manifests": trained.manifests,
+        **git_state(),
+    }
+    artifact = check_scorer(trained.checks, trained.tags, [f.values for f in trained.normal], provenance)
+    sha = write(artifact, out)
+    if reference is not None:
+        split = load_split(resolve(release.root), reference, version, labels=False)
+        rows = check_reference_rows(trained.checks, split, frozen.line)
+        write_reference(rows, out.with_name(f"{out.stem}.{reference}_reference.csv"))
+        if alerts_config is not None:
+            config = service_config(
+                version, out, sha, resolve(plan.frozen), resolve(release.root) / reference
+            )
+            alerts_config.write_text(json.dumps(config, indent=1) + "\n")
+    return sha

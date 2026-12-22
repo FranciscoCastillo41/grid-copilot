@@ -288,6 +288,26 @@ describe('panel states', () => {
     expect(await row(FLOW)).toBeVisible();
   });
 
+  it('an alarm from control checks: what does not add up comes first, and normal readings say why they are listed', async () => {
+    open('failed-check', '/?incident=00000000000000000000006a');
+    const [flow, outflow] = await screen.findAllByText(/, expected /);
+    expect(flow).toHaveTextContent('At 23:29:00, P1_FCV03D read 62.2 %, expected 51.0 %.');
+    expect(outflow).toHaveTextContent('At 23:29:00, P1_FT03 read 174.6 mmH2O, expected 296.4 mmH2O.');
+    const meaning = screen.getByText(/^The outflow valve command does not follow/);
+    const score = screen.getByText(/^The anomaly score/);
+    expect(meaning.compareDocumentPosition(score)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText('In its normal band, but not as expected')).toBeVisible();
+    expect(screen.getByText('In its normal band, used by a failed check')).toBeVisible();
+  });
+
+  it('an alarm from a detector without checks lists none', async () => {
+    open('shift', '/?incident=000000000000000000000069');
+    expect(
+      await screen.findAllByText('In its normal band, but out of step with the other sensors'),
+    ).toHaveLength(2);
+    expect(screen.queryByText(/, expected /)).toBeNull();
+  });
+
   it('burst: groups, and a group opens in place', async () => {
     const { user } = open('flood');
     const group = await row(/Boiler: 10 alarms/);
