@@ -25,6 +25,12 @@ T = datetime(2026, 1, 1, tzinfo=UTC)
 LAYERS = ["pca", "subsystem", "physics", "drift"]
 
 
+@pytest.fixture(autouse=True)
+def clean_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An exam refuses a dirty tree, and the tree is dirty while someone edits this file."""
+    monkeypatch.setattr(pipeline_module, "git_state", lambda: {"git_sha": "0" * 40, "git_dirty": False})
+
+
 def _track(labels: list[int], **scores: Sequence[float]) -> Track:
     n = len(labels)
     return Track(
@@ -187,6 +193,14 @@ def test_layered_refuses_a_reference_that_is_not_pca(tmp_path: Path) -> None:
     plan = _plan(tmp_path, {k: tmp_path / f"{k}.yaml" for k in LAYERS}, bad)
     with pytest.raises(ValueError, match="champion is cascade"):
         run_layered_validation(plan, tmp_path / "runs", started=T)
+
+
+def test_layered_refuses_a_release_waiting_for_its_exam(tmp_path: Path) -> None:
+    plan = _plan(tmp_path, {k: tmp_path / f"{k}.yaml" for k in LAYERS}, tmp_path / "none.json")
+    with pytest.raises(ValueError, match="one-shot exam"):
+        run_layered_validation(
+            plan.model_copy(update={"dataset_version": "20.07"}), tmp_path / "runs", started=T
+        )
 
 
 def test_post_exam_run_is_labelled_and_compared(

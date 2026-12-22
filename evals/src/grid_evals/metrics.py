@@ -44,6 +44,9 @@ class Summary(BaseModel):
     post_attack_false_alarms: int
     normal_days: float
     false_alarms_per_day: Interval
+    # An alarm that never ends touches an attack, so it is no false alarm; this share shows it. Reports made
+    # before this field have none.
+    normal_time_in_alarm: float | None = None
     median_ttd_s: Interval
     p90_ttd_s: float | None
     point_precision: float
@@ -194,6 +197,7 @@ def summarise(
         post_attack_false_alarms=sum(x.post_attack_false_alarms for x in evs),
         normal_days=normal_s / SECONDS_PER_DAY,
         false_alarms_per_day=_interval(fa_day, boot["fa_per_day"]),
+        normal_time_in_alarm=fp / normal_s if normal_s else None,
         median_ttd_s=_interval(
             float(np.median(caught_delays)) if caught_delays.size else None, boot["median_ttd"]
         ),

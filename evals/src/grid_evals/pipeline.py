@@ -5,11 +5,13 @@ parameters there, write `frozen_params.json`, and only then read held-out labels
 champion.
 
 `run_exam`: retrain on a new dataset version, recompute the label-free anchors on its train tail, apply the
-frozen parameters, write `exam.lock`, and only then read exam labels and report. Refuses a second run.
+frozen parameters, write a lock, and only then read exam labels and report. Refuses a second run on the same
+labels, under any plan name.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from dataclasses import dataclass
@@ -20,7 +22,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 from grid_model.config import load_config
-from grid_model.data import load_split
+from grid_model.data import load_split, refuse_unread_release
 from grid_model.train import FittedPipeline, GitState, fit_pipeline, git_state
 from sensor_frame import open_split
 
@@ -33,6 +35,7 @@ from grid_evals.fusion import (
     Anchors,
     Blend,
     Rule,
+    Single,
     alarm,
     blend_anchor,
     compute_anchors,
@@ -212,6 +215,7 @@ def record_detectors(fitted: Fitted, run: Run) -> dict[str, object]:
 
 
 def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | None = None) -> Path:
+    refuse_unread_release(plan.dataset_version)
     run = Run.start(plan.name, out_root, started)
 
     # 1. Train data only.
@@ -241,6 +245,7 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
         validation_splits=plan.validation_splits,
         choices=choices,
         best_fusion=fusion,
+        hyperparameters_sha256=hyperparameter_hashes(plan.detectors),
     )
     (run.out / "frozen_params.json").write_text(frozen.model_dump_json(indent=2) + "\n")
     params_sha = frozen.params_sha256()
@@ -291,13 +296,17 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
             "recorded in the exam plan; the frozen choices changed after they were frozen"
         )
     lock_name = f"{plan.name}-{plan.dataset_version}-{plan.expected_params_sha256[:12]}.lock"
+    # Labels are spent for the whole release, whatever the plan is called. A plan that says it is not a clean
+    # test may read them again, once under its own name.
+    spent_by = lock_name if plan.post_exam else f"*-{plan.dataset_version}-*.lock"
     for lock_dir in (out_root, resolve(plan.results_dir)):
-        if (lock_dir / lock_name).exists():
-            raise RuntimeError(
-                f"{lock_dir / lock_name} exists: exam labels were already read. The exam is spent."
-            )
+        for lock in lock_dir.glob(spent_by):
+            raise RuntimeError(f"{lock} exists: exam labels were already read. The exam is spent.")
     check_same_hyperparameters(plan.detectors, plan.reference_detectors)
+    check_frozen_hyperparameters(plan.detectors, frozen)
     run = Run.start(plan.name, out_root, started)
+    if run.git["git_dirty"]:
+        raise RuntimeError("commit first: the exam runs once and must record the code it ran")
 
     # 1. New version's train data only: retrain, label-free anchors.
     fitted = fit_all(plan.detectors, plan.data_root, plan.dataset_version)
@@ -364,11 +373,28 @@ def check_same_hyperparameters(exam: dict[str, Path], reference: dict[str, Path]
             )
 
 
-def epochs_run(description: dict[str, Any]) -> int | dict[str, int]:
-    """Training epochs of a detector; one count per network when it is made of several."""
+def hyperparameter_hashes(detectors: dict[str, Path]) -> dict[str, str]:
+    return {
+        name: hashlib.sha256(json.dumps(_hyperparameters(path), sort_keys=True).encode()).hexdigest()
+        for name, path in detectors.items()
+    }
+
+
+def check_frozen_hyperparameters(detectors: dict[str, Path], frozen: Frozen) -> None:
+    """Comparing with the reference configs misses an edit made to both files; the frozen record does not."""
+    if frozen.hyperparameters_sha256 is None:
+        return
+    for name, sha in hyperparameter_hashes(detectors).items():
+        if frozen.hyperparameters_sha256.get(name) != sha:
+            raise ValueError(f"{name}: hyperparameters differ from the ones recorded in the frozen file")
+
+
+def epochs_run(description: dict[str, Any]) -> int | dict[str, int] | None:
+    """Training epochs of a detector; one count per network when it is made of several, None without any."""
     if "history" in description:
         return len(description["history"])
-    return {name: len(part["history"]) for name, part in description["models"].items()}
+    models = description.get("models", {})
+    return {name: len(part["history"]) for name, part in models.items() if "history" in part} or None
 
 
 def seed_study(
@@ -378,8 +404,7 @@ def seed_study(
 
     Reads only train and validation data, so it can run at any time without touching held-out or exam labels.
     """
-    from grid_evals.fusion import Single  # local: keeps the module's public imports short
-
+    refuse_unread_release(plan.dataset_version)
     out = out_root / stamp(f"{plan.name}-seeds", datetime.now(UTC))
     out.mkdir(parents=True, exist_ok=False)
     base = load_config(resolve(plan.detectors[detector]))
@@ -388,20 +413,11 @@ def seed_study(
     for seed in seeds:
         config = base.model_copy(update={"seed": seed})
         p = fit_pipeline(config)
-        fitted = Fitted(
-            {detector: p},
-            [
-                Track(s.split, s.timestamps, {detector: sc})
-                for s, sc in zip(p.val_segments, p.val_scores, strict=True)
-            ],
-            compute_anchors(
-                [
-                    Track(s.split, s.timestamps, {detector: sc})
-                    for s, sc in zip(p.val_segments, p.val_scores, strict=True)
-                ],
-                {detector: p.threshold},
-            ),
-        )
+        tail = [
+            Track(s.split, s.timestamps, {detector: scores})
+            for s, scores in zip(p.val_segments, p.val_scores, strict=True)
+        ]
+        fitted = Fitted({detector: p}, tail, compute_anchors(tail, {detector: p.threshold}))
         val = read_labels(
             plan.data_root,
             plan.dataset_version,

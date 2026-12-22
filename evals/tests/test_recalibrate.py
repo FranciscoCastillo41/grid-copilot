@@ -136,6 +136,25 @@ def recal_run(
     return out, tmp, json.loads((out / "report.json").read_text())
 
 
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"min_gap_s": 10**6}, "below the"),
+        ({"expected_params_sha256": "0" * 64}, "sha256"),
+        ({"name": "hai-exam"}, "belongs to an exam"),
+        ({"dataset_version": "20.07"}, "one-shot exam"),
+    ],
+)
+def test_the_study_refuses_a_plan_that(
+    tmp_path: Path, frozen_run: tuple[Path, dict[str, Path]], change: dict[str, object], message: str
+) -> None:
+    root = synthetic.build(tmp_path / "hai")
+    cfg = synthetic.configs(root, tmp_path / "configs", kinds=("pca", "cnn"))
+    plan = _recal_plan(frozen_run[0], root, cfg, tmp_path).model_copy(update=change)
+    with pytest.raises(ValueError, match=message):
+        run_recalibration(plan, tmp_path / "runs", started=T)
+
+
 def test_report_has_every_point_fold_and_pooled(recal_run: tuple[Path, Path, dict[str, Any]]) -> None:
     _, _, report = recal_run
     assert list(report["points"]) == [EXAM_RULE, SITE_ANCHOR, FA_FEEDBACK, "n=1", ALL]

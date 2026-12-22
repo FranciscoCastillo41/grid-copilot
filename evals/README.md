@@ -26,10 +26,18 @@ just eval-copilot-redteam  # ADR 0023: attack the copilot (scripted worst-case m
 uv run evals copilot-redteam-corpus           # rebuild evals/golden/copilot-redteam-v1.json (seeded, byte-identical)
 ```
 
-`just final-exam` refuses a dirty tree, a frozen file whose parameters do not hash to the value in
-`configs/hai-23.05-exam.yaml`, 23.05 configs whose hyperparameters differ from 21.03's, and any second run (a
-lock is written to `evals/results/` before exam labels are read). Commit `evals/results/hai-23.05-exam.*` and
-the lock together.
+`evals exam` refuses:
+
+- a dirty tree;
+- a frozen file whose parameters do not hash to the value in the plan;
+- configs whose hyperparameters differ from the reference configs, or from the hashes in the frozen file (files frozen
+  before 2026-12-22 hold none);
+- a release whose exam labels were already read, under any plan name. A lock is written to `evals/results/` before the
+  labels are read. Only a plan marked `post_exam: true` may read them again, and its report says it is not a clean test.
+
+Commit the exam's report and its lock together, and add the release to `RELEASES_READ` in `grid_model.data`. Until then
+`grid-model train`, validation, seed studies and recalibration refuse to touch its test files. HAI 20.07 is the one
+release still waiting.
 
 ## What is here
 
@@ -50,7 +58,17 @@ the lock together.
 
 ## Known limits
 
-- eTaPR parity with the actual reference code (not just the port) needs `tests/golden/etapr_reference.json`:
-  generate it with `tests/golden/make_etapr_golden.py` (instructions inside); the test reading it skips until then.
+- **eTaPR has not been checked against the authors' own code,** only against our line-by-line port of it
+  (`tests/reference_etapr.py`). `tests/golden/make_etapr_golden.py` (instructions inside) writes
+  `tests/golden/etapr_reference.json` from their code; the test that reads it skips until then.
+- **"0 false alarms/day" can mean "always in alarm".** An alarm that touches an attack is not a false alarm, and one that
+  never ends touches them all. Two published rows are like that: Isolation Forest at "n=0 FA feedback" in
+  `hai-23.05-recal.md` (52/52 caught, 100% of normal time in alarm) and the physics checks in
+  `hai-22.04-layered-exam.md` (about 73%). New reports have a "Normal time in alarm" column.
+- **The frozen Isolation Forest line cannot be reached.** Its score stops at 1 and the line is 4.0 × 0.571 on 21.03, so
+  its 0 caught and 0 false alarms come from a tie-break, not from the detector.
+- **`config_hash` in reports made before 2026-12-22 includes the absolute path of the checkout,** so the same config has
+  another hash on another machine. Compare their `plan`, seed and `model` fields instead.
+- The control checks (ADR 0029) and the turbine tests have their own locks, one per plan name.
 - No `eval_report.v1` contract, ablations or CI regression gate yet; see [`docs/ROADMAP.md`](../docs/ROADMAP.md).
 - 23.05 label files carry no per-process columns, so the exam has no per-process breakdown.

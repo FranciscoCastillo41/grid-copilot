@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
-from grid_evals.calibrate import Grid, calibrate_single
+from grid_evals.calibrate import Choice, Grid, best_fusion, calibrate_single, evaluate
 from grid_evals.events import Track
 from grid_evals.fusion import Anchors, Single
 
@@ -44,3 +45,46 @@ def test_without_the_burst_the_middle_line_wins() -> None:
     assert isinstance(choice.rule, Single)
     assert choice.rule.k == 1.0
     assert choice.val_f1 == 1.0
+
+
+def test_ties_go_to_the_calmer_line() -> None:
+    labels = np.array([0] * 10 + [1] * 5 + [0] * 10, dtype=np.int64)
+    val = [Track("v", np.arange(25, dtype=np.int64) * 1000, {"pca": 9.0 * labels.astype(np.float64)}, labels)]
+    tail = [Track("tail", np.arange(50, dtype=np.int64) * 1000, {"pca": np.zeros(50)})]
+    anchors = Anchors(threshold={"pca": 1.0}, log_mean={}, log_std={})
+    rule = calibrate_single("pca", val, tail, anchors, Grid(k_min=1, k_max=4, k_steps=3)).rule
+    assert isinstance(rule, Single)
+    assert rule.k == pytest.approx(4.0)  # every line scores F1 1 without a false alarm
+
+
+@pytest.mark.parametrize("alarm_in", ["validation", "tail"])
+def test_the_false_alarm_rate_covers_validation_and_the_train_tail(alarm_in: str) -> None:
+    def track(n: int, alarms: bool) -> Track:
+        score = np.zeros(n)
+        score[0] = 2.0 if alarms else 0.0
+        return Track("t", np.arange(n, dtype=np.int64) * 1000, {"pca": score}, np.zeros(n, dtype=np.int64))
+
+    point = evaluate(
+        Single(detector="pca", k=1.0),
+        [track(100, alarm_in == "validation")],
+        [track(300, alarm_in == "tail")],
+        Anchors(threshold={"pca": 1.0}, log_mean={}, log_std={}),
+        None,
+    )
+    assert point.fa_day == pytest.approx(86_400 / 400)
+
+
+def test_a_rule_within_budget_beats_a_better_score_outside_it() -> None:
+    def choice(name: str, feasible: bool, f1: float, false_alarms: float) -> Choice:
+        return Choice(
+            name=name,
+            rule=Single(detector="pca", k=1.0),
+            val_f1=f1,
+            val_f1_guarded=f1,
+            val_false_alarms_per_day=false_alarms,
+            feasible=feasible,
+        )
+
+    over, within = choice("over", False, 0.9, 5.0), choice("within", True, 0.3, 0.5)
+    assert best_fusion([over, within]).name == "within"
+    assert best_fusion([within, choice("calmer", True, 0.3, 0.1)]).name == "calmer"

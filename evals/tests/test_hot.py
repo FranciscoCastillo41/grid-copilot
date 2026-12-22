@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 import zipfile
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -10,7 +12,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from grid_evals import hot
+from grid_evals import hot, pipeline
 from grid_evals.hot import Stop
 from grid_evals.hot_data import (
     RUNNING,
@@ -288,20 +290,90 @@ def test_months_and_ratio() -> None:
     assert np.isnan(hot.ratio(ones, 0 * ones, ones))
 
 
-def test_the_exam_runs_once(tmp_path: Path) -> None:
-    (tmp_path / "x.lock").write_text("{}")
+class StopRunError(Exception):
+    """Raised in place of reading any turbine data."""
+
+
+@dataclass
+class Exam:
+    """An exam plan in its own git repository, stopped where it would read turbines."""
+
+    plan: hot.HotPlan
+    runs: Path
+    read: list[list[str]]  # the turbine groups it asked for
+
+    def run(self, *, rehearse: bool = False) -> None:
+        hot.run_hot_exam(self.plan, self.runs / str(len(self.read)), rehearse)
+
+    @property
+    def lock(self) -> Path:
+        return self.plan.results_dir / "x.lock"
+
+
+def _git(folder: Path, *args: str) -> None:
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", *who, *args], cwd=folder, check=True, capture_output=True)
+
+
+@pytest.fixture
+def exam(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Exam:
+    frozen = tmp_path / "frozen.json"
+    lines = hot.HotFrozen(
+        source_run_id="r", git_sha="s", k={}, budget=1, k_met={}, alarm_share={}, notices_per_turbine_year={}
+    )
+    frozen.write_text(lines.model_dump_json())
+    _git(tmp_path, "init")
+    _git(tmp_path, "add", "frozen.json")
+    _git(tmp_path, "commit", "-m", "freeze")
+    monkeypatch.setattr(pipeline, "git_state", lambda: {"git_sha": "s", "git_dirty": False})
     plan = hot.HotPlan(
         name="x",
         raw=tmp_path,
         processed=tmp_path,
         detector=tmp_path,
-        development=[],
-        heldout=[],
-        frozen=tmp_path / "none.json",
+        development=["T01"],
+        heldout=["T02"],
+        frozen=frozen,
         results_dir=tmp_path,
     )
+    made = Exam(plan, tmp_path / "runs", [])
+
+    def read_group(_plan: hot.HotPlan, names: list[str], _to: datetime) -> None:
+        made.read.append(names)
+        raise StopRunError
+
+    monkeypatch.setattr(hot, "read_group", read_group)
+    return made
+
+
+def test_the_exam_runs_once(exam: Exam) -> None:
+    with pytest.raises(StopRunError):
+        exam.run()  # the lock is already written when the first turbine is read
     with pytest.raises(RuntimeError, match="spent"):
-        hot.run_hot_exam(plan, tmp_path, rehearse=False)
+        exam.run()
+    assert exam.read == [["T02"]]
+
+
+def test_a_rehearsal_reads_development_turbines_and_leaves_no_lock(exam: Exam) -> None:
+    with pytest.raises(StopRunError):
+        exam.run(rehearse=True)
+    assert exam.read == [["T01"]]
+    assert not exam.lock.exists()
+
+
+def test_the_exam_refuses_a_dirty_tree(exam: Exam, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pipeline, "git_state", lambda: {"git_sha": "s", "git_dirty": True})
+    with pytest.raises(RuntimeError, match="commit first"):
+        exam.run()
+    assert not exam.read
+    assert not exam.lock.exists()
+
+
+def test_the_exam_refuses_a_frozen_file_that_is_not_committed(exam: Exam) -> None:
+    _git(exam.plan.results_dir, "rm", "--cached", "frozen.json")
+    with pytest.raises(RuntimeError, match=r"commit frozen\.json first"):
+        exam.run()
+    assert not exam.read
 
 
 def stamp_text(when: datetime) -> str:
