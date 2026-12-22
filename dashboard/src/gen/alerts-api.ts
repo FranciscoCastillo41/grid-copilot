@@ -255,6 +255,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plants/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent readings, for charts
+         * @description What the anomaly score and the chosen tags read over a time range, from the hours the service keeps in memory (history_s in its config, 4 h by default; empty after a restart). Read-only (ADR 0024). The part of the range that is held is cut into at most max_points equal steps, so 0 as from_ts_ms means everything held; if none of it is held the lists are empty. Each step gives its lowest and highest reading, so a one-second spike is never averaged away; with step_s = 1 both are the reading itself. A step with no reading is null, never 0. Steps start on whole multiples of step_s, so start_ts_ms can be a little before from_ts_ms and a live chart that asks again gets the same steps.
+         */
+        get: operations["getPlantHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -273,7 +293,7 @@ export interface components {
              * @description Stable machine-readable error code
              * @enum {string}
              */
-            code: "invalid_status" | "invalid_severity" | "invalid_limit" | "invalid_time" | "invalid_view" | "invalid_cursor" | "invalid_body" | "invalid_operator" | "invalid_note" | "invalid_verdict" | "invalid_after" | "incident_not_found" | "route_not_found" | "unauthorized" | "forbidden" | "store_error" | "streaming_unsupported" | "invalid_explanation" | "plant_not_found" | "incident_active" | "explanation_limit";
+            code: "invalid_status" | "invalid_severity" | "invalid_limit" | "invalid_time" | "invalid_view" | "invalid_cursor" | "invalid_body" | "invalid_operator" | "invalid_note" | "invalid_verdict" | "invalid_after" | "incident_not_found" | "route_not_found" | "unauthorized" | "forbidden" | "store_error" | "streaming_unsupported" | "invalid_explanation" | "plant_not_found" | "incident_active" | "explanation_limit" | "unknown_tag" | "too_many_tags" | "invalid_max_points";
             /** @description Request path */
             instance: string;
         };
@@ -570,6 +590,8 @@ export interface components {
             model: components["schemas"]["ModelRef"];
             /** @description This plant's alarm line, k x anchor. */
             line: number;
+            /** @description The plant's own IANA time zone (Asia/Seoul), for showing its clock; null when the service was not told. */
+            time_zone: string | null;
         };
         PlantList: {
             /** @description Every plant, by id. */
@@ -601,6 +623,40 @@ export interface components {
             plant: string;
             /** @description Every input tag, in frame order. */
             tags: components["schemas"]["Tag"][];
+        };
+        /** @description One line of a chart: its lowest and highest reading in each step. Both arrays have one entry per step. */
+        Extremes: {
+            /** @description Lowest reading in each step; null when there was none. */
+            min: (number | null)[];
+            /** @description Highest reading in each step; null when there was none. */
+            max: (number | null)[];
+        };
+        /** @description One tag's readings, in the tag's unit (GET /plants/{id}/tags), to 7 significant digits. */
+        TagHistory: {
+            /** @description Tag name as in sensor_frame.v1. */
+            tag: string;
+            /** @description Lowest reading in each step; null when there was none. */
+            min: (number | null)[];
+            /** @description Highest reading in each step; null when there was none. */
+            max: (number | null)[];
+        };
+        /** @description Recent readings on an even time grid: entry i covers step_s seconds from start_ts_ms + i x step_s x 1000. */
+        PlantHistory: {
+            /** @description Plant id */
+            plant: string;
+            /** @description First second the service still holds, sensor time; null when it holds none. Nothing before it can be drawn. */
+            oldest_ts_ms: number | null;
+            /** @description Last second it holds; null when it holds none. */
+            newest_ts_ms: number | null;
+            /** @description Start of the first step; null when nothing is held in the range. */
+            start_ts_ms: number | null;
+            /** @description Length of one step in seconds. */
+            step_s: number;
+            /** @description Alarm line of the plant's model, on the score's scale. */
+            line: number;
+            score: components["schemas"]["Extremes"];
+            /** @description The tags asked for, in the order asked. */
+            tags: components["schemas"]["TagHistory"][];
         };
     };
     responses: never;
@@ -1743,7 +1799,8 @@ export interface operations {
                      *             "k": 0.7937005259840997,
                      *             "anchor": 3.720572698892121
                      *           },
-                     *           "line": 2.953
+                     *           "line": 2.953,
+                     *           "time_zone": "Asia/Seoul"
                      *         }
                      *       ]
                      *     }
@@ -1846,6 +1903,128 @@ export interface operations {
                      *       "detail": "no plant has this id; see GET /plants",
                      *       "code": "plant_not_found",
                      *       "instance": "/plants/nope/tags"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getPlantHistory: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated tag names from GET /plants/{id}/tags, at most 16. Without it only the score is returned. */
+                tags?: string;
+                /** @description First second wanted, UTC epoch milliseconds, sensor time. Default: ten minutes up to to_ts_ms. */
+                from_ts_ms?: number;
+                /** @description Last second wanted (included). Default: the newest reading. */
+                to_ts_ms?: number;
+                /** @description Most steps to return. */
+                max_points?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Plant id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The readings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "plant": "hai-test1",
+                     *       "oldest_ts_ms": 1594429200000,
+                     *       "newest_ts_ms": 1594443599000,
+                     *       "start_ts_ms": 1594443590000,
+                     *       "step_s": 5,
+                     *       "line": 4.52,
+                     *       "score": {
+                     *         "min": [
+                     *           1.1,
+                     *           1.3
+                     *         ],
+                     *         "max": [
+                     *           1.4,
+                     *           6.2
+                     *         ]
+                     *       },
+                     *       "tags": [
+                     *         {
+                     *           "tag": "P1_FT03",
+                     *           "min": [
+                     *             309.8,
+                     *             null
+                     *           ],
+                     *           "max": [
+                     *             312.4,
+                     *             null
+                     *           ]
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PlantHistory"];
+                };
+            };
+            /** @description Error (RFC 9457 problem+json): unknown_tag, too_many_tags, invalid_time or invalid_max_points */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "urn:grid-copilot:alerts:problem:unknown_tag",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "no input tag is named \"P1_FT99\"; see GET /plants/{id}/tags",
+                     *       "code": "unknown_tag",
+                     *       "instance": "/plants/hai-test1/history"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Error (RFC 9457 problem+json) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "urn:grid-copilot:alerts:problem:unauthorized",
+                     *       "title": "Unauthorized",
+                     *       "status": 401,
+                     *       "detail": "send Authorization: Bearer <token>",
+                     *       "code": "unauthorized",
+                     *       "instance": "/plants/hai-test1/history"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Error (RFC 9457 problem+json) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "urn:grid-copilot:alerts:problem:plant_not_found",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "no plant has this id; see GET /plants",
+                     *       "code": "plant_not_found",
+                     *       "instance": "/plants/nope/history"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];

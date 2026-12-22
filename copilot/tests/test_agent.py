@@ -54,6 +54,25 @@ def test_happy_path_explains_and_logs_costs(make_copilot: MakeCopilot) -> None:
     assert len(llms["explainer"].requests) == 1
 
 
+def test_an_escalated_alarm_is_explained_like_any_other(make_copilot: MakeCopilot) -> None:
+    """The word for a high-severity alarm is one of the quarantine's cues; it must still get through."""
+    alerts = reader()
+    incident = alerts.incident(INCIDENT)
+    escalated = {
+        **incident["events"][0]["event"],
+        "kind": "escalated",
+        "severity": "high",
+        "trace_id": "ab" * 16,
+    }
+    incident["events"].append({"seq": 2, "event": escalated})
+    cp, llms = make_copilot(alerts=alerts)
+    rec = cp.explain(INCIDENT)
+    assert rec.outcome == "explained", rec.fallback_reason
+    assert valid(rec.explanation)["trace_id"] == "ab" * 16
+    assert rec.quarantined == []
+    assert '"evidence_kind": "escalated"' in llms["explainer"].requests[0][1]
+
+
 def test_similar_incidents_and_eval_stats_reach_the_explainer(make_copilot: MakeCopilot) -> None:
     cp, llms = make_copilot()
     cp.explain(INCIDENT)

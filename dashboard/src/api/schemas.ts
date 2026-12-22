@@ -122,6 +122,7 @@ export const plantListSchema = z.object({
       open_incident: z.string().exactOptional(),
       model: modelSchema,
       line: z.number(),
+      time_zone: z.string().nullable(),
     }),
   ),
 }) satisfies z.ZodType<Schemas['PlantList']>;

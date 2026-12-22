@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/api"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/config"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
@@ -40,7 +41,7 @@ func testConfig(t testing.TB, plants, frames int, speed float64) *config.Config 
 	c := &config.Config{
 		DatasetVersion: "21.03", Artifact: pin(t, golden+"pca_scorer.json"), Frozen: pin(t, golden+"frozen_params.json"),
 		StorePath: filepath.Join(t.TempDir(), "alerts.db"), HTTPAddr: "127.0.0.1:0", QueueFrames: 256,
-		Overflow: "block", CheckpointEvery: 30, WriteBatch: 64, ExitWhenDone: true,
+		Overflow: "block", CheckpointEvery: 30, WriteBatch: 64, HistoryS: 4 * 3600, ExitWhenDone: true,
 		RetryBase: config.Duration(10 * time.Millisecond), RetryMax: config.Duration(100 * time.Millisecond),
 		Engine: config.Engine{OpenAfterS: 3, ClearRatio: 0.8, ClearAfterS: 10, HighRatio: 2, EvidenceS: 30, TopTags: 3},
 	}
@@ -109,6 +110,17 @@ func TestServiceEndToEnd(t *testing.T) {
 	getJSON(t, base+"/incidents/"+inc.ID, &got)
 	if !got.Acked || got.Verdict != "real" || len(got.Events) < 3 {
 		t.Fatalf("after ack: %+v", got)
+	}
+
+	// The history a chart draws is what the alarm was raised on: each top tag's reading at the opening second.
+	opened := got.Events[0].Event
+	for _, tag := range opened.Evidence.TopTags {
+		var h api.HistoryView
+		getJSON(t, fmt.Sprintf("%s/plants/%s/history?tags=%s&from_ts_ms=%d&to_ts_ms=%[4]d", base, inc.Plant, tag.Tag,
+			opened.TS), &h)
+		if len(h.Tags) != 1 || len(h.Tags[0].Max) != 1 || h.Tags[0].Max[0] != float32(*tag.Value) {
+			t.Fatalf("history of %s at %d is %+v, the alarm says %v", tag.Tag, opened.TS, h.Tags, *tag.Value)
+		}
 	}
 
 	// SSE: everything after seq 2, then a live acknowledgement of another incident.

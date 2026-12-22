@@ -116,7 +116,7 @@ def _examples() -> list[tuple[str, dict[str, Any], Any]]:
 def test_openapi_is_3_1_and_versioned() -> None:
     spec = _spec()
     assert spec["openapi"].startswith("3.1")
-    assert spec["info"]["version"] == "1.1.0"
+    assert spec["info"]["version"] == "1.2.0"
     assert "bearer" in spec["components"]["securitySchemes"]
 
 

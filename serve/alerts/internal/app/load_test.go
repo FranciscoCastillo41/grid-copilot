@@ -30,6 +30,7 @@ func TestLoad(t *testing.T) {
 	speed := float64(envInt(t, "ALERTS_LOAD_SPEED", 10))
 	frames := int(float64(secs) * speed)
 	c := testConfig(t, plants, frames, speed)
+	c.HistoryS = envInt(t, "ALERTS_LOAD_HISTORY_S", c.HistoryS)
 
 	var latencies []float64
 	byKind := map[incident.Kind]int{}
