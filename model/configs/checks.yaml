@@ -1,0 +1,32 @@
+# ADR 0029: one check per documented control relationship. Tag names are HAI 22.04's; the plan maps other releases.
+# Loops, setpoints and valves come from the control-loop chapter of the HAI technical manual (icsdataset/hai).
+# `change_s: 10` predicts how far a command moves in 10 s, `0` the level itself.
+lags_s: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 24, 30, 40, 50, 60]
+ridge: 1.0e-6
+fit_stride: 5
+smooth_s: 3
+checks:
+  # Controllers: does the command follow from the setpoint and the reading?
+  - {name: pressure command, loop: P1-PC, target: P1_PCV01D, inputs: [P1_B2016, P1_PIT01], change_s: 10, meaning: "The pressure valve command does not follow from the pressure setpoint and reading"}
+  - {name: level command, loop: P1-LC, target: P1_LCV01D, inputs: [P1_B3004, P1_LIT01, P1_FCV03D], change_s: 10, meaning: "The level valve command does not follow from the level setpoint, the level reading and the outflow command"}
+  - {name: flow command, loop: P1-FC, target: P1_FCV03D, inputs: [P1_B3005, P1_FT03Z], change_s: 10, meaning: "The outflow valve command does not follow from the flow setpoint and reading"}
+  - {name: temperature command, loop: P1-TC, target: P1_B4005, inputs: [P1_B4022, P1_TIT01], change_s: 10, meaning: "The temperature controller output does not follow from the temperature setpoint and reading"}
+  - {name: heating valve command, loop: P1-TC, target: P1_FCV01D, inputs: [P1_B4005, P1_B400B, P1_FT02Z, P1_B4022, P1_TIT01], change_s: 10, meaning: "The heating valve command does not follow from the temperature controller and the heating flow"}
+  - {name: cooling command, loop: P1-CC, target: P1_PP04, inputs: [P1_PP04SP, P1_TIT03], change_s: 10, meaning: "The cooling pump command does not follow from its setpoint and the tank temperature"}
+  - {name: speed command, loop: P2-SC, target: P2_SCO, inputs: [P2_AutoSD, P2_ManualSD, P2_MASW], change_s: 0, meaning: "The turbine speed command does not match the speed demand"}
+  - {name: upper tank valve command, loop: P3-LC, target: P3_LCV01D, inputs: [P4_HT_PO], change_s: 0, meaning: "The upper tank valve command does not match the hydro power demand"}
+  - {name: upper tank pump command, loop: P3-LC, target: P3_LCP01D, inputs: [P4_HT_PO, P3_LIT01], change_s: 10, meaning: "The upper tank pump command does not follow from the power demand and the level"}
+  # Actuators: is the valve where it was told to be?
+  - {name: pressure valve position, loop: P1-PC, target: P1_PCV01Z, inputs: [P1_PCV01D], change_s: 0, meaning: "The pressure valve is not where it was told to be"}
+  - {name: level valve position, loop: P1-LC, target: P1_LCV01Z, inputs: [P1_LCV01D], change_s: 0, meaning: "The level valve is not where it was told to be"}
+  - {name: flow valve position, loop: P1-FC, target: P1_FCV03Z, inputs: [P1_FCV03D], change_s: 0, meaning: "The outflow valve is not where it was told to be"}
+  - {name: heating valve position, loop: P1-TC, target: P1_FCV01Z, inputs: [P1_FCV01D], change_s: 0, meaning: "The heating valve is not where it was told to be"}
+  # The plant: does the reading follow from what drives it?
+  - {name: turbine speed, loop: P2-SC, target: P2_SIT01, inputs: [P2_SCO, P2_MASW], change_s: 0, meaning: "The turbine is not turning at the speed its command should give"}
+  - {name: return tank balance, loop: P1-LC, target: P1_LIT01, inputs: [P1_FT01Z, P1_FT03Z], change_s: 60, meaning: "The return tank level does not match the water flowing in and out"}
+  - {name: outflow, loop: P1-FC, target: P1_FT03Z, inputs: [P1_FCV03Z], change_s: 0, meaning: "The outflow reading does not match the valve opening"}
+  - {name: pressure response, loop: P1-PC, target: P1_PIT01, inputs: [P1_PCV01Z, P1_LCV01Z, P1_FT01Z], change_s: 10, meaning: "The pressure reading does not follow from the valves and the flow"}
+  - {name: upper tank level, loop: P3-LC, target: P3_LIT01, inputs: [P3_FIT01, P3_LCP01D, P3_LCV01D], change_s: 10, meaning: "The upper tank level does not match its pump, valve and inflow"}
+  # Second copies: the grid simulator receives its own copy of two boiler readings.
+  - {name: pressure copy, loop: P1-PC, target: P1_PIT01, inputs: [P4_ST_PT01], change_s: 0, meaning: "The boiler pressure reading disagrees with the copy the turbine model receives"}
+  - {name: temperature copy, loop: P1-TC, target: P1_TIT01, inputs: [P4_ST_TT01], change_s: 0, meaning: "The boiler temperature reading disagrees with the copy the turbine model receives"}

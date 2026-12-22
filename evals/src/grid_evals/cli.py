@@ -20,6 +20,7 @@ from grid_model.train import git_state
 from grid_evals.autoencoder import ChallengerPlan, run_challenger_validation
 from grid_evals.care import CarePlan, report_care, run_care
 from grid_evals.care_drift import run_drift
+from grid_evals.checks import ChecksPlan, run_checks_develop, run_checks_exam, run_checks_naming
 from grid_evals.copilot_golden import GoldenCase, build_golden, load_golden, write_golden
 from grid_evals.copilot_redteam import (
     InjectionCase,
@@ -147,6 +148,33 @@ def hot_exam(plan: Path, out: Path = RUNS, rehearse: bool = False) -> None:
     """
     _logging()
     typer.echo(f"report: {run_hot_exam(_hot_plan(plan), resolve(out), rehearse) / 'report.md'}")
+
+
+def _checks_plan(plan: Path) -> ChecksPlan:
+    return ChecksPlan.model_validate(yaml.safe_load(plan.read_text()))
+
+
+@app.command()
+def checks_develop(plan: Path, out: Path = RUNS) -> None:
+    """ADR 0029: choose the control checks' alarm line on 21.03 and 22.04, and freeze it."""
+    _logging()
+    typer.echo(f"report: {run_checks_develop(_checks_plan(plan), resolve(out)) / 'report.md'}")
+
+
+@app.command()
+def checks_exam(plan: Path, out: Path = RUNS, rehearse: bool = False) -> None:
+    """ADR 0029, ONCE: the frozen control checks on HAI 23.05.
+
+    --rehearse: the same path on a development release, to find crashes before the one real run.
+    """
+    _logging()
+    typer.echo(f"report: {run_checks_exam(_checks_plan(plan), resolve(out), rehearse) / 'report.md'}")
+
+
+@app.command()
+def checks_naming(plan: Path) -> None:
+    """ADR 0029: how often the exam's alarms named a tampered loop, from the manual's attack list."""
+    typer.echo(run_checks_naming(_checks_plan(plan)).model_dump_json(indent=2))
 
 
 @app.command()
