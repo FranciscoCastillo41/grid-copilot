@@ -1,0 +1,31 @@
+.track {
+  position: relative;
+  height: var(--density-glyph-alarm);
+  margin-left: var(--density-chart-axis);
+}
+
+.span {
+  --alarm: var(--text-tertiary);
+
+  position: absolute;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.span::before {
+  position: absolute;
+  left: var(--density-glyph-alarm);
+  width: max(0px, 100% - var(--density-glyph-alarm));
+  height: var(--stroke-bar);
+  background: var(--alarm);
+  content: "";
+}
+
+.p1 {
+  --alarm: var(--alarm-p1);
+}
+
+.p2 {
+  --alarm: var(--alarm-p2);
+}

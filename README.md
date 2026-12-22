@@ -3,6 +3,9 @@
 Detects equipment faults and cyberattacks in power-plant sensor data (the HAI industrial control dataset), raises
 live alerts, and explains each alert to an operator in plain English. It is advisory only: nothing here can control a plant.
 
+**Try it: [the operator's console replaying 12 recorded attacks](https://franciscocastillo41.github.io/grid-copilot/)**. The alarms and
+readings are real; the copilot's explanations there are examples until its model has been run on this data.
+
 Where it stands: [`docs/STATUS.md`](docs/STATUS.md). What is next: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## What's here

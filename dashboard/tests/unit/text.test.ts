@@ -57,10 +57,10 @@ describe('whatHappened', () => {
 
   it('uses the alert numbers and the plant clock', () => {
     expect(whatHappened(open, NOW)).toBe(
-      'The anomaly score peaked at 8.42, 2.9 times its alarm line of 2.95. It is still in alarm.',
+      'The anomaly score has reached at least 8.42, 2.9 times its alarm line of 2.95. It is still in alarm.',
     );
     expect(whatHappened(open, null)).toBe(
-      'The anomaly score peaked at 8.42, 2.9 times its alarm line of 2.95.',
+      'The anomaly score has reached at least 8.42, 2.9 times its alarm line of 2.95.',
     );
   });
 
@@ -71,6 +71,7 @@ describe('whatHappened', () => {
       end_reason: 'stream_gap' as const,
       reopens: 2,
     };
+    expect(whatHappened(gap, NOW)).toContain('score peaked at 8.42');
     expect(whatHappened(gap, NOW)).toContain('Nobody knows whether it recovered. It has come back 2 times.');
   });
 });

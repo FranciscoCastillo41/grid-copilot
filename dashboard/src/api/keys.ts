@@ -9,6 +9,7 @@ export const keys = {
   resolved: (plant: string | null) => ['incidents', 'past', 'resolved', plant] as const,
   plants: ['plants'] as const,
   tags: (plant: string) => ['plants', plant, 'tags'] as const,
+  history: (plant: string, incident: string) => ['plants', plant, 'history', incident] as const,
   stream: ['stream'] as const,
   action: ['action'] as const,
 };

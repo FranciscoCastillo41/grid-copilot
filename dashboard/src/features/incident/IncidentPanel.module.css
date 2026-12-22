@@ -54,6 +54,7 @@
 
 .heading {
   margin: 0 0 var(--space-1);
+  scroll-margin-top: var(--space-4);
   color: var(--text-secondary);
   font: var(--font-weight-medium) var(--type-small-size) / var(--type-small-line) var(--font-family-sans);
 }

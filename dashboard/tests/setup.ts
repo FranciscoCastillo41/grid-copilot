@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 
 // jsdom has no layout: give the virtualised feed a height, so it renders rows.
 Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 800 });
@@ -11,6 +11,22 @@ window.matchMedia = (media) =>
 Element.prototype.scrollTo = () => {};
 window.scrollTo = () => {};
 Element.prototype.scrollIntoView = () => {};
+
+// Nor a canvas or anything that watches sizes. The drawing itself is checked in Playwright (tests/ui).
+window.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+vi.mock('uplot', () => ({
+  default: class {
+    setData() {}
+    setSize() {}
+    redraw() {}
+    destroy() {}
+  },
+}));
+Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve() } });
 
 afterEach(() => {
   cleanup();

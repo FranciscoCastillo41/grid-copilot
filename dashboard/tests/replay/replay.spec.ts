@@ -1,14 +1,26 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 /** Lets whatever the console put off with a timer happen. The replay itself is paused. */
 const settle = (page: Page) => page.clock.runFor(1_000);
+
+/** Lets time pass until something is there. For what is downloaded, which takes as long as it takes. */
+async function settleUntil(page: Page, wanted: Locator): Promise<void> {
+  await expect(async () => {
+    await settle(page);
+    await expect(wanted).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 15_000 });
+}
 
 /** Opens the replay with time in the test's hands, and plays to just after the first alarm. */
 async function openAtFirstAlarm(page: Page): Promise<void> {
   await page.clock.install({ time: new Date('2026-12-21T12:00:00Z') });
   await page.clock.pauseAt(new Date('2026-12-21T12:00:01Z'));
   await page.goto('./');
+  await playToFirstAlarm(page);
+}
+
+async function playToFirstAlarm(page: Page): Promise<void> {
   await expect(page.getByText('attack 1 of 12')).toBeVisible();
   await page.clock.runFor(9_000);
   await page.getByRole('button', { name: 'Pause' }).click();
@@ -24,9 +36,15 @@ test('a visitor watches an attack, opens the alarm and acknowledges it, with not
   await expect(page.getByText('Alarm 50 s after it began.')).toBeVisible();
 
   await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from .* to 0\.00 rad\/s at/ }));
+  // The canvas is drawn a moment after its frame.
   await settle(page);
   await expect(page.getByText(/example text, no model/)).toBeVisible();
   await expect(page).toHaveScreenshot('alarm.png');
+
+  await page.keyboard.press('l');
+  await settle(page);
+  await expect(page).toHaveScreenshot('trend.png');
 
   await page.keyboard.press('a');
   await page.getByLabel('Your name').fill('Ana');
@@ -34,6 +52,23 @@ test('a visitor watches an attack, opens the alarm and acknowledges it, with not
   await settle(page);
   await expect(page.getByText('Acknowledged by Ana').first()).toBeVisible();
   expect(asked.filter((path) => !path.startsWith('/grid-copilot/'))).toEqual([]);
+});
+
+test('a chart that cannot be downloaded leaves the alarm working, and a new page brings it', async ({
+  page,
+}) => {
+  let blocked = true;
+  await page.route(/TrendStrips-.*\.js$/, (route) => (blocked ? route.abort() : route.continue()));
+  await openAtFirstAlarm(page);
+  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  const reload = page.getByRole('button', { name: 'Reload the page' });
+  await settleUntil(page, reload);
+  await expect(page.getByRole('button', { name: 'Acknowledge A' })).toBeEnabled();
+  blocked = false;
+  await Promise.all([page.waitForEvent('load'), reload.click()]);
+  // The replay starts over; the alarm that was open is in the address and opens by itself.
+  await playToFirstAlarm(page);
+  await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from/ }));
 });
 
 test('says what is real and what is not, without accessibility problems', async ({ page }) => {

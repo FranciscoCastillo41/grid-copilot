@@ -44,6 +44,8 @@ test('largest contentful paint on a laptop four times slower than this machine',
 test('selecting, acknowledging and opening the palette each answer within 100 ms', async ({ page }) => {
   await open(page, 'shift');
   await expect(page.getByText('Data ended')).toBeVisible();
+  // Before the alarms are there, J has nothing to select.
+  await expect(page.locator('[data-key]').first()).toBeVisible();
   const times = {
     select: await keyToFrame(page, 'j', '[aria-current="true"]'),
     // Acknowledge goes and leaves Verdict alone in the header.
@@ -60,24 +62,60 @@ test('selecting, acknowledging and opening the palette each answer within 100 ms
   }
 });
 
+/** The longest main-thread task while `act` runs. */
+async function longestTask(page: Page, act: () => Promise<void>): Promise<number> {
+  await page.evaluate(() => {
+    performance.clearMeasures('longest');
+    new PerformanceObserver((list) => {
+      for (const { startTime, duration } of list.getEntries()) {
+        performance.measure('longest', { start: startTime, duration });
+      }
+    }).observe({ type: 'longtask' });
+  });
+  await act();
+  const longest = await page.evaluate(() =>
+    Math.max(0, ...performance.getEntriesByName('longest').map(({ duration }) => duration)),
+  );
+  test.info().annotations.push({ type: 'longest task', description: `${Math.round(longest)} ms` });
+  return longest;
+}
+
 test('5,000 alarms scroll without a long task', async ({ page }) => {
   await open(page, 'many');
   await expect(page.getByText('5000', { exact: true }).first()).toBeVisible();
-  const longest = await page.evaluate(async () => {
-    let worst = 0;
-    const observer = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) worst = Math.max(worst, entry.duration);
+  const longest = await longestTask(page, () =>
+    page.evaluate(async () => {
+      const scroller = document.querySelector('[data-key]')?.closest('ul')?.parentElement;
+      if (!scroller) throw new Error('no feed');
+      for (let frame = 0; frame < 120; frame += 1) {
+        scroller.scrollTop += 600;
+        await new Promise(requestAnimationFrame);
+      }
+    }),
+  );
+  expect(longest).toBeLessThanOrEqual(LONG_TASK_MS);
+});
+
+test('the trend of an open alarm refreshes and is pointed at without a long task', async ({ page }) => {
+  await open(page, 'shift', '/?incident=000000000000000000000069');
+  await page.keyboard.press('l');
+  const chart = await page.getByRole('img', { name: /^P1_FT03 went from/ }).boundingBox();
+  if (!chart) throw new Error('no chart');
+  const longest = await longestTask(page, async () => {
+    let refreshes = 0;
+    page.on('response', (response) => {
+      if (response.url().includes('/history?')) refreshes += 1;
     });
-    observer.observe({ type: 'longtask' });
-    const scroller = document.querySelector('[data-key]')?.closest('ul')?.parentElement;
-    if (!scroller) throw new Error('no feed');
-    for (let frame = 0; frame < 120; frame += 1) {
-      scroller.scrollTop += 600;
-      await new Promise(requestAnimationFrame);
-    }
-    observer.disconnect();
-    return worst;
+    await expect
+      .poll(
+        async () => {
+          await page.mouse.move(chart.x + 60, chart.y + 20);
+          await page.mouse.move(chart.x + chart.width - 10, chart.y + 20, { steps: 60 });
+          return refreshes;
+        },
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThanOrEqual(2);
   });
-  test.info().annotations.push({ type: 'longest task', description: `${Math.round(longest)} ms` });
   expect(longest).toBeLessThanOrEqual(LONG_TASK_MS);
 });

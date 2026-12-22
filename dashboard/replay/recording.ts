@@ -11,6 +11,14 @@ const recordingSchema = z.object({
   attacks: z.array(z.object({ id: z.string(), ...span })),
   /** Every alarm the service raised on the five test files, oldest first, with its events. */
   incidents: z.array(incidentSchema),
+  /** The score and an alarm's top tags, second by second from `start_ts_ms`, for each alarm that plays. */
+  readings: z.array(
+    z.object({
+      start_ts_ms: z.number(),
+      score: z.array(z.number().nullable()),
+      tags: z.record(z.string(), z.array(z.number().nullable())),
+    }),
+  ),
   explanations: z.array(explanationSchema),
 });
 

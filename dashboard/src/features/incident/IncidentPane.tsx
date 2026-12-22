@@ -19,11 +19,13 @@ type Props = {
   /** Why the incident may be out of date, or null while its data is arriving. */
   silence: Silence | null;
   headingRef: Ref<HTMLHeadingElement>;
+  trendRef: Ref<HTMLHeadingElement>;
   actions: ReactNode;
 };
 
 /** The selected incident, with a warning when its data or the live feed has stopped. */
-export function IncidentPane({ incident, query, tags, clocks, silence, headingRef, actions }: Props) {
+export function IncidentPane(props: Props) {
+  const { incident, query, tags, clocks, silence, headingRef, trendRef, actions } = props;
   if (!incident) {
     return (
       <Panel title="Incident">
@@ -59,6 +61,7 @@ export function IncidentPane({ incident, query, tags, clocks, silence, headingRe
       now={silence === null ? (clocks.get(incident.plant) ?? null) : null}
       warning={warning}
       headingRef={headingRef}
+      trendRef={trendRef}
       actions={actions}
     />
   );

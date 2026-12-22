@@ -1,0 +1,65 @@
+.strips,
+.waiting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* An answer that comes quickly never flashes a skeleton first. */
+.waiting {
+  animation: wait calc(2 * var(--motion-duration-base)) step-end backwards;
+}
+
+@keyframes wait {
+  from {
+    visibility: hidden;
+  }
+}
+
+.placeholder {
+  height: calc(var(--type-small-line) + var(--density-chart-strip));
+}
+
+/* The times, the alarm's bar and the line under it. */
+.rest {
+  height: calc(
+    var(--density-chart-times) +
+    var(--density-glyph-alarm) +
+    var(--space-2) +
+    var(--density-control-sm)
+  );
+}
+
+.bar {
+  display: block;
+  width: 70%;
+  height: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--border-subtle);
+}
+
+.label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.tag {
+  font-family: var(--font-family-mono);
+}
+
+.meaning {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value {
+  flex: none;
+}

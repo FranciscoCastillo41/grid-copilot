@@ -1,8 +1,9 @@
 # The recording
 
 `recording.json` holds the alarms this project's detector and alert service raised on the five test files of HAI
-21.03, the start and end of the twelve labelled attacks in the last one, and the readings inside those alarms. Made
-by `just record-replay`; not edited by hand. `drafts.json` holds example explanations prepared in advance.
+21.03, the start and end of the twelve labelled attacks in the last one, and the readings inside those alarms. For the
+alarms that play it also holds the score and the top three tags second by second, from 10 minutes before to 5 minutes
+after. Made by `just record-replay`; not edited by hand. `drafts.json` holds example explanations prepared in advance.
 They are not the output of the copilot's model, which has not run on this data.
 
 Source: HAI dataset, <https://github.com/icsdataset/hai> (commit `2a814ce`), by the Affiliated Institute of ETRI.

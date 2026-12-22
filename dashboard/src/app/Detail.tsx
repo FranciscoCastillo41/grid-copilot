@@ -8,9 +8,9 @@ import { IncidentActions } from '@/features/incident/IncidentActions';
 import { IncidentPane } from '@/features/incident/IncidentPane';
 import type { components } from '@/gen/alerts-api';
 import { silenceOf } from '@/lib/freshness';
+import { PaneBoundary } from '@/ui/PaneBoundary';
 import type { PopupName } from './commands';
 import styles from './Detail.module.css';
-import { PaneBoundary } from './PaneBoundary';
 
 type Incident = components['schemas']['Incident'];
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
   feed: ReturnType<typeof useFeed>;
   operator: string;
   popup: PopupName | null;
-  headings: Record<'incident' | 'copilot', RefObject<HTMLHeadingElement | null>>;
+  headings: Record<'incident' | 'trend' | 'copilot', RefObject<HTMLHeadingElement | null>>;
   onPopup: (popup: PopupName | null) => void;
   onRecord: (action: (operator: string) => IncidentAction) => void;
   onSelect: (id: string) => void;
@@ -41,6 +41,7 @@ export function Detail(props: Props) {
           clocks={feed.clocks}
           silence={silence}
           headingRef={headings.incident}
+          trendRef={headings.trend}
           actions={
             incident ? (
               <IncidentActions

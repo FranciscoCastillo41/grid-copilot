@@ -1,5 +1,6 @@
 import { HttpResponse, http } from 'msw/http';
 import type { components } from '@/gen/alerts-api';
+import { historyOf, type Memory } from './history';
 
 type Schemas = components['schemas'];
 type Incident = Schemas['Incident'];
@@ -11,6 +12,8 @@ type Options = {
   plants: () => Schemas['Plant'][];
   tags: readonly Schemas['Tag'][];
   now: () => number;
+  /** What it remembers of a plant's readings; null for a plant it does not know. */
+  memory: (plant: string) => Memory | null;
   /** Where the console thinks the service is, when that is not its own origin. */
   origin?: string;
 };
@@ -113,7 +116,7 @@ const ACTIONS: Record<string, Alert['kind']> = {
 };
 
 /** An alert service in the page's memory that follows alerts_api.v1: what the console reads, does and streams. */
-export function createService({ incidents: initial, plants, tags, now, origin = '' }: Options) {
+export function createService({ incidents: initial, plants, tags, now, memory, origin = '' }: Options) {
   const api = `${origin}/api`;
   const incidents = new Map(initial.map((i) => [i.id, i]));
   let head = Math.max(0, ...initial.map((i) => i.last_seq));
@@ -181,6 +184,11 @@ export function createService({ incidents: initial, plants, tags, now, origin = 
     http.get<{ id: string }>(`${api}/plants/:id/tags`, ({ params }) =>
       HttpResponse.json({ plant: params.id, tags: [...tags] } satisfies Schemas['TagList']),
     ),
+    http.get<{ id: string }>(`${api}/plants/:id/history`, ({ params, request }) => {
+      const held = memory(params.id);
+      if (!held) return problem(404, 'plant_not_found', 'no plant has this id; see GET /plants');
+      return HttpResponse.json(historyOf(params.id, held, new URL(request.url).searchParams));
+    }),
     http.get(`${api}/stream`, ({ request }) => {
       const after = Number(new URL(request.url).searchParams.get('after') ?? head);
       let stop = () => {};

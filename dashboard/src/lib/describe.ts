@@ -8,7 +8,9 @@ type Reading = NonNullable<Schemas['Evidence']['top_tags']>[number];
 /** What happened, in one or two sentences, from the alert's own numbers. */
 export function whatHappened(incident: Incident, now: number | null): string {
   const times = (incident.peak_score / incident.line).toFixed(1);
-  const peak = `The anomaly score peaked at ${incident.peak_score.toFixed(2)}, ${times} times its alarm line of ${incident.line.toFixed(2)}.`;
+  // The service writes an open alarm's peak at its events, so the score may be past it by now.
+  const reached = incident.end_ts_ms === undefined ? 'has reached at least' : 'peaked at';
+  const peak = `The anomaly score ${reached} ${incident.peak_score.toFixed(2)}, ${times} times its alarm line of ${incident.line.toFixed(2)}.`;
   const until = incident.end_ts_ms ?? now;
   if (until === null) return peak;
   const lasted = formatDuration(until - incident.start_ts_ms);

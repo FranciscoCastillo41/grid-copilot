@@ -15,7 +15,7 @@ just replay                       # the public replay: http://localhost:4173/gri
 ```
 
 With mocked data, pick a scenario in the browser console and reload: `sessionStorage.scenario = 'flood'` (also
-`shift`, `empty`, `loading`, `error`, `stale`, `ack-refused`, `many`).
+`shift`, `empty`, `loading`, `error`, `stale`, `ack-refused`, `many`, `trend-down`, `trend-stuck`, `quiet-sensor`, `restarted`).
 
 The browser only talks to its own origin, under `/api`. The server in front forwards to `ALERTS_URL` (default
 `http://127.0.0.1:8080`) and adds the token from `ALERTS_API_TOKEN` (scope `ack`), so the token never reaches the page.
@@ -42,14 +42,16 @@ Consumes `alerts_api.v1` and `alert.v1`. Types are generated (`just gen`); every
 
 | | Budget | Measured (mock data, cloud container, 2026-12-21) |
 |---|---|---|
-| Initial JS, gzip | 250 KB | 186 KB |
+| Initial JS, gzip | 250 KB | 193 KB |
 | Largest paint, CPU slowed 4× | 1.5 s | 0.6 s |
 | Select, acknowledge, open palette | 100 ms | 30 to 60 ms |
 | Longest task scrolling 5,000 alarms | 50 ms | none over 50 ms |
+| Longest task refreshing a trend and pointing at it | 50 ms | none over 50 ms |
+| Chart library, gzip, loaded with the first trend | | 24 KB |
 
 ## Known limits
 
 - One shared token: the service logs the operator's typed name, not a login.
 - Only a development server (`vite`, `vite preview`) adds the token today. A production host needs a reverse proxy that
   does the same and terminates TLS.
-- An alarm carries its tags' readings at one second, not their history, so there are no tag trends yet.
+- A trend goes back as far as the alert service's memory: 4 hours by default, and not past its last restart (ADR 0024).

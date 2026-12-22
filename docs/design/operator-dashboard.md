@@ -121,7 +121,7 @@ actions are stamped by the server in wall-clock time and shown as such.
 | Gap | Now | Next |
 |---|---|---|
 | Tag history covers only the hours since the service started, 4 h by default (ADR 0024) | Draw what `oldest_ts_ms` allows and say where it starts; a gap stays a gap | A historian connection, only if operators ask |
-| `/plants` gives each plant's time zone (since 1.2) but the dashboard does not use it yet | Times are in the browser's time zone | Use it with the trends and the handover |
+| `/plants` gives each plant's time zone (since 1.2) but the dashboard does not use it yet | Times are in the browser's time zone | Use it with the tag view and the handover |
 | No place to store a handover | Copy or print | Only if it proves useful |
 | No message delivery to the field or OT security | Prepare the text; a person sends it | Out of scope: the console is advisory |
 

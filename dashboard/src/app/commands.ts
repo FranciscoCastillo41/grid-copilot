@@ -10,7 +10,7 @@ type Options = {
   incident: components['schemas']['Incident'] | undefined;
   unavailable: ReadonlySet<Command>;
   folded: boolean;
-  headings: { incident: RefObject<HTMLElement | null>; copilot: RefObject<HTMLElement | null> };
+  headings: Record<'incident' | 'trend' | 'copilot', RefObject<HTMLElement | null>>;
   filterInput: RefObject<HTMLInputElement | null>;
   step: (by: 1 | -1) => void;
   toNextNew: () => void;
@@ -25,7 +25,7 @@ type Options = {
 /** The commands that have nothing to act on now. */
 export function unavailableCommands(incident: Options['incident']): ReadonlySet<Command> {
   return new Set<Command>([
-    ...(incident ? [] : (['verdict', 'copilot', 'fieldMessage', 'securityPack'] as const)),
+    ...(incident ? [] : (['verdict', 'trend', 'copilot', 'fieldMessage', 'securityPack'] as const)),
     ...(incident?.status === 'open' ? [] : (['acknowledge'] as const)),
     ...(incident?.status === 'cleared' ? [] : (['resolve'] as const)),
   ]);
@@ -52,6 +52,11 @@ export function commands(options: Options): Record<Command, () => void> {
     },
     verdict: popup('verdict'),
     resolve: popup('resolve'),
+    trend: () => {
+      headings.trend.current?.focus();
+      // Focus alone stops scrolling once the heading shows, with the charts still out of sight.
+      headings.trend.current?.scrollIntoView({ block: 'start' });
+    },
     copilot: () => headings.copilot.current?.focus(),
     fieldMessage: popup('fieldMessage'),
     securityPack: popup('securityPack'),
