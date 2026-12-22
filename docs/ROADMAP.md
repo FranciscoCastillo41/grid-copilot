@@ -6,8 +6,8 @@ READMEs describe what exists and link here for what does not.
 
 ## In order
 
-1. **Publish the public replay** (built, ADR 0023): switch on GitHub Pages, link it from the README, then replace its
-   example explanations with a real model's once that run exists.
+1. **Real explanations in the [public replay](https://franciscocastillo41.github.io/grid-copilot/)** (ADR 0023): replace its examples with a
+   real model's once that run exists.
 2. **Rest of the dashboard** (steps 4–5 in the [dashboard spec](design/operator-dashboard.md#8-build-order)): tag view and plant diagram on the
    sensor history (ADR 0024), times in the plant's own zone, shift handover, README screenshots and a 60-second recording.
 3. **Test on real machines**: [wind turbine data](#real-machine-test).
