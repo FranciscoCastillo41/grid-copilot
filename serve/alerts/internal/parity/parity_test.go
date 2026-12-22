@@ -85,3 +85,38 @@ func TestFixtureParity(t *testing.T) {
 		t.Fatalf("the test line gives %d runs; the fixture no longer exercises grouping", len(rep.PythonSpans[1]))
 	}
 }
+
+// TestFixtureParityOfTheChecks is the same guarantee for the control checks: Python's scores, and its alarm runs
+// at the frozen line.
+func TestFixtureParityOfTheChecks(t *testing.T) {
+	dir := "../../../../contracts/fixtures/check_scorer/21.03/"
+	art, err := scorer.LoadCheckArtifact(dir+"check_scorer.json", sha(t, dir+"check_scorer.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozen, err := scorer.LoadChecksFrozen(dir+"frozen_checks.json", sha(t, dir+"frozen_checks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := scorer.NewCheckModel(art)
+	src, err := source.OpenReplay("fixture", fixture+"test1", "21.03", m.InputTags(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scored, err := Score(context.Background(), m, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := ReadReference(dir + "test1_reference.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := Compare(scored, ref, []float64{frozen.Line}, 1e-9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.OK() || len(rep.PythonSpans[0]) < 2 {
+		t.Fatalf("scores ok=%v (max rel diff %.3g)\ngo     %v\npython %v", rep.ScoreOK, rep.MaxRelDiff, rep.GoSpans,
+			rep.PythonSpans)
+	}
+}

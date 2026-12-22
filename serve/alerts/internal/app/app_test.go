@@ -334,3 +334,73 @@ func TestPerSiteChampion(t *testing.T) {
 		t.Fatalf("both plants should alert: %v", seen)
 	}
 }
+
+const goldenChecks = "../../../../contracts/fixtures/check_scorer/21.03/"
+
+func checksConfig(t *testing.T) *config.Config {
+	t.Helper()
+	c := testConfig(t, 0, 0, 0)
+	c.Artifact, c.Frozen = pin(t, goldenChecks+"check_scorer.json"), pin(t, goldenChecks+"frozen_checks.json")
+	c.Plants = []config.Plant{{ID: "hai-test1", Source: config.Source{Kind: "parquet",
+		SplitDir: "../../../../contracts/fixtures/sensor_frame/21.03/test1"}}}
+	return c
+}
+
+// TestControlChecksRunAsTested: the service serves the checks with the alarm rule they were tested with (open on
+// the first second above the line, stay on for the hold), whatever the engine config says, and names what failed.
+func TestControlChecksRunAsTested(t *testing.T) {
+	c := checksConfig(t)
+	if err := Run(context.Background(), c, quiet(), nil); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), c.StorePath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	events, err := st.EventsSince(context.Background(), 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// test1_reference.csv is over the line in 126, 92, 2 and 13 s runs with 18, 15 and 20 s between: one alarm at
+	// a hold of 30 s.
+	if len(events) < 2 {
+		t.Fatalf("%d events", len(events))
+	}
+	opened, cleared := events[0].Event, events[len(events)-1].Event
+	if opened.Kind != incident.Opened || opened.TS != opened.StartTS {
+		t.Fatalf("opened %+v: want the first second above the line", opened)
+	}
+	if cleared.Kind != incident.Cleared || cleared.IncidentID != opened.IncidentID || cleared.TS-cleared.EndTS != 31_000 {
+		t.Fatalf("cleared %+v: want 31 s after the last second above the line", cleared)
+	}
+	if got := (cleared.EndTS - cleared.StartTS) / 1000; got != 126+18+92+15+2+20+13-1 {
+		t.Fatalf("the alarm lasted %d s", got)
+	}
+	ev := opened.Evidence
+	if ev == nil || len(ev.Checks) == 0 || ev.Checks[0].Loop == "" || ev.Checks[0].Tag != ev.TopTags[0].Tag {
+		t.Fatalf("the alarm does not name its check: %+v", ev)
+	}
+}
+
+func TestControlChecksAreRefusedWithAnotherRuleOrPlant(t *testing.T) {
+	c := checksConfig(t)
+	b, err := os.ReadFile(c.Frozen.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "frozen.json")
+	text := strings.Replace(string(b), `"checks_sha256": "`, `"checks_sha256": "00`, 1)
+	if err := os.WriteFile(other, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.Frozen = pin(t, other)
+	if err := Run(context.Background(), c, quiet(), nil); err == nil || !strings.Contains(err.Error(), "was chosen for checks") {
+		t.Fatalf("a line chosen for other checks: %v", err)
+	}
+	c = checksConfig(t)
+	c.Plants[0].Source = config.Source{Kind: "synth", Frames: 10}
+	if err := Run(context.Background(), c, quiet(), nil); err == nil || !strings.Contains(err.Error(), "needs a PCA champion") {
+		t.Fatalf("a synthetic plant under the checks: %v", err)
+	}
+}

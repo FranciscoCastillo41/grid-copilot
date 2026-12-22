@@ -24,6 +24,7 @@ import (
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/pipeline"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/scorer"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
 )
 
@@ -83,7 +84,7 @@ func setup(t *testing.T, tokens []Token) *fixture {
 	s := &Server{Store: st, Hub: f.hub, Pipeline: newReady(), Metrics: metrics.New(),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, Tokens: tokens,
 		Now: func() time.Time { return time.UnixMilli(1_700_000_002_500) },
-		Models: map[string]PlantModel{"p1": {Line: 2, TimeZone: "Asia/Seoul", Tags: []TagNormal{
+		Models: map[string]PlantModel{"p1": {Line: 2, TimeZone: "Asia/Seoul", Tags: []scorer.Normal{
 			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown"},
 		}}},
 		TagInfo: map[string]TagInfo{"P1_FT03": {Description: "Measured flowrate of the return water tank",
@@ -447,7 +448,7 @@ func TestPlantHistory(t *testing.T) {
 // TestHistoryBeforeTheFirstFrame: nothing held yet is an empty chart, not an error and not a row of zeros.
 func TestHistoryBeforeTheFirstFrame(t *testing.T) {
 	s := &Server{Pipeline: ready{window: history.New(3600)}, Metrics: metrics.New(),
-		Models: map[string]PlantModel{"p1": {Line: 2, Tags: []TagNormal{{Tag: "P1_FT03"}}}}}
+		Models: map[string]PlantModel{"p1": {Line: 2, Tags: []scorer.Normal{{Tag: "P1_FT03"}}}}}
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET",
 		"/plants/p1/history?tags=P1_FT03", nil))

@@ -28,9 +28,11 @@ func TestAlertGolden(t *testing.T) {
 		{Tag: "P1_FT03", Z: 7.5, Value: new(412.5), NormalMean: new(310.25), NormalStd: new(12.5)},
 		{Tag: "P1_LIT01", Z: 2.25, Value: new(455.0), NormalMean: new(470.5), NormalStd: new(6.25)},
 	}
+	checks := []scorer.CheckResult{{Check: "outflow", Loop: "P1-FC", Meaning: "The outflow reading does not match the valve opening",
+		Ratio: 7.5, Tag: "P1_FT03", Value: 412.5, Expected: 311.75}}
 	var all []Event
 	for i, s := range []float64{1, 3, 3.5, 6.5, 2.5, 1, 1} {
-		evs, _ := e.Step(Sample{TS: 1_594_103_500_000 + int64(i)*1000, Score: s, Top: top})
+		evs, _ := e.Step(Sample{TS: 1_594_103_500_000 + int64(i)*1000, Score: s, Top: top, Checks: checks})
 		all = append(all, evs...)
 	}
 	api := func(kind Kind, ts int64, operator, note, verdict, client string, explanation string) Event {

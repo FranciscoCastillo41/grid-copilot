@@ -1,12 +1,12 @@
 # `serve/alerts`: the Phase 4 alert service (Go)
 
-Turns the frozen Phase 3 champion's score into operational alarms. Each alarm is debounced, grouped,
+Turns a frozen detector's score into operational alarms: the control checks of ADR 0029, or the Phase 3 PCA. Each alarm is debounced, grouped,
 suppressed during maintenance, auditable and delivered once. The design and its trade-offs are in
-[ADR 0011](../../docs/adr/0011-phase4-alert-service.md).
+[ADR 0011](../../docs/adr/0011-phase4-alert-service.md) and [ADR 0030](../../docs/adr/0030-serve-the-control-checks.md).
 
 ```
 source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
-  └─► frames, bounded ─► PCA score ─► 10 s smoother ─► incident engine      one goroutine pair per plant
+  └─► frames, bounded ─► control checks or PCA ─► incident engine           one goroutine pair per plant
                                                         └─► commits, bounded ─► store writer (SQLite, 1 tx/batch)
                                                                                    ├─► SSE hub ─► dashboard, copilot
                                                                                    └─► outbox ─► router ─► pager / ticket webhooks
@@ -14,7 +14,9 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
 
 ## What it guarantees
 
-- **Same answers as offline.** The PCA is scored in-process from a `pca_scorer.v1` artifact, with the alarm
+- **Same answers as offline.** The checks are scored in-process from a `check_scorer.v1` artifact and alarm by the rule
+  they were tested with (`evals/frozen/hai-checks.json`: the line and the hold), whatever the engine knobs say. An alarm
+  names the check that failed, its loop, the reading and what it should have been. The PCA is scored in-process from a `pca_scorer.v1` artifact, with the alarm
   line `k × anchor` taken from Phase 3's frozen params file. Both files are pinned by sha256 in the config, and
   the service refuses to start on a mismatch. In parity mode the incidents equal Phase 3's alarm runs
   exactly (`internal/parity`, `alerts parity`).
@@ -76,6 +78,8 @@ curl -s -H "Authorization: Bearer <token>" localhost:8080/incidents   # compose'
 Serve the real HAI model and check it against Python on full data (needs `just fetch-hai` and `just ingest`):
 
 ```bash
+just checks-parity                       # HAI 21.03: export the control checks, replay test5, compare with Python
+just alerts artifacts/serving/hai-21.03-checks-alerts.json
 just alerts-parity                       # HAI 21.03: export the PCA from fit_pipeline, replay test2, compare
 just alerts artifacts/serving/hai-21.03-alerts.json
 ```
@@ -144,7 +148,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 | Test | Proves |
 |---|---|
 | `internal/parity` | Go scores the `test1` fixture within 2e-14 of Python and reproduces its alarm runs at two lines |
-| `internal/scorer` | Phase 3's params sha256 is recomputed exactly; wrong pins, unknown fields, other detectors and a CNN champion are refused |
+| `internal/scorer` | A stream of checks restarted at any second continues exactly, and a dropped reading gives no score; Phase 3's params sha256 is recomputed exactly; wrong pins, unknown fields, other detectors and a CNN champion are refused |
 | `internal/incident` (table + 2 fuzz targets) | Debounce, hysteresis, grouping, escalation, suppression, gaps; parity mode equals an independent run oracle; checkpoint → JSON → restore at any second continues identically |
 | `internal/history` | A one-second spike survives an hour in 60 points; gaps are null; old readings go and their memory is reused; chart steps hold still while the range slides; reading while appending under `-race` |
 | `internal/store` | Idempotent commits, append-only triggers, checkpoint never moves back, ack once |
@@ -156,7 +160,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 ## Contracts
 
 - Consumes `sensor_frame.v1` (verifies the manifest, sizes and sha256 like the Python consumer).
-- Consumes `pca_scorer.v1` and Phase 3's frozen params.
+- Consumes `check_scorer.v1` or `pca_scorer.v1`, each with its frozen params.
 - Produces `alert.v1` (`contracts/alert/`) and serves `alerts_api.v1` (`contracts/alerts_api/`).
 
 ## Threat model
@@ -175,7 +179,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 
 ## Known limits
 
-- PCA only. A CNN or hybrid champion needs `serve/infer` (Rust, ONNX) and `score.v1`; the service refuses such
+- The control checks and PCA only. A CNN or hybrid champion needs `serve/infer` (Rust, ONNX) and `score.v1`; the service refuses such
   a frozen rule rather than serving something else.
 - Severity is derived from the score alone. Per-process grouping (P1–P4) and asset-based routing need tag
   metadata.

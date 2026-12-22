@@ -186,6 +186,14 @@ alerts-parity version="21.03" split="test2" config="model/configs/pca.yaml" froz
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
     bin/alerts parity -config artifacts/serving/hai-{{version}}-alerts.json -plant hai-{{split}} -reference artifacts/serving/hai-{{version}}-pca.{{split}}_reference.csv
 
+# The same for the control checks (ADR 0030): export one release's checks and compare a test file with Python.
+# Needs `just fetch-hai <version>` and `just ingest <version>`.
+checks-parity version="21.03" split="test5":
+    mkdir -p artifacts/serving
+    cd evals && uv run evals checks-export configs/hai-checks.yaml {{version}} ../artifacts/serving/hai-{{version}}-checks.json --reference {{split}} --alerts-config ../artifacts/serving/hai-{{version}}-checks-alerts.json
+    cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
+    bin/alerts parity -config artifacts/serving/hai-{{version}}-checks-alerts.json -plant hai-{{split}} -reference artifacts/serving/hai-{{version}}-checks.{{split}}_reference.csv
+
 # Phase 4: make a random local API token for `docker compose up`. Its sha256 goes into the untracked .env (other
 # lines kept); the token itself is printed once and stored nowhere. Run again to rotate it.
 alerts-token:

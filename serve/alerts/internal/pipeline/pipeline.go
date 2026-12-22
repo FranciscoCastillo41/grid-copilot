@@ -36,13 +36,13 @@ type Plant struct {
 	Source  source.Source
 	Windows []incident.Window
 	// Site calibration: this plant's own scorer, provenance and alarm line. Nil Model uses Config's.
-	Model    *scorer.Model
+	Model    scorer.Detector
 	ModelRef incident.ModelRef
 	Params   incident.Params
 }
 
 // champion returns the plant's model, provenance and engine parameters.
-func (p *Pipeline) champion(pl Plant) (*scorer.Model, incident.ModelRef, incident.Params) {
+func (p *Pipeline) champion(pl Plant) (scorer.Detector, incident.ModelRef, incident.Params) {
 	if pl.Model != nil {
 		return pl.Model, pl.ModelRef, pl.Params
 	}
@@ -51,7 +51,7 @@ func (p *Pipeline) champion(pl Plant) (*scorer.Model, incident.ModelRef, inciden
 
 // Config holds the pipeline settings.
 type Config struct {
-	Model           *scorer.Model
+	Model           scorer.Detector
 	ModelRef        incident.ModelRef
 	Params          incident.Params
 	QueueFrames     int
@@ -191,10 +191,10 @@ func (p *Pipeline) setStatus(plant, s string) {
 type checkpointState struct {
 	// Model and Params are what produced the state. A restart under a different model or engine config
 	// retires the old open incident instead of carrying it on under new numbers.
-	Model    incident.ModelRef    `json:"model"`
-	Params   incident.Params      `json:"params"`
-	Engine   incident.State       `json:"engine"`
-	Smoother scorer.SmootherState `json:"smoother"`
+	Model  incident.ModelRef `json:"model"`
+	Params incident.Params   `json:"params"`
+	Engine incident.State    `json:"engine"`
+	Scorer json.RawMessage   `json:"smoother"` // what the model remembers; named after its first form
 }
 
 type commitReq struct {
@@ -307,11 +307,10 @@ func (p *Pipeline) emitter(plant string, frames chan<- frame.Frame) source.Emit 
 type worker struct {
 	p       *Pipeline
 	plant   string
-	model   *scorer.Model
 	ref     incident.ModelRef
 	params  incident.Params
 	eng     *incident.Engine
-	sm      *scorer.Smoother
+	stream  scorer.Stream
 	sinceCP int
 	live    *plantLive
 	m       struct {
@@ -331,8 +330,8 @@ func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (w *worker, after in
 	if err != nil {
 		return nil, 0, nil, fmt.Errorf("plant %s: %w", pl.ID, err)
 	}
-	w = &worker{p: p, plant: pl.ID, model: model, ref: ref, params: params, eng: eng,
-		sm: scorer.NewSmoother(model.Smooth), live: p.plantLive(pl.ID)}
+	w = &worker{p: p, plant: pl.ID, ref: ref, params: params, eng: eng,
+		stream: model.NewStream(), live: p.plantLive(pl.ID)}
 	w.m.frames = p.m.Frames.WithLabelValues(pl.ID)
 	w.m.dup = p.m.FramesDuplicate.WithLabelValues(pl.ID)
 	w.m.unscored = p.m.FramesUnscored.WithLabelValues(pl.ID)
@@ -366,7 +365,7 @@ func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (w *worker, after in
 				"old_artifact_sha256", st.Model.ArtifactSHA256, "retired_incidents", len(retired))
 		} else {
 			eng.Restore(st.Engine)
-			if err := w.sm.Restore(st.Smoother); err != nil {
+			if err := w.stream.Restore(st.Scorer); err != nil {
 				return nil, 0, nil, fmt.Errorf("plant %s: %w", pl.ID, err)
 			}
 			p.log.Info("resuming from checkpoint", "plant", pl.ID, "last_ts_ms", cp.LastTS)
@@ -399,15 +398,15 @@ func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 		return
 	}
 	if has && f.TS-last != frame.StepMS {
-		w.sm.Reset()
+		w.stream.Reset()
 	}
-	raw, top := w.model.Raw(f.Values, w.p.cfg.TopTags)
-	if math.IsNaN(raw) {
+	scored := w.stream.Push(f.Values, w.p.cfg.TopTags)
+	score := scored.Score
+	if math.IsNaN(score) {
 		w.m.unscored.Inc()
 	}
-	score := w.sm.Push(raw)
 	w.live.history.Append(f.TS, score, f.Values)
-	evs, suppressed := w.eng.Step(incident.Sample{TS: f.TS, Score: score, Top: top})
+	evs, suppressed := w.eng.Step(incident.Sample{TS: f.TS, Score: score, Top: scored.Top, Checks: scored.Checks})
 	w.m.frames.Inc()
 	w.m.lag.Set(w.p.now().Sub(f.Ingested).Seconds())
 	if !math.IsNaN(score) {
@@ -419,7 +418,7 @@ func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 	w.live.mu.Lock()
 	w.live.st.LastFrameTS, w.live.st.LastFrameAt = f.TS, f.Ingested
 	w.live.st.Frames++
-	if math.IsNaN(raw) {
+	if math.IsNaN(score) {
 		w.live.st.Unscored++
 	}
 	for _, e := range evs {
@@ -448,11 +447,22 @@ func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 	}
 }
 
+// state encodes everything a restart needs to continue this plant.
+func (w *worker) state() (json.RawMessage, error) {
+	remembered, err := w.stream.State()
+	if err != nil {
+		return nil, fmt.Errorf("plant %s: %w", w.plant, err)
+	}
+	b, err := json.Marshal(checkpointState{Model: w.ref, Params: w.params, Engine: w.eng.State(), Scorer: remembered})
+	if err != nil {
+		return nil, fmt.Errorf("plant %s: encoding checkpoint: %w", w.plant, err)
+	}
+	return b, nil
+}
+
 // cleanCheckpoint is the checkpoint of a fresh engine and smoother under this worker's champion, at lastTS.
 func (w *worker) cleanCheckpoint(lastTS int64) *store.Checkpoint {
-	state, err := json.Marshal(checkpointState{
-		Model: w.ref, Params: w.params, Engine: w.eng.State(), Smoother: w.sm.State(),
-	})
+	state, err := w.state()
 	if err != nil { // cannot happen for these types
 		w.p.log.Error("encoding checkpoint", "plant", w.plant, "err", err)
 		return nil
@@ -465,9 +475,7 @@ func (w *worker) checkpoint(evs []incident.Event, commits chan<- commitReq) {
 	if !has {
 		return
 	}
-	state, err := json.Marshal(checkpointState{
-		Model: w.ref, Params: w.params, Engine: w.eng.State(), Smoother: w.sm.State(),
-	})
+	state, err := w.state()
 	if err != nil { // cannot happen for these types; never lose the events over it
 		w.p.log.Error("encoding checkpoint", "plant", w.plant, "err", err)
 		state = nil

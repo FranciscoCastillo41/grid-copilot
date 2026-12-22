@@ -31,6 +31,17 @@
         "normal_mean": 470.5,
         "normal_std": 6.25
       }
+    ],
+    "checks": [
+      {
+        "check": "outflow",
+        "loop": "P1-FC",
+        "meaning": "The outflow reading does not match the valve opening",
+        "ratio": 7.5,
+        "tag": "P1_FT03",
+        "value": 412.5,
+        "expected": 311.75
+      }
     ]
   },
   "model": {

@@ -27,6 +27,7 @@ import (
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/pipeline"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/scorer"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
 )
 
@@ -65,17 +66,9 @@ type Status interface {
 type PlantModel struct {
 	Ref  incident.ModelRef
 	Line float64
-	Tags []TagNormal // every input tag, in frame order
+	Tags []scorer.Normal // every input tag, in frame order
 	// TimeZone is the plant's IANA time zone; "" when the config does not say.
 	TimeZone string
-}
-
-// TagNormal is one input tag and, when the model uses it, its training mean and standard deviation.
-type TagNormal struct {
-	Tag  string
-	Used bool
-	Mean float64
-	Std  float64
 }
 
 // TagInfo is one tag's entry in the tag dictionary (configs/tags-hai.json).

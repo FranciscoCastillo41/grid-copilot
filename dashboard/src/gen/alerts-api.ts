@@ -298,9 +298,9 @@ export interface components {
             instance: string;
         };
         ModelRef: {
-            /** @description sha256 of the pca_scorer.v1 artifact file that scored this plant. */
+            /** @description sha256 of the pca_scorer.v1 or check_scorer.v1 artifact file that scored this plant. */
             artifact_sha256: string;
-            /** @description Phase 3 frozen params hash (as Python Frozen.params_sha256() prints it). */
+            /** @description PCA: Phase 3 frozen params hash (as Python Frozen.params_sha256() prints it). Control checks: sha256 of the frozen alarm rule's file. */
             params_sha256: string;
             /** @description Eval run id the frozen params came from. */
             frozen_run_id: string;
@@ -308,7 +308,7 @@ export interface components {
             dataset_version: string;
             /** @description Frozen multiplier: line = k x anchor. Unitless. */
             k: number;
-            /** @description Score at 1 false alarm/day on the attack-free train tail. Unitless PCA score. */
+            /** @description PCA: score at 1 false alarm/day on the attack-free train tail. Control checks: 1, because their score already counts in largest normal errors. Unitless. */
             anchor: number;
         };
         Evidence: {
@@ -320,7 +320,7 @@ export interface components {
             top_tags: {
                 /** @description Sensor tag name as in sensor_frame.v1. */
                 tag: string;
-                /** @description Absolute PCA residual of the tag, in standard deviations of its training data. */
+                /** @description How far out the tag is. PCA: its absolute residual, in standard deviations of its training data. Control checks: the ratio of the worst failed check that reads it. */
                 z: number;
                 /** @description Raw reading of the tag this second, in the tag's own unit. */
                 value?: number;
@@ -329,6 +329,23 @@ export interface components {
                 /** @description The tag's training standard deviation, same unit. */
                 normal_std?: number;
             }[] | null;
+            /** @description Control checks that failed, worst first (1.2, ADR 0030). Absent when the model is not made of checks. */
+            checks?: {
+                /** @description Name of the check. */
+                check: string;
+                /** @description Control loop it belongs to, as in the plant's manual. */
+                loop: string;
+                /** @description What does not add up, in words. */
+                meaning: string;
+                /** @description Error over the largest error this check made on normal days. */
+                ratio: number;
+                /** @description The tag it predicts. */
+                tag: string;
+                /** @description Reading of that tag this second, in its own unit. */
+                value: number;
+                /** @description What the check expected it to read, same unit. */
+                expected: number;
+            }[];
         };
         /**
          * alert.v1
