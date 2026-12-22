@@ -16,6 +16,8 @@ export type PaletteItem = {
   /** Quiet text after the label: plant, state. */
   detail?: string;
   keys?: string;
+  /** A plant has dozens of tags: twelve of them mean nothing until something is typed. */
+  typedOnly?: boolean;
   run: () => void;
 };
 
@@ -28,11 +30,11 @@ type Props = {
 
 function search(items: readonly PaletteItem[], query: string): PaletteItem[] {
   const scored = items.flatMap((item) => {
+    if (item.typedOnly && query === '') return [];
     const score = fuzzyScore(query, `${item.label} ${item.detail ?? ''}`);
     return score === null ? [] : [{ item, score }];
   });
-  // A plant has dozens of tags: twelve of them mean nothing until something is typed.
-  return GROUPS.filter((group) => group !== 'Tags' || query !== '').flatMap((group) =>
+  return GROUPS.flatMap((group) =>
     scored
       .filter(({ item }) => item.group === group)
       .sort((a, b) => a.score - b.score)

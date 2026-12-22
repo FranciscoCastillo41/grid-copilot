@@ -1,11 +1,12 @@
 import type { ReactNode, Ref } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { verdicts, whatHappened } from '@/lib/describe';
-import { alarmKey, processName, readingsAt, topTag } from '@/lib/incidents';
+import { alarmKey, readingsAt, topTag } from '@/lib/incidents';
 import { formatDuration, formatMoment } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
 import { Message } from '@/ui/Message';
 import { PaneBoundary } from '@/ui/PaneBoundary';
+import { PlantProcess } from '@/ui/PlantProcess';
 import { History } from './History';
 import styles from './IncidentPanel.module.css';
 import { TagReadings } from './TagReadings';
@@ -23,6 +24,8 @@ type Props = {
   trendRef: Ref<HTMLHeadingElement>;
   actions: ReactNode;
   onOpenTag: (tag: string) => void;
+  /** Opens the diagram of the process it is in. */
+  onOpenDiagram: () => void;
 };
 
 const PRIORITY = { high: 'HIGH', low: 'LOW' } as const;
@@ -38,7 +41,7 @@ const states = (incident: Schemas['Incident']) =>
 
 /** One incident: what happened, where, and what has been done about it (DESIGN.md 8.3). */
 export function IncidentPanel(props: Props) {
-  const { incident, tags, now, warning, headingRef, trendRef, actions, onOpenTag } = props;
+  const { incident, tags, now, warning, headingRef, trendRef, actions, onOpenTag, onOpenDiagram } = props;
   const tag = topTag(incident);
   const readings = incident.evidence?.top_tags ?? [];
   const at = readingsAt(incident);
@@ -53,7 +56,7 @@ export function IncidentPanel(props: Props) {
             <span className={styles.tag}>{tag ?? 'No tag'}</span> {tags?.get(tag ?? '')?.description}
           </h2>
           <p className={styles.meta}>
-            {incident.plant} · {processName(tag)} · since{' '}
+            <PlantProcess plant={incident.plant} tag={tag} onOpenDiagram={onOpenDiagram} /> · since{' '}
             <time dateTime={new Date(incident.start_ts_ms).toISOString()}>
               {formatMoment(incident.start_ts_ms, now)}
             </time>

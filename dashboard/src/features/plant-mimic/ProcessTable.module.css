@@ -1,0 +1,51 @@
+.heading {
+  margin: 0 0 var(--space-1);
+  color: var(--text-secondary);
+  font: var(--font-weight-medium) var(--type-small-size) / var(--type-small-line) var(--font-family-sans);
+}
+
+.table {
+  /* Room on the left for the focus ring, which the cell would cut off. */
+  width: calc(100% + var(--space-1));
+  margin-left: calc(-1 * var(--space-1));
+  /* Fixed: columns must not move when a reading changes. */
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.table th,
+.table td {
+  height: var(--density-row-compact);
+  padding: 0 var(--space-3) 0 0;
+  font-weight: var(--font-weight-regular);
+}
+
+.table thead th {
+  color: var(--text-tertiary);
+  font-size: var(--type-micro-size);
+  font-weight: var(--type-micro-weight);
+}
+
+.table th:first-child {
+  width: 50%;
+  padding-left: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table td:last-child,
+.table th:last-child {
+  padding-right: 0;
+}
+
+.meaning,
+.none {
+  color: var(--text-secondary);
+}

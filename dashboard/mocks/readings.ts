@@ -38,6 +38,8 @@ export function memoryOf(
         return Math.max(1.1 + 0.3 * wobble(seconds, 1), ...peaks);
       }
       const index = tags.findIndex((t) => t.tag === name);
+      // Pumps, the only tags with no normal: the standby one stands still.
+      if (tags[index]?.unit === 'boolean') return name === 'P1_PP01BR' ? 0 : 1;
       const [mean, std] = [tags[index]?.normal_mean ?? 0, tags[index]?.normal_std ?? 1];
       const shift = own.reduce((sum, i) => {
         const reading = i.evidence?.top_tags?.find((t) => t.tag === name);

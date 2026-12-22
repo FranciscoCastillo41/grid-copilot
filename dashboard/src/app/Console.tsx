@@ -1,12 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Activity, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { usePendingActions, withPending } from '@/api/actions';
 import { incidentQuery } from '@/api/incidents';
 import { AlertFeed } from '@/features/alerts-feed/AlertFeed';
 import { useFeed } from '@/features/alerts-feed/useFeed';
 import { CommandPalette } from '@/features/palette/CommandPalette';
 import { KeyboardHelp } from '@/features/palette/KeyboardHelp';
-import { PlantsPanel } from '@/features/plants/PlantsPanel';
 import type { TrendMover } from '@/features/tag/TagTrend';
 import type { FeedRow } from '@/lib/feed';
 import { topTag } from '@/lib/incidents';
@@ -17,11 +16,12 @@ import { Announcer } from './Announcer';
 import styles from './Console.module.css';
 import { commands, unavailableCommands } from './commands';
 import { Detail } from './Detail';
+import { diagramTarget } from './diagramTarget';
 import { useKeymap } from './keymap';
+import { Middle } from './Middle';
 import { Nav } from './Nav';
 import { OperatorField } from './OperatorField';
 import { paletteItems } from './paletteItems';
-import { TagDetail } from './TagDetail';
 import { useOverlay } from './useOverlay';
 import { usePlace } from './usePlace';
 import { usePopup } from './usePopup';
@@ -32,6 +32,7 @@ import { useSelection } from './useSelection';
 export function Console() {
   const place = usePlace();
   const { selected, filter, view, plant, tag, select, narrow, setFilter, openTag, closeTag } = place;
+  const { front, diagram, openDiagram, closeDiagram } = place;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const { overlay, show, overlayProps } = useOverlay();
   const filterInput = useRef<HTMLInputElement>(null);
@@ -64,12 +65,15 @@ export function Console() {
   const { followFocus, step, toNextNew, selectedGroup } = useSelection({
     rows,
     selected,
-    behind: tag !== null,
+    behind: front,
     select,
   });
-  // Behind a tag the alarm is out of sight: nothing may be recorded about it from there.
-  const inSight = tag === null ? incident : undefined;
-  const unavailable = unavailableCommands(inSight, tag !== null);
+  // Behind a tag or a diagram the alarm is out of sight: nothing may be recorded about it from there.
+  const inSight = front ? undefined : incident;
+  const target = diagramTarget({ place, incident, firstPlant: plant ?? plants.data?.[0]?.id });
+  const unavailable = unavailableCommands(inSight, tag !== null, target !== null);
+  const showDiagram = () => target && openDiagram(target.plant, target.process);
+  const closeFront = () => (tag ? closeTag() : diagram ? closeDiagram() : select(null));
   const { popup, setPopup } = usePopup(inSight, unavailable);
   const handlers = commands({
     incident: inSight,
@@ -81,7 +85,7 @@ export function Console() {
     toNextNew,
     onOpen: () => {
       const group = selectedGroup();
-      if (tag) closeTag();
+      if (front) closeFront();
       else if (group) toggleGroup(group);
       else heading.current?.focus();
     },
@@ -89,9 +93,10 @@ export function Console() {
       const top = inSight && topTag(inSight);
       if (top) openTag(inSight.plant, top);
     },
+    onDiagram: showDiagram,
     onMove: (direction) => mover.current?.move(direction),
     onWindow: (to) => tag && place.setWindow({ ...place.window, ...to }),
-    onClose: () => (tag ? closeTag() : select(null)),
+    onClose: closeFront,
     onDeselect: () => select(null),
     onShowAll: () => narrow({}),
     onRecord: record,
@@ -111,6 +116,7 @@ export function Console() {
       onView: (next) => narrow({ view: next }),
       onPlant: (id) => narrow({ plant: id }),
       onTag: openTag,
+      onDiagram: openDiagram,
       onSetName: () => onNameOpenChange(true),
     });
   const newCount = incidents?.filter((i) => i.status === 'open').length;
@@ -153,47 +159,25 @@ export function Console() {
             onFilter={setFilter}
             onShowAll={handlers.goAlarms}
             followFocus={followFocus}
-            onSelect={(id) => (id === selected && !tag ? heading.current?.focus() : select(id))}
+            onSelect={(id) => (id === selected && !front ? heading.current?.focus() : select(id))}
             onToggleGroup={toggleGroup}
           />
         </PaneBoundary>
-        {selected === null && tag === null ? (
-          <div className={styles.overview}>
-            <PaneBoundary name="Plants">
-              <PlantsPanel plants={plants} incidents={incidents} />
-            </PaneBoundary>
-          </div>
-        ) : null}
-        {/* Behind a tag the alarm keeps its place: closing the tag shows it as it was left. */}
-        {selected === null ? null : (
-          <Activity mode={tag ? 'hidden' : 'visible'}>
-            <Detail
-              incident={incident}
-              query={own}
-              feed={feed}
-              operator={operator}
-              popup={popup}
-              headings={headings}
-              onPopup={setPopup}
-              onRecord={record}
-              onSelect={select}
-              onOpenTag={openTag}
-            />
-          </Activity>
-        )}
-        {tag ? (
-          <TagDetail
-            key={`${tag.plant}/${tag.name}`}
-            tag={tag}
-            window={place.window}
+        <Middle place={place} feed={feed} mover={mover} onDiagram={showDiagram}>
+          <Detail
+            incident={incident}
+            query={own}
             feed={feed}
-            mover={mover}
-            overAlarm={selected !== null}
-            onWindow={place.setWindow}
+            operator={operator}
+            popup={popup}
+            headings={headings}
+            onPopup={setPopup}
+            onRecord={record}
             onSelect={select}
-            onClose={closeTag}
+            onOpenTag={openTag}
+            onOpenDiagram={showDiagram}
           />
-        ) : null}
+        </Middle>
       </main>
       <Announcer incidents={incidents} />
       {overlay === 'palette' ? <CommandPalette items={items()} {...overlayProps} /> : null}

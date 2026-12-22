@@ -1,0 +1,72 @@
+.scroller {
+  /* A box that scrolls gives up its height unless told not to. */
+  min-height: calc(var(--rows) * var(--density-mimic-unit));
+  overflow-x: auto;
+}
+
+.mimic {
+  position: relative;
+  width: calc(var(--columns) * var(--density-mimic-unit));
+  height: calc(var(--rows) * var(--density-mimic-unit));
+  margin: 0 auto;
+}
+
+.drawing {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pipe,
+.tap {
+  fill: none;
+  stroke: var(--process-line);
+  stroke-width: var(--stroke-pipe);
+  vector-effect: non-scaling-stroke;
+}
+
+.tap {
+  stroke-width: 1px;
+}
+
+.arrow {
+  fill: var(--process-line);
+}
+
+.equipment {
+  fill: var(--process-equipment);
+  stroke: var(--process-equipment-edge);
+  stroke-width: var(--stroke-line);
+}
+
+.equipment,
+.equipment > * {
+  vector-effect: non-scaling-stroke;
+}
+
+.name,
+.place {
+  position: absolute;
+  top: calc(var(--y) * var(--density-mimic-unit));
+  left: calc(var(--x) * var(--density-mimic-unit));
+}
+
+.name {
+  width: calc(var(--width) * var(--density-mimic-unit));
+  margin: 0;
+  padding: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.plate {
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.instruments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

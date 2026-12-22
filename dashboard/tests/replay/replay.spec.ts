@@ -65,6 +65,21 @@ test('a visitor opens a sensor from the alarm and looks at it on its own', async
   await expect(page).toHaveScreenshot('tag.png');
 });
 
+test('a visitor finds the sensor in alarm on the plant diagram, every instrument reading', async ({
+  page,
+}) => {
+  await openAtFirstAlarm(page);
+  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await settle(page);
+  await page.keyboard.press('d');
+  await settleUntil(page, page.getByRole('row', { name: /^P2_VT01 Priority 1 alarm/ }));
+  await page.getByText('Boiler', { exact: true }).click();
+  await settleUntil(page, page.getByRole('button', { name: /^P1_LIT01/ }));
+  await settle(page);
+  await expect(page.getByText('No reading')).toHaveCount(0);
+  await expect(page).toHaveScreenshot('diagram.png');
+});
+
 test('a chart that cannot be downloaded leaves the alarm working, and a new page brings it', async ({
   page,
 }) => {

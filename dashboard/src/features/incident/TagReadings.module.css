@@ -23,26 +23,6 @@
   white-space: nowrap;
 }
 
-.tag {
-  display: block;
-  /* Tall enough to hit, without moving the row. */
-  margin: calc(-1 * var(--space-0-5)) 0;
-  padding: var(--space-0-5) 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-family: var(--font-family-mono);
-  text-decoration: underline;
-  text-decoration-color: var(--border-control);
-  text-underline-offset: var(--space-0-5);
-  cursor: pointer;
-}
-
-.tag:hover {
-  text-decoration-color: currentcolor;
-}
-
 .meaning,
 .note {
   display: block;

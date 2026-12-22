@@ -109,3 +109,63 @@ export const readingsQuery = (plant: string, tag: string, until: number | null) 
     },
     refetchInterval: untilComplete(until),
   });
+
+/** The most tags the service reads in one answer. */
+const TAGS_PER_ANSWER = 16;
+/** How far back a reading still counts as the current one: some sensors report less often than every second. */
+const CURRENT_MS = 15_000;
+
+/** Every tag's newest reading, by name, unless it is older than `CURRENT_MS`. */
+async function readNewest(
+  plant: string,
+  tags: readonly string[],
+  /** The plant's own time as last heard of; null before its first frame. */
+  now: number | null,
+  signal: AbortSignal,
+) {
+  const since = (ms: number | null) => ({
+    from: ms === null ? null : Math.max(0, ms - CURRENT_MS),
+    to: null,
+  });
+  const heard = await readHistory(plant, tags, since(now), signal);
+  // So far behind that readings came in groups: asked again from where the plant really is.
+  const history =
+    heard.step_s === 1 ? heard : await readHistory(plant, tags, since(heard.newest_ts_ms), signal);
+  const { start_ts_ms: start, newest_ts_ms: newest, step_s } = history;
+  const readings = history.tags.flatMap(({ tag, max }): [string, number][] => {
+    const last = max.findLastIndex((each) => each !== null);
+    const value = max[last] ?? null;
+    if (value === null || start === null || newest === null) return [];
+    return start + last * step_s * 1000 < newest - CURRENT_MS ? [] : [[tag, value]];
+  });
+  return { newest, readings };
+}
+
+/** What each of these tags reads now. One that has said nothing lately is left out. */
+export const currentQuery = (
+  plant: string,
+  tags: readonly string[],
+  now: number | null,
+  /** No more data will come. */
+  ended: boolean,
+) =>
+  queryOptions({
+    queryKey: keys.current(plant, tags),
+    queryFn: async ({ signal }) => {
+      const asked = Array.from({ length: Math.ceil(tags.length / TAGS_PER_ANSWER) }, (_, i) =>
+        tags.slice(i * TAGS_PER_ANSWER, (i + 1) * TAGS_PER_ANSWER),
+      );
+      const answers = await Promise.all(asked.map((some) => readNewest(plant, some, now, signal)));
+      return {
+        newest: answers[0]?.newest ?? null,
+        readings: new Map(answers.flatMap(({ readings }) => readings)),
+      };
+    },
+    refetchInterval: ({ state: { data, error } }) => {
+      if (error && !data) return false;
+      // The last readings may have come after they were last asked for.
+      const complete =
+        ended && !error && (data?.newest ?? null) !== null && (data?.newest ?? 0) >= (now ?? 0);
+      return complete ? false : TREND_POLL_MS;
+    },
+  });

@@ -21,11 +21,13 @@ type Props = {
   trendRef: Ref<HTMLHeadingElement>;
   actions: ReactNode;
   onOpenTag: (tag: string) => void;
+  onOpenDiagram: () => void;
 };
 
 /** The selected incident, with a warning when its data or the live feed has stopped. */
 export function IncidentPane(props: Props) {
-  const { incident, query, tags, clocks, silence, headingRef, trendRef, actions, onOpenTag } = props;
+  const { incident, query, tags, clocks, silence, headingRef, trendRef, actions, onOpenTag, onOpenDiagram } =
+    props;
   if (!incident) {
     return (
       <Panel title="Incident">
@@ -53,6 +55,7 @@ export function IncidentPane(props: Props) {
       trendRef={trendRef}
       actions={actions}
       onOpenTag={onOpenTag}
+      onOpenDiagram={onOpenDiagram}
     />
   );
 }

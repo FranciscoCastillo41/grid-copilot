@@ -1,6 +1,7 @@
 import { shortcuts } from '@/lib/shortcuts';
 import { SPANS, type SpanKey } from '@/lib/tagWindow';
 import { Button } from '@/ui/Button';
+import { Segments } from '@/ui/Segments';
 import styles from './WindowControls.module.css';
 
 type Props = {
@@ -21,21 +22,12 @@ const LABELS: Record<SpanKey, string> = { '10m': '10 min', '1h': '1 h', '4h': '4
 export function WindowControls({ span, latest, hasEarlier, onSpan, onMove, onLatest }: Props) {
   return (
     <div className={styles.controls}>
-      <fieldset className={styles.spans}>
-        <legend className="visually-hidden">Time shown</legend>
-        {(Object.keys(SPANS) as SpanKey[]).map((key) => (
-          <label key={key} className={styles.span}>
-            <input
-              type="radio"
-              name="span"
-              className="visually-hidden"
-              checked={key === span}
-              onChange={() => onSpan(key)}
-            />
-            {LABELS[key]}
-          </label>
-        ))}
-      </fieldset>
+      <Segments
+        legend="Time shown"
+        options={(Object.keys(SPANS) as SpanKey[]).map((key) => ({ key, label: LABELS[key] }))}
+        chosen={span}
+        onChoose={onSpan}
+      />
       <div className={styles.moves}>
         <Button quiet disabled={!hasEarlier} shortcut={shortcuts.earlier.keys} onClick={() => onMove(-1)}>
           Earlier

@@ -234,6 +234,7 @@ spinners for anything under 300 ms (show nothing; then a static skeleton).
 | `density.icon.sm` | 14px | Icons inside rows and nav. |
 | `density.icon.md` | 16px | Icons in headers and buttons. |
 | `density.glyph.alarm` | 16px | Alarm glyph, always this size in rows; may scale up on the mimic, never down. |
+| `density.mimic.unit` | 8px | The grid the plant diagram is drawn on (8.5): 100 across fit beside the feed at `density.viewport.min`. |
 | `density.chart.strip` | 56px | One trend strip (8.4). Four stack in the height of one ordinary chart. |
 | `density.chart.tall` | 200px | The one chart of the tag view (8.13), where the shape is what the operator came for. |
 | `density.chart.axis` | 48px | The space left of a trend for its scale, the same on every strip so their times line up. |
@@ -322,11 +323,20 @@ reading is a gap: never a line across it, never a zero.
 
 ### 8.5 Plant mimic
 
-A flat 2D process diagram per HAI process (P1 boiler, P2 turbine, P3 water treatment, P4 HIL). Pipes
+A flat 2D diagram of a process, in place of the incident, with one tab per process of the plant. Pipes
 `process.line` at `stroke.pipe`, flow direction by small arrowheads; equipment in `process.equipment` with
 `process.equipment-edge`; labels `type.small`. Each measured value sits next to its instrument: tag in mono,
 value and unit, and a small analog bar with its normal band. Alarms appear as glyphs beside the instrument. No
 animation of flow, no colour fill for state, no photos or 3D. Clicking an instrument opens its Level 4 view.
+
+Only the boiler has a diagram: it is the only process whose piping the dataset publishes. The others, and the boiler
+tags with no place on the drawing (setpoints, commands), are a table with the same readings and bars; a diagram we
+would have to guess at is worse than none. A glyph marks the tag that leads an alarm still going. An instrument that has
+said nothing for 15 seconds reads "No reading". Inside a tank it stands on a `bg.surface` plate, because the
+band would not stand out against the equipment in grey.
+
+It opens from a plant's name in the overview, from "plant · process" under an alarm's or tag's title, with `D`, or from
+the palette. Words that lead somewhere are underlined in `border.control`, in the text colour on hover.
 
 ### 8.6 Command palette
 
@@ -348,12 +358,13 @@ input) are handled by that widget's own `onKeyDown`. Shortcuts are single keys w
 | `⌘K` / `Ctrl K` | Command palette |
 | `J` / `K` | Next / previous alert in the feed |
 | `N` | Next new (unacknowledged) alarm |
-| `Enter` | Open the selected alert (moves focus into it) or burst group; with a tag open, go back to the alarm |
-| `Esc` | Close the top overlay, then the tag, then the alarm |
+| `Enter` | Open the selected alert (moves focus into it) or burst group; with a tag or diagram open, go back to what is behind it |
+| `Esc` | Close the top overlay, then the tag, then the diagram, then the alarm |
 | `A` | Acknowledge the selected alert |
 | `V` | Record a verdict (real / false alarm) |
 | `R` | Resolve (only once cleared) |
 | `L` | Go to the selected alert's trend: the score and its top tags |
+| `D` | The plant diagram: of the open tag's or alarm's process, else of the first plant |
 | `T` | Open the selected alert's top tag in its own view |
 | `,` / `.` | Tag view: look earlier / later by half a screen |
 | `0` | Tag view: follow the newest reading |
@@ -423,8 +434,8 @@ are the testbed's (Korea), so they match the dataset's manual.
 
 ### 8.13 Tag view
 
-One tag in place of the incident and the copilot; the feed stays. It opens from a tag's name in **Where**, with `T`, or
-from the palette, and its address holds the tag and the time shown, so it can be sent to a colleague. In order:
+One tag in place of the incident and the copilot; the feed stays. It opens from a tag's name in **Where**, from the
+plant diagram (8.5), with `T`, or from the palette, and its address holds the tag and the time shown, so it can be sent to a colleague. In order:
 1. The tag and what it measures in `type.heading`, plant and process under it, and a button back to where it was opened.
 2. **The time shown**: 10 minutes, 1 hour or 4 hours, **Earlier**, **Later** and **Latest**. These stay when the trend
    fails, so a bad window can always be left.

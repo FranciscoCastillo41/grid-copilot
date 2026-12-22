@@ -36,7 +36,6 @@ describe('the recording', () => {
   it('holds, second by second, the same readings each alarm was raised with', () => {
     const start = recording.attacks[0]?.start_ts_ms ?? 0;
     const played = recording.incidents.filter((i) => i.start_ts_ms >= start);
-    expect(played).toHaveLength(recording.readings.length);
     for (const incident of played) {
       const { events } = incident;
       const range = trendRange(incident);
@@ -52,6 +51,24 @@ describe('the recording', () => {
       expect(top).toHaveLength(3);
       for (const { tag, value } of top) {
         expect(block?.tags[tag]?.[(at - block.start_ts_ms) / 1000]).toBeCloseTo(value ?? Number.NaN, 2);
+      }
+    }
+  });
+
+  it('has one stretch of readings per attack, caught or missed', () => {
+    expect(recording.readings).toHaveLength(recording.attacks.length);
+  });
+
+  it('holds a reading of every tag in use at every moment that plays, missed attacks included', () => {
+    for (const { from, to, attack } of scenesOf(recording)) {
+      const block = recording.readings.find(
+        (r) => r.start_ts_ms <= from && to < r.start_ts_ms + r.score.length * 1000,
+      );
+      expect(block, attack.id).toBeDefined();
+      expect(Object.keys(block?.sampled ?? {})).toEqual(recording.tags.map(({ tag }) => tag));
+      for (const [tag, line] of Object.entries(block?.sampled ?? {})) {
+        expect(line, tag).toHaveLength(Math.ceil((block?.score.length ?? 0) / recording.sample_s));
+        expect(line, tag).not.toContain(null);
       }
     }
   });

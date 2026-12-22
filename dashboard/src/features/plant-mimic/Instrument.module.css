@@ -1,0 +1,35 @@
+.instrument {
+  display: grid;
+  width: calc(12 * var(--density-mimic-unit));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.instrument:hover {
+  background: var(--bg-hover);
+}
+
+.tag,
+.state {
+  color: var(--text-secondary);
+}
+
+.tag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-family-mono);
+}
+
+.off {
+  font-weight: var(--font-weight-medium);
+}

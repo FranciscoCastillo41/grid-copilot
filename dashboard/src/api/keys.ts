@@ -14,6 +14,7 @@ export const keys = {
     ['plants', plant, 'history', 'tag', tag, span, until] as const,
   readings: (plant: string, tag: string, until: number | null) =>
     ['plants', plant, 'history', 'readings', tag, until] as const,
+  current: (plant: string, tags: readonly string[]) => ['plants', plant, 'history', 'current', tags] as const,
   stream: ['stream'] as const,
   action: ['action'] as const,
 };

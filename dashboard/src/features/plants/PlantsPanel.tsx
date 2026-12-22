@@ -4,6 +4,7 @@ import { plantFreshness } from '@/lib/freshness';
 import { formatDateTime } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
 import { Failure } from '@/ui/Failure';
+import { LinkButton } from '@/ui/LinkButton';
 import { Message } from '@/ui/Message';
 import { Panel } from '@/ui/Panel';
 import { PlantFreshness } from '@/ui/PlantFreshness';
@@ -17,10 +18,12 @@ type Props = {
   plants: UseQueryResult<Schemas['Plant'][]>;
   /** Undefined until the list has been read. */
   incidents: readonly Schemas['Incident'][] | undefined;
+  /** Opens a plant's diagram. */
+  onOpen: (plant: string) => void;
 };
 
 /** Every plant at a glance: alarms still going, by priority, and whether its data is arriving. */
-export function PlantsPanel({ plants, incidents }: Props) {
+export function PlantsPanel({ plants, incidents, onOpen }: Props) {
   const now = useNow();
   if (plants.isPending) {
     return (
@@ -61,7 +64,9 @@ export function PlantsPanel({ plants, incidents }: Props) {
               const low = own.length - high;
               return (
                 <tr key={plant.id}>
-                  <th scope="row">{plant.id}</th>
+                  <th scope="row">
+                    <LinkButton onClick={() => onOpen(plant.id)}>{plant.id}</LinkButton>
+                  </th>
                   <td>
                     <span className={styles.counts}>
                       {high > 0 ? (

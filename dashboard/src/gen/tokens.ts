@@ -30,6 +30,7 @@ export const density = {
   "icon.sm": 14,
   "icon.md": 16,
   "glyph.alarm": 16,
+  "mimic.unit": 8,
   "chart.strip": 56,
   "chart.tall": 200,
   "chart.axis": 48,

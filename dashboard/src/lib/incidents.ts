@@ -8,16 +8,28 @@ export type AlarmKey = 'p1' | 'p2';
 /** ADR 0020: severity high is priority 1, low is priority 2. */
 export const alarmKey = (severity: Incident['severity']): AlarmKey => (severity === 'high' ? 'p1' : 'p2');
 
-const PROCESSES: Record<string, string> = {
+/** The testbed's processes, by the prefix of their tags. */
+export const PROCESSES = {
   P1: 'Boiler',
   P2: 'Turbine',
   P3: 'Water treatment',
   P4: 'Power simulation',
-};
+} as const;
+export type ProcessKey = keyof typeof PROCESSES;
+export const isProcessKey = (value: unknown): value is ProcessKey =>
+  Object.keys(PROCESSES).some((key) => key === value);
+
+/** Null for a tag with no process prefix. */
+export function processOf(tag: string | null): ProcessKey | null {
+  const prefix = tag?.split('_')[0];
+  return isProcessKey(prefix) ? prefix : null;
+}
 
 /** The process a HAI tag belongs to, from its prefix: P1_FT03 is the boiler. */
-export const processName = (tag: string | null): string =>
-  PROCESSES[tag?.split('_')[0] ?? ''] ?? 'Unknown process';
+export function processName(tag: string | null): string {
+  const process = processOf(tag);
+  return process ? PROCESSES[process] : 'Unknown process';
+}
 
 /** The tag furthest from normal when the incident last changed; null when its evidence has none. */
 export const topTag = (incident: Incident): string | null => incident.evidence?.top_tags?.[0]?.tag ?? null;

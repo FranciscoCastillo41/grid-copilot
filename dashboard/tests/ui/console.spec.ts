@@ -240,6 +240,34 @@ const screens: readonly Screen[] = [
     ready: 'The service holds no readings for this plant yet. They start again after each restart.',
     act: (page) => page.getByText('No readings are held for this minute.').waitFor(),
   },
+  { name: 'diagram', scenario: 'shift', url: `${FIRST}&diagram=hai-01/P1`, ready: 'Return tank' },
+  { name: 'diagram-table', scenario: 'shift', url: '/?diagram=hai-01/P2', ready: 'P2_SIT01' },
+  {
+    name: 'diagram-stale',
+    scenario: 'stale',
+    url: '/?diagram=hai-02/P1',
+    ready: 'Since 21 Dec 2026, 14:26:56, plant time.',
+    act: (page) => page.getByText('Return tank', { exact: true }).waitFor(),
+  },
+  {
+    name: 'diagram-loading',
+    scenario: 'trend-loading',
+    url: '/?diagram=hai-01/P1',
+    ready: 'hai-01 Boiler',
+    act: (page) => expect(page.getByRole('status', { name: 'Loading readings' })).toBeVisible(),
+  },
+  {
+    name: 'diagram-down',
+    scenario: 'trend-down',
+    url: '/?diagram=hai-01/P1',
+    ready: 'The readings could not be loaded',
+  },
+  {
+    name: 'diagram-restarted',
+    scenario: 'restarted',
+    url: '/?diagram=hai-01/P1',
+    ready: 'The service holds no readings for this plant yet. They start again after each restart.',
+  },
   { name: 'help', scenario: 'shift', ready: 'Data ended', act: (page) => page.keyboard.press('?') },
 ];
 
@@ -278,6 +306,11 @@ test.describe('narrow', () => {
     await expect(page.getByText('Opened, low')).toBeVisible();
     await expect(page).toHaveScreenshot('incident-1280.png', { maxDiffPixels: 20 });
   });
+  test('the whole plant diagram fits there', async ({ page }) => {
+    await open(page, 'shift', '/?diagram=hai-01/P1');
+    await expect(page.getByText('Return tank', { exact: true })).toBeVisible();
+    await expect(page).toHaveScreenshot('diagram-1280.png', { maxDiffPixels: 20 });
+  });
 });
 
 test.describe('below the supported width', () => {
@@ -286,5 +319,34 @@ test.describe('below the supported width', () => {
     await open(page, 'shift', FIRST);
     await expect(page.getByText('Opened, low')).toBeVisible();
     await expect(page).toHaveScreenshot('incident-1024.png', { maxDiffPixels: 20, fullPage: true });
+  });
+});
+
+test.describe('the focus', () => {
+  const FEED = { name: /P1_FT03.*2 min ago/ };
+  const heading = (page: Page, name: RegExp) => page.getByRole('heading', { name, level: 2 });
+
+  test('goes into the diagram, into a tag, and back the same way', async ({ page }) => {
+    await open(page, 'shift');
+    await page.getByRole('button', FEED).click();
+    await page.getByRole('button', { name: 'hai-01 · Boiler', exact: true }).click();
+    await expect(heading(page, /^hai-01 Boiler/)).toBeFocused();
+    await page.getByRole('button', { name: /^P1_LIT01/ }).click();
+    await expect(heading(page, /^P1_LIT01/)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^P1_LIT01/ })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'hai-01 · Boiler', exact: true })).toBeFocused();
+  });
+
+  test('is never lost when what had it is gone', async ({ page }) => {
+    await open(page, 'shift');
+    await page.getByRole('button', FEED).click();
+    await page.getByRole('button', { name: 'P1_LIT01', exact: true }).click();
+    await expect(heading(page, /^P1_LIT01/)).toBeFocused();
+    await page.keyboard.press('d');
+    await expect(heading(page, /^hai-01 Boiler/)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(heading(page, /HIGH P1_FT03/)).toBeFocused();
   });
 });

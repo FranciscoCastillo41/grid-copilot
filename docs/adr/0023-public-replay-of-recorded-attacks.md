@@ -10,7 +10,7 @@ sample alarms are made up, and the copilot has not run with a real model yet. Fr
 **Decision:**
 1. **Recorded, not simulated.** `just record-replay` plays the five HAI 21.03 test files through the real alert service
    as one plant and stores what its API returned: 37 alarms with their events. `dashboard/replay/recording.json`
-   (290 kB) is committed, credited and shared under CC BY-SA 4.0 (`dashboard/replay/NOTICE.md`).
+   (1.4 MB) is committed, credited and shared under CC BY-SA 4.0 (`dashboard/replay/NOTICE.md`).
 2. **What plays:** the 12 labelled attacks of test5, a held-out file, from 20 s before each attack until its alarm has
    cleared. The hours between are skipped and the page says so. The two attacks the detector missed play like the rest.
    Alarms from test1 to test4 are the history, with the labels as their verdict.

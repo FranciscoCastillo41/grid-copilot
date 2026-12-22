@@ -1,5 +1,5 @@
 /* Slides in as an alarm does (Detail.module.css): it moves but never fades. */
-.tag {
+.arriving {
   animation: open var(--motion-duration-slow) var(--motion-ease-out);
 }
 
@@ -10,7 +10,7 @@
 }
 
 @media (width < 1280px) {
-  .tag {
+  .arriving {
     animation: none;
   }
 }

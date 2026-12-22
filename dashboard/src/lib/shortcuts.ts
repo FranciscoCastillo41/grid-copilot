@@ -19,6 +19,7 @@ export type Command =
   | 'span10m'
   | 'span1h'
   | 'span4h'
+  | 'diagram'
   | 'goAlarms'
   | 'goOverview'
   | 'sidebar'
@@ -43,13 +44,14 @@ export const shortcuts: Record<Command, Shortcut> = {
   fieldMessage: { keys: 'c', label: 'Write a message for the field', group: 'Alarms' },
   securityPack: { keys: 's', label: 'Write a pack for OT security', group: 'Alarms' },
   filter: { keys: '/', label: 'Filter the feed', group: 'Alarms' },
-  close: { keys: 'escape', label: 'Close the tag, then the alarm', group: 'Alarms' },
+  close: { keys: 'escape', label: 'Close the tag, the diagram, then the alarm', group: 'Alarms' },
   earlier: { keys: ',', label: 'Look earlier', group: 'Tag' },
   later: { keys: '.', label: 'Look later', group: 'Tag' },
   latest: { keys: '0', label: 'Follow the newest reading', group: 'Tag' },
   span10m: { keys: '1', label: 'Show 10 minutes', group: 'Tag' },
   span1h: { keys: '2', label: 'Show 1 hour', group: 'Tag' },
   span4h: { keys: '3', label: 'Show 4 hours', group: 'Tag' },
+  diagram: { keys: 'd', label: 'Plant diagram', group: 'Go to' },
   goAlarms: { keys: 'g a', label: 'All active alarms', group: 'Go to' },
   goOverview: { keys: 'g o', label: 'Overview of every plant', group: 'Go to' },
   palette: { keys: 'mod+k', label: 'Command palette', group: 'Console' },
