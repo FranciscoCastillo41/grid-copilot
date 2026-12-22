@@ -56,9 +56,28 @@ describe('buildFeed', () => {
     expect(first?.type === 'group' && first.incidents[0]?.severity).toBe('high');
   });
 
-  it('starts a new group after ten quiet minutes', () => {
-    const at = (id: number, minutes: number) =>
-      incident({ id, status: 'open', severity: 'low', openedMinutesAgo: minutes, peak: 4, readings: [] });
+  const at = (id: number, minutes: number, change: Partial<Parameters<typeof incident>[0]> = {}) =>
+    incident({
+      id,
+      status: 'open',
+      severity: 'low',
+      openedMinutesAgo: minutes,
+      peak: 4,
+      readings: [],
+      ...change,
+    });
+
+  it('lists resolved alarms newest first, whatever their priority', () => {
+    const older = at(1, 20, { status: 'resolved', severity: 'high' });
+    expect(outline(buildFeed([older, at(2, 10, { status: 'resolved' })], calm))).toEqual([
+      'resolved',
+      '02',
+      '01',
+    ]);
+  });
+
+  it('starts a new group only after more than ten quiet minutes', () => {
+    expect(outline(buildFeed([at(1, 20), at(2, 10)], { ...calm, burst: true }))).toEqual(['open', 'group 2']);
     const rows = buildFeed([at(1, 40), at(2, 39), at(3, 20), at(4, 12)], { ...calm, burst: true });
     expect(outline(rows)).toEqual(['open', 'group 2', 'group 2']);
   });
@@ -74,6 +93,7 @@ describe('buildFeed', () => {
 
 describe('recentCount', () => {
   it('calls more than ten alarms in ten minutes a burst, by plant time', () => {
+    expect([10, 11].map(isBurst)).toEqual([false, true]);
     expect(isBurst(recentCount(flood(), clocks))).toBe(true);
     expect(isBurst(recentCount(shift(), clocks))).toBe(false);
     expect(recentCount(flood(), new Map([['hai-01', NOW + 3_600_000]]))).toBe(0);
@@ -96,6 +116,18 @@ describe('scrollShift', () => {
     const pointed = before[2]?.key ?? null;
     expect(scrollShift(before, after, 0, pointed)).toBe(density['row.feed']);
     expect(scrollShift(before, after, 0, null)).toBe(0);
+  });
+
+  it('keeps the first row in view still when nothing is pointed at', () => {
+    expect(scrollShift(before, after, density['row.compact'] + 1, null)).toBe(density['row.feed']);
+  });
+
+  it('follows the next row when the one pointed at moved to another section', () => {
+    const [flow] = shift();
+    if (!flow) throw new Error('no alarm');
+    const taken = buildFeed([{ ...flow, status: 'acknowledged' }, ...shift().slice(1)], calm);
+    // The row under it moved up into its place.
+    expect(scrollShift(before, taken, density['row.compact'], flow.id)).toBe(-density['row.feed']);
   });
 });
 

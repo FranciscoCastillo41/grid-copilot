@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { describeEvent, deviation, whatHappened } from '@/lib/describe';
 import { formatSigma, formatValue } from '@/lib/format';
 import { plantFreshness } from '@/lib/freshness';
@@ -31,7 +31,14 @@ it('shows readings at a precision an operator can use', () => {
     '4.21',
     '-0.50',
   ]);
-  expect([8.18, -0.4, 4000, -0.01].map(formatSigma)).toEqual(['+8.2 σ', '−0.4 σ', '>+99 σ', '0.0 σ']);
+  expect([8.18, -0.4, 99.9, 100, -4000, -0.01].map(formatSigma)).toEqual([
+    '+8.2 σ',
+    '−0.4 σ',
+    '+99.9 σ',
+    '>+99 σ',
+    '>−99 σ',
+    '0.0 σ',
+  ]);
 });
 
 describe('deviation', () => {
@@ -43,6 +50,15 @@ describe('deviation', () => {
       high: 335,
       inBand: false,
     });
+  });
+
+  it.each([
+    [7.9, false],
+    [8, true],
+    [12, true],
+    [12.1, false],
+  ])('%d against 8 to 12: in its band is %s', (value, inBand) => {
+    expect(deviation({ value, normal_mean: 10, normal_std: 1 })?.inBand).toBe(inBand);
   });
 
   it('has nothing to say without a reading or a spread', () => {
@@ -98,6 +114,8 @@ describe('plantFreshness', () => {
   it('is live, then stale once data is older than two status answers', () => {
     expect(plantFreshness(plant('a'), NOW, NOW + 5000).kind).toBe('live');
     expect(plantFreshness(plant('a'), NOW, NOW + 10_000).kind).toBe('stale');
+    // An answer from the future, by this console's clock, makes nothing younger.
+    expect(plantFreshness(plant('a', { last_frame_age_s: 11 }), NOW, NOW - 5_000).kind).toBe('stale');
   });
 
   it('tells ended, starting and failed apart', () => {
@@ -110,5 +128,18 @@ describe('plantFreshness', () => {
 it('ranks a word-start match above scattered letters', () => {
   const [start, scattered] = [fuzzyScore('ft', 'P1_FT03'), fuzzyScore('ft', 'safe setpoint')];
   expect(start).toBeLessThan(scattered ?? 0);
+  // Any word's start, wherever that word stands.
+  expect(fuzzyScore('t', 'far away t')).toBeLessThan(fuzzyScore('t', 'xt') ?? 0);
   expect(fuzzyScore('xyz', 'P1_FT03')).toBeNull();
+});
+
+it.each([
+  ['{"theme":"neon","operator":7,"sidebar":"left"}', { theme: 'system', operator: '', sidebar: 'auto' }],
+  ['{"theme":"dark","operator":"Ana"}', { theme: 'dark', operator: 'Ana', sidebar: 'auto' }],
+  ['not json', { theme: 'system', operator: '', sidebar: 'auto' }],
+])('stored preferences %s are read as far as they make sense', async (stored, expected) => {
+  localStorage.setItem('grid-console', stored);
+  vi.resetModules();
+  const { getPreferences } = await import('@/lib/preferences');
+  expect(getPreferences()).toEqual(expected);
 });
