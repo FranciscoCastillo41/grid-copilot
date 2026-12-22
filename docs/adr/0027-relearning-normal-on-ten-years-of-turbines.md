@@ -80,6 +80,33 @@ one site, 10-minute rows, 2016 to April 2026, an alarm log, and downtime per tur
      than D (the guard matters); C's run-ups alarmed minus matched healthy blocks alarmed is above 0.
    A claim whose interval includes 0 is not made. The retrofit period is described, not claimed. All of it is published.
 
+**Result** (run `hot-v2-20261222T175206Z`, git `e4bd06b`, clean tree; [`report`](../../evals/results/hot-v2.md)):
+**the primary claim holds. Subtracting the siblings makes a temperature model usable for years; nothing here shows it
+warns of real stops.**
+
+| 14 held-out turbines, 2018 to June 2022 | Healthy time in alarm | Added faults caught | Alarmed before real stops | Alarmed on healthy twins |
+|---|---|---|---|---|
+| A: static PCA | 55.8% [39.0%, 72.2%] | 17/112 | 45/48 | 42/48 |
+| B: static temperature models | 39.4% [28.0%, 51.9%] | 6/112 | 46/48 | 48/48 |
+| C: B, minus siblings | 2.7% [1.0%, 6.1%] | 55/112 | 18/48 | 20/48 |
+| D: C, relearned monthly | 1.2% [0.6%, 2.2%] | 39/112 | 21/48 | 16/48 |
+| E: C, relearned behind the guard | 1.5% [0.4%, 4.1%] | 49/112 | 14/48 | 12/48 |
+
+- *Primary, holds:* C catches 44 points more added faults than B [+28, +61] with 37 points less healthy time in alarm
+  [−49, −25]. The two halves are linked: B is in alarm so often that few of its catches can count (item 8).
+- *A model fitted once goes stale:* PCA's share of healthy time in alarm rose 74 points [+64, +85] from 2018 to
+  2020–2022.
+- *Not shown:* that temperature models alone beat PCA at catching (−10 points [−32, +6]), that guarded relearning lowers C's
+  alarms (−1.2 points [−3.3, +0.3]), or that the guard catches more than naive relearning (+9 points [−7, +24]).
+- *Real stops, no signal:* C alarms before 18 of 48 real stops and on 20 of 48 healthy twins (−4 points [−40, +36]). The interval is
+  wide and planned service is mixed in, so this neither shows nor rules out early warning.
+- *The catches are of ramps we added,* to one temperature at a time. C catches 38/56 at 10 °C but 17/56 at 5 °C, a median of
+  112 days into a 180-day ramp.
+- *One farm.* The lines were chosen on seven other turbines of the same model on the same hill.
+
+After the freeze and before any reading was scored, two file-format facts were fixed: 14 described fields do not exist, and midnight
+is written as a bare date. The held-out turbines are now spent.
+
 **Alternatives considered:**
 - *Relearning as the headline:* the first version; see Context.
 - *Kelmarsh:* 6 turbines, too few to split and still have siblings. *Petrobras 3W:* short well records, no ageing.

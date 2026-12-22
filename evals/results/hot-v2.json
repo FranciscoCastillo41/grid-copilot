@@ -1,0 +1,1856 @@
+{
+ "plan": {
+  "name": "hot-v2",
+  "raw": "data/raw/hot",
+  "processed": "data/processed/hot",
+  "detector": "model/configs/pca.yaml",
+  "development": [
+   "T03",
+   "T06",
+   "T09",
+   "T12",
+   "T15",
+   "T18",
+   "T21"
+  ],
+  "heldout": [
+   "T01",
+   "T02",
+   "T04",
+   "T05",
+   "T07",
+   "T08",
+   "T10",
+   "T11",
+   "T13",
+   "T14",
+   "T16",
+   "T17",
+   "T19",
+   "T20"
+  ],
+  "frozen": "evals/frozen/hot-v2.json",
+  "results_dir": "evals/results"
+ },
+ "tuning": {
+  "run_id": "hot-v2-develop-20261222T174653Z",
+  "git_sha": "5d93ecff267f7809dd47646de1ef0ffd2d568394",
+  "k": {
+   "A": 1.0682416908144021,
+   "B": 1.141140309994013,
+   "C": 1.3910656192458295,
+   "D": 1.2190136542044754,
+   "E": 1.3022012070932318
+  },
+  "within_budget": {
+   "A": true,
+   "B": true,
+   "C": true,
+   "D": true,
+   "E": true
+  },
+  "alarm_share": {
+   "A": 0.003971968321924777,
+   "B": 0.004633841693780937,
+   "C": 0.006483832871488889,
+   "D": 0.005318286724352196,
+   "E": 0.006012983103440291
+  },
+  "guard_budget": 2.0,
+  "notices_per_turbine_year": {
+   "1.0": 1.7142857142857142,
+   "2.0": 0.0,
+   "3.0": 0.0
+  }
+ },
+ "arms": {
+  "A": {
+   "alarm_share": 0.5577170047418335,
+   "alarm_share_ci95": [
+    0.38997652535624966,
+    0.7223765411709968
+   ],
+   "alarm_starts_per_30_days": 2.6346703986499,
+   "notices_per_30_days": 0.0,
+   "coverage": 0.9999958838420219,
+   "added_faults_caught": 17,
+   "caught_by_alarm_alone": 17,
+   "caught_share": 0.15178571428571427,
+   "caught_ci95": [
+    0.0,
+    0.37397381954184167
+   ],
+   "caught_by_size": {
+    "5.0": 7,
+    "10.0": 10
+   },
+   "median_days_to_catch": 62.09027777777778,
+   "run_ups_alarmed": 45,
+   "twins_alarmed": 42
+  },
+  "B": {
+   "alarm_share": 0.3943714245140701,
+   "alarm_share_ci95": [
+    0.2795334387959943,
+    0.5191583586614462
+   ],
+   "alarm_starts_per_30_days": 4.033505525942085,
+   "notices_per_30_days": 0.0,
+   "coverage": 0.9999993139736703,
+   "added_faults_caught": 6,
+   "caught_by_alarm_alone": 6,
+   "caught_share": 0.05357142857142857,
+   "caught_ci95": [
+    0.0,
+    0.14400360360360356
+   ],
+   "caught_by_size": {
+    "5.0": 2,
+    "10.0": 4
+   },
+   "median_days_to_catch": 95.95138888888889,
+   "run_ups_alarmed": 46,
+   "twins_alarmed": 48
+  },
+  "C": {
+   "alarm_share": 0.02715648844151651,
+   "alarm_share_ci95": [
+    0.009626698606566049,
+    0.061055880200975216
+   ],
+   "alarm_starts_per_30_days": 0.5541995101772006,
+   "notices_per_30_days": 0.0,
+   "coverage": 0.9688722413166218,
+   "added_faults_caught": 55,
+   "caught_by_alarm_alone": 55,
+   "caught_share": 0.49107142857142855,
+   "caught_ci95": [
+    0.33593333333333336,
+    0.6627906976744186
+   ],
+   "caught_by_size": {
+    "5.0": 17,
+    "10.0": 38
+   },
+   "median_days_to_catch": 111.54166666666667,
+   "run_ups_alarmed": 18,
+   "twins_alarmed": 20
+  },
+  "D": {
+   "alarm_share": 0.012018018885559402,
+   "alarm_share_ci95": [
+    0.006065569999699268,
+    0.02237156705639526
+   ],
+   "alarm_starts_per_30_days": 0.35563604931157256,
+   "notices_per_30_days": 0.0,
+   "coverage": 0.9688722413166218,
+   "added_faults_caught": 39,
+   "caught_by_alarm_alone": 39,
+   "caught_share": 0.3482142857142857,
+   "caught_ci95": [
+    0.20535714285714285,
+    0.500091240875912
+   ],
+   "caught_by_size": {
+    "5.0": 12,
+    "10.0": 27
+   },
+   "median_days_to_catch": 113.77777777777777,
+   "run_ups_alarmed": 21,
+   "twins_alarmed": 16
+  },
+  "E": {
+   "alarm_share": 0.015375671955454098,
+   "alarm_share_ci95": [
+    0.004261351765947544,
+    0.04146561974273679
+   ],
+   "alarm_starts_per_30_days": 0.29043610693778427,
+   "notices_per_30_days": 0.14521805346889213,
+   "coverage": 0.9688722413166218,
+   "added_faults_caught": 49,
+   "caught_by_alarm_alone": 46,
+   "caught_share": 0.4375,
+   "caught_ci95": [
+    0.2975859788359788,
+    0.5620552007299269
+   ],
+   "caught_by_size": {
+    "5.0": 17,
+    "10.0": 32
+   },
+   "median_days_to_catch": 107.33333333333333,
+   "run_ups_alarmed": 14,
+   "twins_alarmed": 12
+  }
+ },
+ "added_faults": 112,
+ "pairs": 48,
+ "healthy_turbine_years": 27.733447488584478,
+ "primary_claim_holds": true,
+ "claims": [
+  {
+   "text": "C catches more added faults than B",
+   "value": 0.4375,
+   "ci95": [
+    0.2802954545454545,
+    0.6074857980575407
+   ],
+   "holds": true
+  },
+  {
+   "text": "C's alarm share is at most 1 point above B's",
+   "value": -0.36721493607255357,
+   "ci95": [
+    -0.4916737171140046,
+    -0.24923792040453602
+   ],
+   "holds": true
+  },
+  {
+   "text": "B catches more added faults than A",
+   "value": -0.0982142857142857,
+   "ci95": [
+    -0.32436839012925966,
+    0.058848667672196944
+   ],
+   "holds": false
+  },
+  {
+   "text": "B's alarm share is at most 1 point above A's",
+   "value": -0.1633455802277634,
+   "ci95": [
+    -0.33161183063625044,
+    -0.00295551237810472
+   ],
+   "holds": true
+  },
+  {
+   "text": "A's alarm share grew after 2018",
+   "value": 0.7425954776372824,
+   "ci95": [
+    0.644023492472928,
+    0.8485019016796371
+   ],
+   "holds": true
+  },
+  {
+   "text": "E's alarm share is below C's",
+   "value": -0.011780816486062412,
+   "ci95": [
+    -0.03337624786609171,
+    0.0030747615330820512
+   ],
+   "holds": false
+  },
+  {
+   "text": "E catches more added faults than D, by alarm or notice",
+   "value": 0.0892857142857143,
+   "ci95": [
+    -0.06865089514066494,
+    0.2421052631578947
+   ],
+   "holds": false
+  },
+  {
+   "text": "C alarms before real stops more than on healthy twins",
+   "value": -0.041666666666666664,
+   "ci95": [
+    -0.4023375331564987,
+    0.3571886446886444
+   ],
+   "holds": false
+  }
+ ],
+ "copies": [
+  {
+   "turbine": 0,
+   "target": 6,
+   "size": 5.0,
+   "start": 303984,
+   "stop": 329904,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 0,
+   "target": 6,
+   "size": 10.0,
+   "start": 236736,
+   "stop": 262656,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 118.67361111111111,
+    "D": 118.93055555555556,
+    "E": 82.69444444444444
+   }
+  },
+  {
+   "turbine": 0,
+   "target": 3,
+   "size": 5.0,
+   "start": 249120,
+   "stop": 275040,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 0,
+   "target": 3,
+   "size": 10.0,
+   "start": 293904,
+   "stop": 319824,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 0,
+   "target": 12,
+   "size": 5.0,
+   "start": 226800,
+   "stop": 252720,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 74.29166666666667,
+    "D": 141.25,
+    "E": 42.8125
+   }
+  },
+  {
+   "turbine": 0,
+   "target": 12,
+   "size": 10.0,
+   "start": 268416,
+   "stop": 294336,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 56.423611111111114,
+    "D": 39.125,
+    "E": 54.479166666666664
+   }
+  },
+  {
+   "turbine": 0,
+   "target": 5,
+   "size": 5.0,
+   "start": 280512,
+   "stop": 306432,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 0,
+   "target": 5,
+   "size": 10.0,
+   "start": 152640,
+   "stop": 178560,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 174.20138888888889,
+    "D": null,
+    "E": 177.35416666666666
+   }
+  },
+  {
+   "turbine": 1,
+   "target": 6,
+   "size": 5.0,
+   "start": 116928,
+   "stop": 142848,
+   "days_to_catch": {
+    "A": 42.583333333333336,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 1,
+   "target": 6,
+   "size": 10.0,
+   "start": 168336,
+   "stop": 194256,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 94.64583333333333,
+    "D": null,
+    "E": 140.00694444444446
+   }
+  },
+  {
+   "turbine": 1,
+   "target": 3,
+   "size": 5.0,
+   "start": 165168,
+   "stop": 191088,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 1,
+   "target": 3,
+   "size": 10.0,
+   "start": 289008,
+   "stop": 314928,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 1,
+   "target": 12,
+   "size": 5.0,
+   "start": 297216,
+   "stop": 323136,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 123.58333333333333,
+    "D": 156.69444444444446,
+    "E": 109.30555555555556
+   }
+  },
+  {
+   "turbine": 1,
+   "target": 12,
+   "size": 10.0,
+   "start": 106272,
+   "stop": 132192,
+   "days_to_catch": {
+    "A": 114.24305555555556,
+    "B": null,
+    "C": 156.10416666666666,
+    "D": 33.40972222222222,
+    "E": null
+   }
+  },
+  {
+   "turbine": 1,
+   "target": 5,
+   "size": 5.0,
+   "start": 210384,
+   "stop": 236304,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 1,
+   "target": 5,
+   "size": 10.0,
+   "start": 277920,
+   "stop": 303840,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 150.53472222222223,
+    "D": null,
+    "E": 170.0
+   }
+  },
+  {
+   "turbine": 2,
+   "target": 6,
+   "size": 5.0,
+   "start": 132912,
+   "stop": 158832,
+   "days_to_catch": {
+    "A": 72.59722222222223,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 2,
+   "target": 6,
+   "size": 10.0,
+   "start": 272880,
+   "stop": 298800,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 108.0,
+    "D": null,
+    "E": 143.70833333333334
+   }
+  },
+  {
+   "turbine": 2,
+   "target": 3,
+   "size": 5.0,
+   "start": 130176,
+   "stop": 156096,
+   "days_to_catch": {
+    "A": 157.63194444444446,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 2,
+   "target": 3,
+   "size": 10.0,
+   "start": 203616,
+   "stop": 229536,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 84.98611111111111,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 2,
+   "target": 12,
+   "size": 5.0,
+   "start": 276912,
+   "stop": 302832,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 113.625,
+    "D": 131.09722222222223,
+    "E": 116.0
+   }
+  },
+  {
+   "turbine": 2,
+   "target": 12,
+   "size": 10.0,
+   "start": 168912,
+   "stop": 194832,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 53.24305555555556,
+    "D": 146.04861111111111,
+    "E": 75.00694444444444
+   }
+  },
+  {
+   "turbine": 2,
+   "target": 5,
+   "size": 5.0,
+   "start": 177120,
+   "stop": 203040,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 172.99305555555554,
+    "D": null,
+    "E": 107.33333333333333
+   }
+  },
+  {
+   "turbine": 2,
+   "target": 5,
+   "size": 10.0,
+   "start": 163728,
+   "stop": 189648,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 179.05555555555554,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 3,
+   "target": 6,
+   "size": 5.0,
+   "start": 256608,
+   "stop": 282528,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": 165.0
+   }
+  },
+  {
+   "turbine": 3,
+   "target": 6,
+   "size": 10.0,
+   "start": 158832,
+   "stop": 184752,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 95.93055555555556,
+    "D": 128.06944444444446,
+    "E": null
+   }
+  },
+  {
+   "turbine": 3,
+   "target": 3,
+   "size": 5.0,
+   "start": 313632,
+   "stop": 339552,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 3,
+   "target": 3,
+   "size": 10.0,
+   "start": 198864,
+   "stop": 224784,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 102.59027777777777,
+    "D": 125.79861111111111,
+    "E": 58.625
+   }
+  },
+  {
+   "turbine": 3,
+   "target": 12,
+   "size": 5.0,
+   "start": 205776,
+   "stop": 231696,
+   "days_to_catch": {
+    "A": null,
+    "B": 87.86111111111111,
+    "C": 88.18055555555556,
+    "D": 49.02777777777778,
+    "E": 72.78472222222223
+   }
+  },
+  {
+   "turbine": 3,
+   "target": 12,
+   "size": 10.0,
+   "start": 211392,
+   "stop": 237312,
+   "days_to_catch": {
+    "A": null,
+    "B": 48.861111111111114,
+    "C": 48.6875,
+    "D": 33.798611111111114,
+    "E": 34.03472222222222
+   }
+  },
+  {
+   "turbine": 3,
+   "target": 5,
+   "size": 5.0,
+   "start": 227808,
+   "stop": 253728,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 3,
+   "target": 5,
+   "size": 10.0,
+   "start": 221616,
+   "stop": 247536,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 131.99305555555554,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 4,
+   "target": 6,
+   "size": 5.0,
+   "start": 212400,
+   "stop": 238320,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 154.52083333333334,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 4,
+   "target": 6,
+   "size": 10.0,
+   "start": 314640,
+   "stop": 340560,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 85.40972222222223,
+    "D": 154.63888888888889,
+    "E": 100.60416666666667
+   }
+  },
+  {
+   "turbine": 4,
+   "target": 3,
+   "size": 5.0,
+   "start": 275040,
+   "stop": 300960,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 4,
+   "target": 3,
+   "size": 10.0,
+   "start": 272016,
+   "stop": 297936,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": 65.70138888888889,
+    "E": null
+   }
+  },
+  {
+   "turbine": 4,
+   "target": 12,
+   "size": 5.0,
+   "start": 252576,
+   "stop": 278496,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 54.27777777777778,
+    "D": 66.55555555555556,
+    "E": 66.46527777777777
+   }
+  },
+  {
+   "turbine": 4,
+   "target": 12,
+   "size": 10.0,
+   "start": 236160,
+   "stop": 262080,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 32.583333333333336,
+    "D": 67.27777777777777,
+    "E": 34.083333333333336
+   }
+  },
+  {
+   "turbine": 4,
+   "target": 5,
+   "size": 5.0,
+   "start": 176976,
+   "stop": 202896,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 4,
+   "target": 5,
+   "size": 10.0,
+   "start": 313200,
+   "stop": 339120,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": 164.8125,
+    "E": 136.66666666666666
+   }
+  },
+  {
+   "turbine": 5,
+   "target": 6,
+   "size": 5.0,
+   "start": 203328,
+   "stop": 229248,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 5,
+   "target": 6,
+   "size": 10.0,
+   "start": 150480,
+   "stop": 176400,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 169.74305555555554,
+    "D": null,
+    "E": 172.00694444444446
+   }
+  },
+  {
+   "turbine": 5,
+   "target": 3,
+   "size": 5.0,
+   "start": 282960,
+   "stop": 308880,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": 148.74305555555554,
+    "E": null
+   }
+  },
+  {
+   "turbine": 5,
+   "target": 3,
+   "size": 10.0,
+   "start": 138960,
+   "stop": 164880,
+   "days_to_catch": {
+    "A": 60.09027777777778,
+    "B": null,
+    "C": null,
+    "D": 60.05555555555556,
+    "E": null
+   }
+  },
+  {
+   "turbine": 5,
+   "target": 12,
+   "size": 5.0,
+   "start": 285552,
+   "stop": 311472,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 101.8125,
+    "D": 113.77777777777777,
+    "E": 90.82638888888889
+   }
+  },
+  {
+   "turbine": 5,
+   "target": 12,
+   "size": 10.0,
+   "start": 234000,
+   "stop": 259920,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 80.13194444444444,
+    "D": 79.40972222222223,
+    "E": 78.85416666666667
+   }
+  },
+  {
+   "turbine": 5,
+   "target": 5,
+   "size": 5.0,
+   "start": 129312,
+   "stop": 155232,
+   "days_to_catch": {
+    "A": 62.09027777777778,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 5,
+   "target": 5,
+   "size": 10.0,
+   "start": 114480,
+   "stop": 140400,
+   "days_to_catch": {
+    "A": 42.3125,
+    "B": null,
+    "C": 179.50694444444446,
+    "D": 179.5,
+    "E": null
+   }
+  },
+  {
+   "turbine": 6,
+   "target": 6,
+   "size": 5.0,
+   "start": 198720,
+   "stop": 224640,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 6,
+   "target": 6,
+   "size": 10.0,
+   "start": 112752,
+   "stop": 138672,
+   "days_to_catch": {
+    "A": 53.229166666666664,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 6,
+   "target": 3,
+   "size": 5.0,
+   "start": 134928,
+   "stop": 160848,
+   "days_to_catch": {
+    "A": 68.61805555555556,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 6,
+   "target": 3,
+   "size": 10.0,
+   "start": 213552,
+   "stop": 239472,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 6,
+   "target": 12,
+   "size": 5.0,
+   "start": 309312,
+   "stop": 335232,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 68.11111111111111,
+    "D": 102.96527777777777,
+    "E": 102.35416666666667
+   }
+  },
+  {
+   "turbine": 6,
+   "target": 12,
+   "size": 10.0,
+   "start": 203328,
+   "stop": 229248,
+   "days_to_catch": {
+    "A": null,
+    "B": 111.70833333333333,
+    "C": 56.458333333333336,
+    "D": null,
+    "E": 168.45138888888889
+   }
+  },
+  {
+   "turbine": 6,
+   "target": 5,
+   "size": 5.0,
+   "start": 275328,
+   "stop": 301248,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 6,
+   "target": 5,
+   "size": 10.0,
+   "start": 298080,
+   "stop": 324000,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 156.63888888888889,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 7,
+   "target": 6,
+   "size": 5.0,
+   "start": 278496,
+   "stop": 304416,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 7,
+   "target": 6,
+   "size": 10.0,
+   "start": 237600,
+   "stop": 263520,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 7,
+   "target": 3,
+   "size": 5.0,
+   "start": 198000,
+   "stop": 223920,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 7,
+   "target": 3,
+   "size": 10.0,
+   "start": 213408,
+   "stop": 239328,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 7,
+   "target": 12,
+   "size": 5.0,
+   "start": 161280,
+   "stop": 187200,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 111.54166666666667,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 7,
+   "target": 12,
+   "size": 10.0,
+   "start": 209664,
+   "stop": 235584,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 127.81944444444444,
+    "D": null,
+    "E": 127.75694444444444
+   }
+  },
+  {
+   "turbine": 7,
+   "target": 5,
+   "size": 5.0,
+   "start": 185040,
+   "stop": 210960,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 139.03472222222223,
+    "D": null,
+    "E": 139.04166666666666
+   }
+  },
+  {
+   "turbine": 7,
+   "target": 5,
+   "size": 10.0,
+   "start": 157248,
+   "stop": 183168,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 119.91666666666667,
+    "D": 119.82638888888889,
+    "E": null
+   }
+  },
+  {
+   "turbine": 8,
+   "target": 6,
+   "size": 5.0,
+   "start": 274320,
+   "stop": 300240,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 171.07638888888889,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 8,
+   "target": 6,
+   "size": 10.0,
+   "start": 107136,
+   "stop": 133056,
+   "days_to_catch": {
+    "A": 167.77777777777777,
+    "B": null,
+    "C": 155.84722222222223,
+    "D": 124.11805555555556,
+    "E": 94.25694444444444
+   }
+  },
+  {
+   "turbine": 8,
+   "target": 3,
+   "size": 5.0,
+   "start": 121680,
+   "stop": 147600,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": 149.04166666666666
+   }
+  },
+  {
+   "turbine": 8,
+   "target": 3,
+   "size": 10.0,
+   "start": 137952,
+   "stop": 163872,
+   "days_to_catch": {
+    "A": null,
+    "B": 124.18055555555556,
+    "C": 131.73611111111111,
+    "D": null,
+    "E": 131.72222222222223
+   }
+  },
+  {
+   "turbine": 8,
+   "target": 12,
+   "size": 5.0,
+   "start": 270144,
+   "stop": 296064,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 110.90277777777777,
+    "D": 100.63888888888889,
+    "E": 122.48611111111111
+   }
+  },
+  {
+   "turbine": 8,
+   "target": 12,
+   "size": 10.0,
+   "start": 222912,
+   "stop": 248832,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 51.75694444444444,
+    "D": 64.0,
+    "E": 44.6875
+   }
+  },
+  {
+   "turbine": 8,
+   "target": 5,
+   "size": 5.0,
+   "start": 255312,
+   "stop": 281232,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 8,
+   "target": 5,
+   "size": 10.0,
+   "start": 139392,
+   "stop": 165312,
+   "days_to_catch": {
+    "A": 27.5,
+    "B": 104.04166666666667,
+    "C": 50.44444444444444,
+    "D": null,
+    "E": 50.40277777777778
+   }
+  },
+  {
+   "turbine": 9,
+   "target": 6,
+   "size": 5.0,
+   "start": 256896,
+   "stop": 282816,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 9,
+   "target": 6,
+   "size": 10.0,
+   "start": 182880,
+   "stop": 208800,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 104.65277777777777,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 9,
+   "target": 3,
+   "size": 5.0,
+   "start": 208080,
+   "stop": 234000,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 9,
+   "target": 3,
+   "size": 10.0,
+   "start": 105984,
+   "stop": 131904,
+   "days_to_catch": {
+    "A": 106.16666666666667,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 9,
+   "target": 12,
+   "size": 5.0,
+   "start": 235152,
+   "stop": 261072,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 9,
+   "target": 12,
+   "size": 10.0,
+   "start": 279792,
+   "stop": 305712,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": 47.208333333333336,
+    "E": 37.423611111111114
+   }
+  },
+  {
+   "turbine": 9,
+   "target": 5,
+   "size": 5.0,
+   "start": 244800,
+   "stop": 270720,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 9,
+   "target": 5,
+   "size": 10.0,
+   "start": 137664,
+   "stop": 163584,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": 171.0
+   }
+  },
+  {
+   "turbine": 10,
+   "target": 6,
+   "size": 5.0,
+   "start": 217440,
+   "stop": 243360,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 148.91666666666666,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 10,
+   "target": 6,
+   "size": 10.0,
+   "start": 161424,
+   "stop": 187344,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 117.13194444444444,
+    "D": null,
+    "E": 146.08333333333334
+   }
+  },
+  {
+   "turbine": 10,
+   "target": 3,
+   "size": 5.0,
+   "start": 308160,
+   "stop": 334080,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 10,
+   "target": 3,
+   "size": 10.0,
+   "start": 290448,
+   "stop": 316368,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 10,
+   "target": 12,
+   "size": 5.0,
+   "start": 144432,
+   "stop": 170352,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 149.875,
+    "D": 116.34027777777777,
+    "E": 77.34722222222223
+   }
+  },
+  {
+   "turbine": 10,
+   "target": 12,
+   "size": 10.0,
+   "start": 212400,
+   "stop": 238320,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 177.52083333333334,
+    "D": 52.96527777777778,
+    "E": 52.50694444444444
+   }
+  },
+  {
+   "turbine": 10,
+   "target": 5,
+   "size": 5.0,
+   "start": 302832,
+   "stop": 328752,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 10,
+   "target": 5,
+   "size": 10.0,
+   "start": 283392,
+   "stop": 309312,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 11,
+   "target": 6,
+   "size": 5.0,
+   "start": 254160,
+   "stop": 280080,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 11,
+   "target": 6,
+   "size": 10.0,
+   "start": 239760,
+   "stop": 265680,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": 115.82638888888889
+   }
+  },
+  {
+   "turbine": 11,
+   "target": 3,
+   "size": 5.0,
+   "start": 114048,
+   "stop": 139968,
+   "days_to_catch": {
+    "A": 83.45138888888889,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 11,
+   "target": 3,
+   "size": 10.0,
+   "start": 261216,
+   "stop": 287136,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 11,
+   "target": 12,
+   "size": 5.0,
+   "start": 204768,
+   "stop": 230688,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": 160.0
+   }
+  },
+  {
+   "turbine": 11,
+   "target": 12,
+   "size": 10.0,
+   "start": 124416,
+   "stop": 150336,
+   "days_to_catch": {
+    "A": 111.6875,
+    "B": null,
+    "C": 75.25694444444444,
+    "D": 86.89583333333333,
+    "E": 61.645833333333336
+   }
+  },
+  {
+   "turbine": 11,
+   "target": 5,
+   "size": 5.0,
+   "start": 156672,
+   "stop": 182592,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 11,
+   "target": 5,
+   "size": 10.0,
+   "start": 219024,
+   "stop": 244944,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 170.64583333333334,
+    "D": 101.51388888888889,
+    "E": 141.24305555555554
+   }
+  },
+  {
+   "turbine": 12,
+   "target": 6,
+   "size": 5.0,
+   "start": 258048,
+   "stop": 283968,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": 111.39583333333333
+   }
+  },
+  {
+   "turbine": 12,
+   "target": 6,
+   "size": 10.0,
+   "start": 211968,
+   "stop": 237888,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 98.84722222222223,
+    "D": null,
+    "E": 98.77083333333333
+   }
+  },
+  {
+   "turbine": 12,
+   "target": 3,
+   "size": 5.0,
+   "start": 234144,
+   "stop": 260064,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 12,
+   "target": 3,
+   "size": 10.0,
+   "start": 288576,
+   "stop": 314496,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 157.90972222222223,
+    "D": 157.93055555555554,
+    "E": 157.84027777777777
+   }
+  },
+  {
+   "turbine": 12,
+   "target": 12,
+   "size": 5.0,
+   "start": 249552,
+   "stop": 275472,
+   "days_to_catch": {
+    "A": null,
+    "B": 82.5,
+    "C": 161.06944444444446,
+    "D": 87.13194444444444,
+    "E": 170.91666666666666
+   }
+  },
+  {
+   "turbine": 12,
+   "target": 12,
+   "size": 10.0,
+   "start": 181152,
+   "stop": 207072,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 89.55555555555556,
+    "D": 43.291666666666664,
+    "E": 36.78472222222222
+   }
+  },
+  {
+   "turbine": 12,
+   "target": 5,
+   "size": 5.0,
+   "start": 240480,
+   "stop": 266400,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 12,
+   "target": 5,
+   "size": 10.0,
+   "start": 230976,
+   "stop": 256896,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": 159.07638888888889,
+    "E": 155.91666666666666
+   }
+  },
+  {
+   "turbine": 13,
+   "target": 6,
+   "size": 5.0,
+   "start": 128016,
+   "stop": 153936,
+   "days_to_catch": {
+    "A": 59.645833333333336,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 13,
+   "target": 6,
+   "size": 10.0,
+   "start": 117648,
+   "stop": 143568,
+   "days_to_catch": {
+    "A": 34.78472222222222,
+    "B": null,
+    "C": 95.93055555555556,
+    "D": 150.08333333333334,
+    "E": null
+   }
+  },
+  {
+   "turbine": 13,
+   "target": 3,
+   "size": 5.0,
+   "start": 244080,
+   "stop": 270000,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 13,
+   "target": 3,
+   "size": 10.0,
+   "start": 186768,
+   "stop": 212688,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 133.875,
+    "D": 174.39583333333334,
+    "E": null
+   }
+  },
+  {
+   "turbine": 13,
+   "target": 12,
+   "size": 5.0,
+   "start": 231120,
+   "stop": 257040,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 28.65972222222222,
+    "D": 116.13888888888889,
+    "E": 71.08333333333333
+   }
+  },
+  {
+   "turbine": 13,
+   "target": 12,
+   "size": 10.0,
+   "start": 173088,
+   "stop": 199008,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": 25.07638888888889,
+    "D": 31.01388888888889,
+    "E": 89.64583333333333
+   }
+  },
+  {
+   "turbine": 13,
+   "target": 5,
+   "size": 5.0,
+   "start": 152640,
+   "stop": 178560,
+   "days_to_catch": {
+    "A": null,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  },
+  {
+   "turbine": 13,
+   "target": 5,
+   "size": 10.0,
+   "start": 136800,
+   "stop": 162720,
+   "days_to_catch": {
+    "A": 27.75,
+    "B": null,
+    "C": null,
+    "D": null,
+    "E": null
+   }
+  }
+ ],
+ "run_id": "hot-v2-20261222T175206Z",
+ "git_sha": "e4bd06bd004c53c3c644775c978948839999416b",
+ "git_dirty": false,
+ "turbines": [
+  "T01",
+  "T02",
+  "T04",
+  "T05",
+  "T07",
+  "T08",
+  "T10",
+  "T11",
+  "T13",
+  "T14",
+  "T16",
+  "T17",
+  "T19",
+  "T20"
+ ],
+ "component_stops": 133
+}
