@@ -1,4 +1,4 @@
-"""`evals validate | layered | graph | exam | recalibrate | seeds | compare-scores | copilot*`."""
+"""The `evals` commands: Phase 3 runs, exams, studies and the copilot suite."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from grid_copilot.prompting import load_prompts
 from grid_copilot.tools import StaticAlertsReader, load_eval_reports
 from grid_model.train import git_state
 
+from grid_evals.autoencoder import ChallengerPlan, run_challenger_validation
 from grid_evals.copilot_golden import GoldenCase, build_golden, load_golden, write_golden
 from grid_evals.copilot_redteam import (
     InjectionCase,
@@ -68,6 +69,23 @@ def graph(plan: Path, out: Path = RUNS) -> None:
     _logging()
     path = run_graph_validation(load_plan(plan, GraphPlan), resolve(out))
     typer.echo(f"report: {path / 'report.md'}\nfrozen: {path / 'frozen.json'}")
+
+
+@app.command()
+def challenger(plan: Path, out: Path = RUNS) -> None:
+    """ADR 0025: choose the challenger's version and line on validation, freeze, compare once with PCA."""
+    _logging()
+    path = run_challenger_validation(load_plan(plan, ChallengerPlan), resolve(out))
+    typer.echo(f"report: {path / 'report.md'}\nfrozen: {path / 'frozen.json'}")
+
+
+@app.command("challenger-seeds")
+def challenger_seeds(plan: Path, frozen: Path, seed: list[int] = [7, 8, 9], out: Path = RUNS) -> None:  # noqa: B006
+    """ADR 0025 item 6: retrain the declared challenger per seed and score it on validation only."""
+    _logging()
+    f = Frozen.model_validate_json(resolve(frozen).read_text())
+    path = seed_study(load_plan(plan, ChallengerPlan), f, seed, resolve(out), detector=f.best_fusion)
+    typer.echo(f"seeds: {path / 'seeds.json'}")
 
 
 @app.command()

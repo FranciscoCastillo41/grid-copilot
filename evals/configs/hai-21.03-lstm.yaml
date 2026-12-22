@@ -1,0 +1,30 @@
+# ADR 0025: four LSTM autoencoder versions; the best on validation is the declared challenger. PCA copied verbatim.
+# Held-out 21.03 is read for the fourth time (ADR 0013, 0015 and 0016 read it), after freezing, and is labelled so.
+name: hai-21.03-lstm
+dataset_version: "21.03"
+data_root: data/processed/hai/21.03
+detectors:
+  pca: model/configs/pca.yaml
+  lstm_ae_small_worst_tag: model/configs/lstm_ae_small_worst_tag.yaml
+  lstm_ae_small_window_mean: model/configs/lstm_ae_small_window_mean.yaml
+  lstm_ae_large_worst_tag: model/configs/lstm_ae_large_worst_tag.yaml
+  lstm_ae_large_window_mean: model/configs/lstm_ae_large_window_mean.yaml
+challengers:
+  - lstm_ae_small_worst_tag
+  - lstm_ae_small_window_mean
+  - lstm_ae_large_worst_tag
+  - lstm_ae_large_window_mean
+reference_frozen: evals/frozen/hai-21.03.json
+validation_splits: [test2, test4]
+heldout_splits: [test1, test3, test5]
+bootstrap_resamples: 2000
+grid:
+  k_min: 0.25
+  k_max: 8.0
+  k_steps: 64
+protocol: "ADR 0025"
+heldout_label: "heldout (fourth look)"
+loose:
+  quantile: 0.995
+  window_s: 60
+  smooth_s: 10

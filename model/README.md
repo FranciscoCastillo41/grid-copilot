@@ -12,8 +12,9 @@ Decision and results: [ADR 0006](../docs/adr/0006-phase2-detectors-and-threshold
 | PCA | `models/pca.py` | Reconstruct all tags from the principal components that explain 99% of variance; score the worst tag's miss. |
 | Isolation Forest | `models/iforest.py` | How easily one second is isolated from normal seconds. |
 | 1D-CNN (primary) | `models/cnn.py` | Causal dilated CNN forecasts every tag one second ahead from the last 60 s of all tags; score the worst tag's miss. |
+| LSTM autoencoder | `models/lstm_ae.py` | Squeeze the last 60 s of all tags through a small bottleneck and rebuild them; score how badly the rebuild misses ([ADR 0025](../docs/adr/0025-lstm-autoencoder-challenger.md)). |
 
-All four share one pipeline (`train.py`):
+All of them share one pipeline (`train.py`):
 
 1. Read `sensor_frame.v1` splits from `data/processed/hai/<version>/` through the shared `sensor_frame` package
    (`contracts/python`), which refuses any split whose manifest is missing, has the wrong contract or dataset

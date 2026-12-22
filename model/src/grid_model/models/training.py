@@ -1,4 +1,4 @@
-"""The neural forecasters' shared training loop: seeded mini-batches, Adam, early stopping on validation."""
+"""The neural detectors' shared training loop: seeded mini-batches, Adam, early stopping on validation."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from collections.abc import Callable
 import torch
 from torch import nn
 
-from grid_model.config import CNNConfig, GraphConfig
+from grid_model.config import CNNConfig, GraphConfig, LSTMAutoencoderConfig
 
 log = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ def set_reproducible(threads: int, seed: int) -> None:
 
 def fit_early_stopping(
     net: nn.Module,
-    config: CNNConfig | GraphConfig,
+    config: CNNConfig | GraphConfig | LSTMAutoencoderConfig,
     seed: int,
     rows: int,
     batch_loss: Callable[[torch.Tensor], torch.Tensor],

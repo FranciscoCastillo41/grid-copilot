@@ -13,8 +13,6 @@ READMEs describe what exists and link here for what does not.
 3. **Test on real machines**: [wind turbine data](#real-machine-test).
 4. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
 
-Alongside: an LSTM autoencoder challenger to PCA (pre-registered in its own ADR before any result).
-
 Copilot red team (ADR 0023) follow-ups: build the escalation and checks from structured fields instead of word lists
 (blind round 2 still gets 51 of 155 attacks past the checker), add a second-model safety review once a key exists,
 then write and publish blind round 3.

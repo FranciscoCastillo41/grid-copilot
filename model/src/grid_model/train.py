@@ -27,6 +27,7 @@ from grid_model.models.cnn import CNNDetector
 from grid_model.models.drift import DriftDetector
 from grid_model.models.graph import GraphDetector
 from grid_model.models.iforest import IForestDetector
+from grid_model.models.lstm_ae import LSTMAutoencoderDetector
 from grid_model.models.pca import PCADetector
 from grid_model.models.physics import PhysicsDetector
 from grid_model.models.subsystem import SubsystemDetector
@@ -66,6 +67,8 @@ def build_detector(config: RunConfig, tags: list[str]) -> Detector:
             return DriftDetector(m, config.seed, tags)
         case "graph":
             return GraphDetector(m, config.seed, tags)
+        case "lstm_ae":
+            return LSTMAutoencoderDetector(m, config.seed, len(tags))
 
 
 class GitState(TypedDict):

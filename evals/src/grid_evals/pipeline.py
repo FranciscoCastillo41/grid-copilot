@@ -26,7 +26,17 @@ from sensor_frame import open_split
 from grid_evals import calibrate as cal
 from grid_evals.drift import noise_sensitivity
 from grid_evals.events import PROCESSES, IntArray, Track
-from grid_evals.fusion import TRIPWIRE, Anchors, Blend, Rule, alarm, blend_anchor, compute_anchors, rule_score
+from grid_evals.fusion import (
+    CONFIRM,
+    TRIPWIRE,
+    Anchors,
+    Blend,
+    Rule,
+    alarm,
+    blend_anchor,
+    compute_anchors,
+    rule_score,
+)
 from grid_evals.metrics import Summary, ci_overlap, paired, summarise
 from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, file_sha256, resolve
 from grid_evals.report import render_markdown
@@ -353,8 +363,10 @@ def check_same_hyperparameters(exam: dict[str, Path], reference: dict[str, Path]
             )
 
 
-def seed_study(plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root: Path) -> Path:
-    """Retrain the CNN with each seed; score the frozen CNN rule and the Phase 2 point (k = 1) on validation.
+def seed_study(
+    plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root: Path, detector: str = CONFIRM
+) -> Path:
+    """Retrain `detector` with each seed; score its frozen rule and the Phase 2 point (k = 1) on validation.
 
     Reads only train and validation data, so it can run at any time without touching held-out or exam labels.
     """
@@ -362,23 +374,24 @@ def seed_study(plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root:
 
     out = out_root / stamp(f"{plan.name}-seeds", datetime.now(UTC))
     out.mkdir(parents=True, exist_ok=False)
-    base = load_config(resolve(plan.detectors[CONFIRM_NAME]))
+    base = load_config(resolve(plan.detectors[detector]))
+    source = {"detector": detector, "params_sha256": frozen.params_sha256(), **git_state()}
     rows: list[dict[str, object]] = []
     for seed in seeds:
         config = base.model_copy(update={"seed": seed})
         p = fit_pipeline(config)
         fitted = Fitted(
-            {CONFIRM_NAME: p},
+            {detector: p},
             [
-                Track(s.split, s.timestamps, {CONFIRM_NAME: sc})
+                Track(s.split, s.timestamps, {detector: sc})
                 for s, sc in zip(p.val_segments, p.val_scores, strict=True)
             ],
             compute_anchors(
                 [
-                    Track(s.split, s.timestamps, {CONFIRM_NAME: sc})
+                    Track(s.split, s.timestamps, {detector: sc})
                     for s, sc in zip(p.val_segments, p.val_scores, strict=True)
                 ],
-                {CONFIRM_NAME: p.threshold},
+                {detector: p.threshold},
             ),
         )
         val = read_labels(
@@ -386,8 +399,8 @@ def seed_study(plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root:
             plan.dataset_version,
             score_splits(fitted, plan.data_root, plan.dataset_version, plan.validation_splits),
         )
-        frozen_k = frozen.choices[CONFIRM_NAME].rule
-        for label, rule in (("phase2 k=1", Single(detector=CONFIRM_NAME, k=1.0)), ("frozen", frozen_k)):
+        frozen_k = frozen.choices[detector].rule
+        for label, rule in (("phase2 k=1", Single(detector=detector, k=1.0)), ("frozen", frozen_k)):
             s = summarise_all(
                 {
                     label: cal.Choice(
@@ -405,6 +418,7 @@ def seed_study(plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root:
             )[label]
             rows.append(
                 {
+                    **source,
                     "seed": seed,
                     "point": label,
                     "anchor": p.threshold,
@@ -418,6 +432,3 @@ def seed_study(plan: ValidationPlan, frozen: Frozen, seeds: list[int], out_root:
             log.info("seed=%d %s %s", seed, label, rows[-1])
     (out / "seeds.json").write_text(json.dumps(rows, indent=2) + "\n")
     return out
-
-
-CONFIRM_NAME = "cnn"
