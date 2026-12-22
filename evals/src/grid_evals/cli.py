@@ -18,6 +18,7 @@ from grid_copilot.tools import StaticAlertsReader, load_eval_reports
 from grid_model.train import git_state
 
 from grid_evals.autoencoder import ChallengerPlan, run_challenger_validation
+from grid_evals.care import CarePlan, run_care
 from grid_evals.copilot_golden import GoldenCase, build_golden, load_golden, write_golden
 from grid_evals.copilot_redteam import (
     InjectionCase,
@@ -93,6 +94,14 @@ def exam(plan: Path, out: Path = RUNS) -> None:
     """The final exam: retrain on the new version, apply frozen.json, read exam labels once."""
     _logging()
     path = run_exam(load_plan(plan, ExamPlan), resolve(out))
+    typer.echo(f"report: {path / 'report.md'}")
+
+
+@app.command()
+def care(plan: Path, out: Path = RUNS) -> None:
+    """ADR 0026: real wind turbines. Choose the line on farm A, freeze, read farms B and C once."""
+    _logging()
+    path = run_care(CarePlan.model_validate(yaml.safe_load(plan.read_text())), resolve(out))
     typer.echo(f"report: {path / 'report.md'}")
 
 

@@ -12,6 +12,7 @@ just eval-validate     # 21.03: fit, calibrate on test2+test4, freeze, score hel
 just eval-seeds        # CNN drift study: 5 seeds, validation only (~1 h)
 just eval-lstm         # ADR 0025: four LSTM autoencoder versions vs PCA on 21.03 (~1.5 h on 4 CPU cores)
 just eval-lstm-seeds   # its declared version with other seeds, validation only (~20 min a seed)
+just fetch-care && just eval-care  # ADR 0026, ONCE: real wind turbines (5.5 GB download), needs no HAI data
 just final-exam        # ONCE, on the Mac: fetch + ingest 23.05, retrain, apply evals/frozen/hai-21.03.json
 just eval-recal        # ADR 0012 follow-up, NOT the exam: per-site recalibration on 23.05 (Mac, after the exam)
 uv run evals compare-scores <run A> <run B>   # Phase 2 runs of one config on two machines
@@ -36,6 +37,7 @@ the lock together.
 | `fusion.py` | Single, cascade, AND, blend; causal; lines relative to label-free train-tail anchors |
 | `calibrate.py` | Max validation eTaPR F1 under 1 FA/day with a ±1-grid-step knife-edge guard |
 | `pipeline.py` | `run_validation` (freeze before held-out labels), `run_exam` (lock before exam labels), seed study |
+| `care_data.py`, `care.py` | ADR 0026: real wind turbines (CARE to Compare): one model per turbine-year, line chosen on farm A, farms B and C read once |
 | `drift.py` | Score-noise sensitivity, Phase 2 score-file comparison |
 | `copilot_golden.py` | ADR 0019: 60 synthetic incidents with known causes (15 each: sensor fault, process upset, possible attack, unknown), patterned on HAI |
 | `copilot_redteam.py` | ADR 0023: red team: tampered explanations against the checker, planted instructions against the whole copilot; generated corpus plus blind held-out rounds; results in `results/redteam/` |

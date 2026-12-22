@@ -234,6 +234,16 @@ eval-lstm-seeds:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals challenger-seeds configs/hai-21.03-lstm.yaml evals/frozen/hai-21.03-lstm.json
 
+# ADR 0026: download the real wind turbine data (CARE to Compare v6, 5.5 GB) into data/raw/care (gitignored).
+fetch-care:
+    scripts/fetch-care.sh
+
+# ADR 0026: real wind turbines, run ONCE. Chooses the alarm line on farm A, freezes it, then reads farms B and C.
+# Needs `just fetch-care`. Refuses a dirty tree or a second run.
+eval-care:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    cd evals && uv run evals care configs/care-v6.yaml
+
 # ADR 0016 item 5: the graph detector's final exam on HAI 20.07 (never read by this project), run ONCE and only
 # after Francisco says go. Fetches 20.07 (plain git), ingests it, retrains pca and graph, applies the committed
 # frozen parameters, reads exam labels once. Refuses to run on a dirty tree or a second time.
