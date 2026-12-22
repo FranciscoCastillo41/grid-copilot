@@ -19,7 +19,7 @@ from grid_evals.autoencoder import (
     run_challenger_validation,
 )
 from grid_evals.events import Track
-from grid_evals.pipeline import seed_study
+from grid_evals.pipeline import epochs_run, seed_study
 from grid_evals.plan import Frozen, resolve
 
 T = datetime(2026, 1, 1, tzinfo=UTC)
@@ -120,3 +120,8 @@ def test_run_declares_the_best_version_and_freezes_before_heldout(
         run_challenger_validation(
             ChallengerPlan.model_validate(raw | {"challengers": ["nope"]}), runs, started=T
         )
+
+
+def test_epochs_are_counted_per_network_when_there_are_several() -> None:
+    assert epochs_run({"history": [{}, {}]}) == 2
+    assert epochs_run({"models": {"a": {"history": [{}]}, "b": {"history": [{}, {}]}}}) == {"a": 1, "b": 2}

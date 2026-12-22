@@ -164,6 +164,9 @@ class ControlLoop(_Strict):
         min_length=1, description="Commands to the valves or pump, and their positions"
     )
     feed_forward: list[str] = Field(default_factory=list, description="Other drivers of the process")
+    controller_feed_forward: list[str] = Field(
+        default_factory=list, description="Disturbances the controller itself is told about"
+    )
 
 
 class LoopNetworkConfig(_Strict):

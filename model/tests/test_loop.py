@@ -67,6 +67,32 @@ def test_a_false_level_reading_raises_the_score(detector: LoopDetector) -> None:
     assert np.nanmax(detector.score(spoofed)[300:310]) > 3 * np.nanmax(detector.score(x)[300:310])
 
 
+def test_a_false_command_raises_the_controller_residual(detector: LoopDetector) -> None:
+    x = tank(600, 6)
+    forged = x.copy()
+    forged[300:400, TAGS.index("CO")] += 1.0
+    controller = 0  # the first column is the controller model's
+    usual = np.nanmax(np.abs(detector.residual(x)[300:310, controller]))
+    assert np.nanmax(np.abs(detector.residual(forged)[300:310, controller])) > 3 * usual
+
+
+def test_a_constant_shift_since_the_fit_data_does_not_drown_the_other_signals() -> None:
+    def shifted(n: int, seed: int) -> FloatArray:
+        x = tank(n, seed)
+        x[:, TAGS.index("CO")] += 5.0
+        return x
+
+    d = LoopDetector(config(False, False), 7, TAGS)
+    d.fit([tank(3000, 1)], [shifted(1000, 2)])
+    assert np.nanmedian(d.score(shifted(600, 3))) < 3
+
+
+def test_a_segment_shorter_than_the_window_is_skipped_in_training() -> None:
+    d = LoopDetector(config(True, True), 7, TAGS)
+    d.fit([tank(500, 1), tank(WINDOW, 3)], [tank(300, 2)])
+    assert np.isfinite(d.score(tank(100, 4))[WINDOW:]).all()
+
+
 def test_without_its_own_past_a_lasting_false_reading_stays_visible() -> None:
     x = tank(600, 6)
     x[300:500, TAGS.index("PV")] += 1.0
@@ -91,6 +117,12 @@ def test_links_use_only_the_loops_own_signals() -> None:
     assert (plant.targets, plant.history, plant.current) == ([1], [2, 3, 1], [2, 3])
     controller, plant = links(LOOP, TAGS, own_history=False)
     assert (controller.history, plant.history) == ([0, 1], [2, 3])
+
+
+def test_controller_feed_forward_reaches_only_the_controller() -> None:
+    told = LOOP.model_copy(update={"feed_forward": [], "controller_feed_forward": ["FF"]})
+    controller, plant = links(told, TAGS, own_history=False)
+    assert (controller.current, plant.current) == ([0, 1, 3], [2])
 
 
 def test_missing_tags_drop_a_setpoint_or_skip_the_loop() -> None:

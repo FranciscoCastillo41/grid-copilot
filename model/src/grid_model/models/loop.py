@@ -45,7 +45,7 @@ def links(loop: ControlLoop, tags: list[str], own_history: bool) -> list[Link]:
     setpoints, process, outputs = columns(loop.setpoints), columns([loop.process]), columns(loop.outputs)
     if not process or not outputs:
         return []
-    asked = setpoints + process
+    asked = setpoints + process + columns(loop.controller_feed_forward)
     drivers = outputs + columns(loop.feed_forward)
     return [
         Link(f"{loop.name} controller", outputs, asked + (outputs if own_history else []), asked),
@@ -110,6 +110,7 @@ class NeuralLink:
         self.history: list[dict[str, float]] = []
 
     def _pairs(self, segments: list[FloatArray]) -> tuple[torch.Tensor, torch.Tensor]:
+        segments = [s for s in segments if s.shape[0] > self.window]
         rows = [window_ends(s.shape[0], self.window, self.config.train_stride) for s in segments]
         x = [
             features(s, self.link, r, self.window).astype(np.float32)
@@ -165,6 +166,7 @@ class LoopDetector:
         ]
         if not self.models:
             raise ValueError("no control loop has both its measured variable and an output among the tags")
+        self.offset: FloatArray | None = None
         self.scale: FloatArray | None = None
 
     def residual(self, values: FloatArray) -> FloatArray:
@@ -182,12 +184,15 @@ class LoopDetector:
     def fit(self, fit: list[FloatArray], val: list[FloatArray]) -> None:
         for model in self.models:
             model.fit(fit, val)
-        self.scale = per_tag_scale([self.residual(v) for v in val])
+        residuals = [self.residual(v) for v in val]
+        # Without its own past a prediction can sit a constant distance off. That is not an anomaly.
+        self.offset = np.nanmean(np.concatenate(residuals), axis=0)
+        self.scale = per_tag_scale(residuals)
 
     def score(self, values: FloatArray) -> FloatArray:
-        if self.scale is None:
+        if self.offset is None or self.scale is None:
             raise RuntimeError("fit before score")
-        return max_normalised_residual(self.residual(values), self.scale)
+        return max_normalised_residual(self.residual(values) - self.offset, self.scale)
 
     def describe(self) -> dict[str, object]:
         parts = {model.link.name: model.describe() for model in self.models}

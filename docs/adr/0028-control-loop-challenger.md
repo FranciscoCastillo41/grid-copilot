@@ -5,6 +5,11 @@
 Written and committed before any score of the model it describes was computed on a labelled file. The git history of
 this file is the proof: every commit that adds a result comes after it.
 
+**Amended before any result (2026-12-22).** Code review ran while the first run was still fitting. I stopped that run
+during its fifth and last fit, before it opened a labelled file; it wrote nothing. Four changes, each from training data or
+the manual: errors are centred on their train-tail mean; the idle valve PCV02 is left out; the level controller sees
+FCV03D; the temperature loop is split into its two nested loops.
+
 **Context:** PCA is the champion (held-out 21.03 eTaPR F1 0.743, 21/25 attacks, 0.36 false alarms/day) but fell to
 28/58 attacks on 22.04 and 13/52 on 23.05. It learns how all sensors move together. A 2026 preprint,
 [LoopRes](https://www.researchsquare.com/article/rs-11601690/v1), instead models each documented control loop and reports
@@ -18,11 +23,16 @@ make it command. This is our own implementation of the idea, not a reproduction.
 1. **Model `loop` (`model/src/grid_model/models/loop.py`).** Two models per loop. The *controller* model predicts the commands and
    valve positions from the last 60 s of setpoint and measured variable and their current values. The *plant* model
    predicts the measured variable from the last 60 s of commands, positions and feed-forward signals and their current
-   values. Score = the worst predicted signal's error in units of its train-tail spread, smoothed over 10 s as for
-   every other detector.
+   values. Score = the worst predicted signal's error, minus its train-tail mean and in units of its train-tail
+   spread, smoothed over 10 s as for every other detector.
 2. **Six loops,** with roles from the HAI manual's control-loop chapter and tag table: pressure, level, flow and
    temperature on the boiler, turbine speed, and water-treatment level. The list is in the configs. The seventh, cooling, has no
-   tags in 21.03. Tags outside the loops are not watched, so attacks there will be missed.
+   tags in 21.03. Temperature is a cascade in the manual, so it is modelled as two: temperature to flow setpoint, and flow
+   setpoint to valves with FT02 as the measured flow. The level controller is told the outflow command FCV03D, as in
+   the manual. `P2_HILout` and `P2_CO_rpm` are not in the manual; their roles are inferred from training data.
+   Tags outside the loops are not watched, so attacks there will be missed. That includes the pressure valve PCV02: its
+   command is constant in training, and its position gauge shifts by over 40 standard deviations between training files, so
+   without own history it alone set the score.
 3. **Four versions, all declared here:** two forms by two inputs.
    - *Form:* `linear`, ridge regression with penalty 1e-4 per row on normalised tags, fitted on every training second;
      `neural`, two hidden layers of 128, Adam 1e-3, batch 512, at most 10 epochs, patience 2 on train-tail loss, every
