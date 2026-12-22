@@ -34,14 +34,14 @@ Tested on HAI, a public dataset from a power-plant testbed with staged attacks. 
 The exams are later versions of the testbed, each scored once with the rules already fixed. We plan on the two
 exams together: {{exam_caught}} of {{exam_attacks}} caught ({{exam_catch}}) and {{exam_fa}} false alarms a day.
 A catch means an alarm at any
-point during the attack; stricter scores are in the [appendix](appendix.md#stricter-detector-scores). Explanation quality is **not measured yet**: the test set of incidents is built, the first real-model run is pending.
+point during the attack; stricter scores are in the [appendix](appendix.md#stricter-detector-scores). Explanations are **not ready for operators**: on 60 made-up alarms with known causes, the copilot explained 36, got 28 of those causes right, and showed the raw alert for the other 24 (run `copilot-anthropic-20261222T223002Z`).
 
 ## 4. What it costs to run
 
 {{cost_table}}
 
 That is {{plant_run_month}} a month for one plant and {{fleet_run_month}} for the fleet. People are most of it. The
-language model costs about {{llm_cents}} cents per alert (an estimate), or {{llm_fleet_month}} a month for the fleet.
+language model costs about {{llm_cents}} cents per alert (measured on 60 test alarms), or {{llm_fleet_month}} a month for the fleet.
 
 ## 5. What it is worth
 

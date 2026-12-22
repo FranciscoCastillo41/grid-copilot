@@ -6,8 +6,8 @@ READMEs describe what exists and link here for what does not.
 
 ## In order
 
-1. **Real explanations in the [public replay](https://franciscocastillo41.github.io/grid-copilot/)** (ADR 0023): replace its examples with a
-   real model's once that run exists.
+1. **Real explanations in the [public replay](https://franciscocastillo41.github.io/grid-copilot/)** (ADR 0023): replace its examples with the
+   real model's ([run 2](../evals/results/copilot/README.md)) once it passes its gate.
 2. **Twenty trends at once inside the chart budget** (07-dashboard.md): the last open part of the
    [dashboard spec](design/operator-dashboard.md#8-build-order). No screen draws more than four yet.
 3. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
@@ -16,9 +16,10 @@ Copilot red team (ADR 0023) follow-ups: build the escalation and checks from str
 (blind round 2 still gets 51 of 155 attacks past the checker), add a second-model safety review once a key exists,
 then write and publish blind round 3.
 
-**Waiting on a model API key:** the first real copilot run (`just eval-copilot`) and the red team on a real model
-(`just eval-copilot-redteam --config ...`), then 20 hand-graded explanations to
-calibrate the judge, then measured cost and explanation quality in `business/`. After that, feedback from field engineers.
+**Copilot on real models:** it [fails its gate](../evals/results/copilot/README.md) with 40% fallbacks. Next, on new
+alarms rather than the 60: stop the checker from rejecting harmless wording ("three tags", "PCV01", "µm"), catch a setpoint
+that moves without demand, and get p90 under 15 s. Then calibrate the judge on 20 hand-graded explanations.
+After that, feedback from field engineers.
 
 ## 3 AM drills
 
