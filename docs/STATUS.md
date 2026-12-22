@@ -6,7 +6,7 @@ session hook loads only the first 25. No part has passed its full Definition of 
 | Part | State (2026-12-22) | Evidence |
 |---|---|---|
 | 1 Data pipeline | Built; `hai-replay` open | `ingest/README.md`, ADR 0002–0005, 0008 |
-| 2 Models | PCA is champion; CNN, layered votes and graph detector did not beat it. An LSTM autoencoder tied it on 21.03 in one run, but fails with other seeds. A control-loop detector did not beat it either. No ONNX export yet | `model/README.md`, ADR 0006, 0013, 0015, 0016, 0025, 0028 |
+| 2 Models | **Control checks (20 expected values from the plant's documented loops) beat PCA** on 23.05: 34/52 attacks against 13, 0.63 false alarms a day against 2.22, right loop named every time. Blind to cooling and heating attacks (0 of 15). The alert service still runs PCA. CNN, votes, graph, LSTM and the first loop model did not beat PCA | `model/README.md`, ADR 0029; 0006, 0013, 0015, 0016, 0025, 0028 |
 | 3 Evals | Harness and exams done; CI regression gate open | ADR 0009, 0012, table below |
 | Real machines | Wind turbines. The HAI detector does not separate faulty from healthy ones (73 datasets: alarms before 27/33 faults, on 27/40 healthy). Comparing each turbine with its siblings cuts healthy time in alarm from 39% to 3% over 4.5 years and catches 55/112 faults we added; no sign yet that it warns of real stops | `evals/results/care-v6.md`, `evals/results/hot-v2.md`, ADR 0026, 0027 |
 | 4 Serving | Go alert service built; matches Python on all five 21.03 test files; `docker compose up` run on the Mac; serves recent readings for charts | `serve/PARITY.md`, `serve/BENCHMARKS.md`, ADR 0011, 0018, 0024 |
@@ -14,11 +14,11 @@ session hook loads only the first 25. No part has passed its full Definition of 
 | 6 Business case | Generated from the eval reports; the base case loses money, break-even points named | `business/`, ADR 0021 |
 | Dashboard | Alarm feed, incident, copilot panel, similar incidents, verdict, resolve, trend charts, a view of any one tag, the plant diagram, shift handover and the [public replay](https://franciscocastillo41.github.io/grid-copilot/) built | `docs/design/operator-dashboard.md`, ADR 0020, 0023 |
 
-| PCA champion, frozen on 21.03 | Attacks caught | False alarms/day | eTaPR F1 |
-|---|---|---|---|
-| HAI 21.03 held-out | 21/25 | 0.36 | 0.743 |
-| HAI 22.04 exam (spent) | 28/58 | 1.98 | 0.499 |
-| HAI 23.05 exam (spent) | 13/52 | 2.22 | 0.221 |
+| Attacks caught · false alarms/day · eTaPR F1 | PCA, frozen on 21.03 | Control checks |
+|---|---|---|
+| HAI 21.03 held-out | 21/25 · 0.36 · 0.743 | development data |
+| HAI 22.04 (spent) | 28/58 · 1.98 · 0.499 | development data |
+| HAI 23.05 (spent) | 13/52 · 2.22 · 0.221 | 34/52 · 0.63 · 0.693 |
 
 Scorecards: `docs/phase3-scorecard.md`, `docs/layered-scorecard.md`. HAI 20.07 is the last unread release: do not run
-`just graph-exam` or read its labels until a model beats PCA on 21.03.
+`just graph-exam` or read its labels without the owner's go-ahead.

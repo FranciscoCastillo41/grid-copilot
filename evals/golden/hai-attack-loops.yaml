@@ -1,0 +1,167 @@
+# ADR 0029: which control loops each attack tampered with, in time order, from the attack tables of the HAI technical
+# manual (icsdataset/hai, hai_dataset_technical_details.pdf). P2-TC attacks change the turbine's trip limits and show as P2-SC.
+# Where the 22.04 table's scenario and point disagree (A301 to A305), the scenario's loop is used.
+"21.03":
+  - [P1-PC]  # 1
+  - [P1-FC]  # 2
+  - [P1-LC]  # 3
+  - [P2-SC]  # 4
+  - [P2-SC]  # 5
+  - [P2-SC]  # 6
+  - [P1-PC]  # 7
+  - [P1-LC]  # 8
+  - [P1-FC]  # 9
+  - [P1-PC]  # 10
+  - [P1-FC]  # 11
+  - [P2-SC]  # 12
+  - [P1-LC]  # 13
+  - [P1-LC]  # 14
+  - [P1-PC]  # 15
+  - [P2-SC]  # 16
+  - [P2-SC]  # 17
+  - [P1-LC]  # 18
+  - [P1-PC]  # 19
+  - [P2-SC]  # 20
+  - [P1-FC]  # 21
+  - [P2-SC]  # 22
+  - [P1-FC]  # 23
+  - [P3-LC]  # 24
+  - [P3-LC]  # 25
+  - [P1-LC, P1-FC]  # 26
+  - [P1-PC, P1-FC]  # 27
+  - [P1-PC, P1-LC]  # 28
+  - [P2-SC]  # 29
+  - [P2-SC]  # 30
+  - [P1-PC, P2-SC]  # 31
+  - [P1-FC, P2-SC]  # 32
+  - [P1-LC, P2-SC]  # 33
+  - [P1-PC, P1-LC]  # 34
+  - [P1-FC, P3-LC]  # 35
+  - [P1-LC, P3-LC]  # 36
+  - [P2-SC, P1-LC]  # 37
+  - [P2-SC, P3-LC]  # 38
+  - [P1-PC, P2-SC]  # 39
+  - [P1-FC, P2-SC]  # 40
+  - [P1-LC, P2-SC]  # 41
+  - [P1-FC, P3-LC]  # 42
+  - [P1-LC, P2-SC]  # 43
+  - [P2-SC, P3-LC]  # 44
+  - [P2-SC]  # 45
+  - [P1-FC, P1-LC]  # 46
+  - [P1-PC]  # 47
+  - [P1-LC]  # 48
+  - [P2-SC, P3-LC]  # 49
+  - [P1-FC]  # 50
+"22.04":
+  - [P1-PC]  # A101
+  - [P1-LC]  # A102
+  - [P1-FC]  # A103
+  - [P3-LC]  # A104
+  - [P1-LC]  # A105
+  - [P1-CC]  # A106
+  - [P1-TC]  # A107
+  - [P1-PC]  # A201
+  - [P1-FC]  # A202
+  - [P2-SC]  # A203
+  - [P1-PC, P2-SC]  # A204
+  - [P3-LC]  # A205
+  - [P1-PC, P2-SC]  # A206
+  - [P1-LC]  # A207
+  - [P2-SC]  # A208
+  - [P1-PC]  # A209
+  - [P2-SC]  # A210
+  - [P1-PC]  # A211
+  - [P3-LC]  # A212
+  - [P1-CC]  # A213
+  - [P3-LC]  # A214
+  - [P1-FC]  # A215
+  - [P1-PC, P1-FC]  # A216
+  - [P1-FC]  # A217
+  - [P1-LC, P1-FC]  # A301
+  - [P1-LC]  # A302
+  - [P1-LC, P3-LC]  # A303
+  - [P3-LC]  # A304
+  - [P1-LC]  # A305
+  - [P1-PC, P1-LC]  # A306
+  - [P1-TC]  # A307
+  - [P1-PC, P1-CC]  # A308
+  - [P1-FC, P1-TC]  # A309
+  - [P3-LC]  # A310
+  - [P2-SC]  # A401
+  - [P1-TC]  # A402
+  - [P2-SC]  # A403
+  - [P2-SC, P3-LC]  # A404
+  - [P1-TC]  # A405
+  - [P1-FC, P1-TC]  # A406
+  - [P1-FC]  # A407
+  - [P1-LC, P1-PC]  # A408
+  - [P1-LC, P1-TC]  # A409
+  - [P1-FC, P2-SC]  # A410
+  - [P1-CC, P2-SC]  # A411
+  - [P1-TC, P1-PC]  # A412
+  - [P1-LC, P2-SC]  # A413
+  - [P2-SC, P3-LC]  # A414
+  - [P2-SC]  # A415
+  - [P1-FC]  # A416
+  - [P1-CC]  # A417
+  - [P1-PC, P1-LC]  # A418
+  - [P1-PC, P3-LC]  # A419
+  - [P1-PC]  # A420
+  - [P2-SC, P1-CC]  # A421
+  - [P1-PC, P2-SC]  # A422
+  - [P1-FC, P2-SC]  # A423
+  - [P1-FC, P1-CC]  # A424
+# Written down after the exam run (results/hai-checks.lock), whose alarms had already named their loops.
+"23.05":
+  - [P1-PC]  # A101
+  - [P1-PC]  # A102
+  - [P1-PC]  # A103
+  - [P1-PC]  # A104
+  - [P1-PC]  # A105
+  - [P1-PC]  # A106
+  - [P1-PC]  # A107
+  - [P1-FC]  # A108
+  - [P1-FC]  # A109
+  - [P1-FC]  # A110
+  - [P1-FC]  # A111
+  - [P1-FC]  # A112
+  - [P1-FC]  # A113
+  - [P1-FC]  # A114
+  - [P1-LC]  # A201
+  - [P1-LC]  # A202
+  - [P1-LC]  # A203
+  - [P1-LC]  # A204
+  - [P1-LC]  # A205
+  - [P1-PC]  # A206
+  - [P1-LC]  # A207
+  - [P1-LC]  # A208
+  - [P1-CC]  # A209
+  - [P1-CC]  # A210
+  - [P1-CC]  # A211
+  - [P1-CC]  # A212
+  - [P1-CC]  # A213
+  - [P1-TC]  # A214
+  - [P1-TC]  # A215
+  - [P1-TC]  # A216
+  - [P1-TC]  # A217
+  - [P1-PC]  # A218
+  - [P1-FC]  # A219
+  - [P1-LC]  # A220
+  - [P1-HC]  # A221
+  - [P1-PC]  # A222
+  - [P1-CC]  # A223
+  - [P1-LC, P2-SC]  # A224
+  - [P1-LC, P2-SC]  # A225
+  - [P1-PC, P1-FC]  # A226
+  - [P1-FC, P1-LC]  # A227
+  - [P1-PC, P2-SC]  # A228
+  - [P1-TC, P1-PC]  # A229
+  - [P1-TC, P1-PC]  # A230
+  - [P1-FC, P3-LC]  # A231
+  - [P1-TC, P2-SC]  # A232
+  - [P1-LC, P2-SC]  # A233
+  - [P1-CC]  # A234
+  - [P1-TC]  # A235
+  - [P1-TC]  # A236
+  - [P1-PC]  # A237
+  - [P1-LC]  # A238

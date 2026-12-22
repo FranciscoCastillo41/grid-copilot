@@ -193,6 +193,27 @@ class LoopConfig(_Strict):
     loops: list[ControlLoop] = Field(min_length=1)
 
 
+class CheckConfig(_Strict):
+    """One relationship from the plant's documentation (ADR 0029): `target` follows from `inputs`."""
+
+    name: str
+    loop: str = Field(description="The control loop to name when this check alarms")
+    target: str
+    inputs: list[str] = Field(min_length=1)
+    change_s: int = Field(ge=0, description="Predict the change over this many seconds; 0 predicts the level")
+    meaning: str = Field(description="What an alarm of this check says is wrong, for the operator")
+
+
+class CheckSetConfig(_Strict):
+    """ADR 0029: every check of one plant, and how all of them are fitted."""
+
+    lags_s: list[int] = Field(min_length=1, description="How long ago each input is read, in seconds")
+    ridge: float = Field(gt=0.0)
+    fit_stride: int = Field(ge=1, description="Use every n-th second for fitting (every one at scoring)")
+    smooth_s: int = Field(ge=1, description="Errors are averaged over this many seconds")
+    checks: list[CheckConfig] = Field(min_length=1)
+
+
 ModelConfig = Annotated[
     ZScoreConfig
     | PCAConfig

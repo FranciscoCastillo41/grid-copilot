@@ -15,6 +15,7 @@ rel_diff_p99  # evals/src/grid_evals/drift.py ScoreComparison
 alarm_agreement  # evals/src/grid_evals/drift.py ScoreComparison
 alarm_agreement_same_threshold  # evals/src/grid_evals/drift.py ScoreComparison
 p90_ttd_s  # evals/src/grid_evals/metrics.py
+meaning  # model/src/grid_model/config.py CheckConfig, written to the run reports by CheckSet.describe
 guarded_care  # evals/src/grid_evals/care.py CareChoice
 events_used  # evals/src/grid_evals/plan.py
 base_params_sha256  # evals/src/grid_evals/plan.py

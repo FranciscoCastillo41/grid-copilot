@@ -234,6 +234,18 @@ eval-lstm-seeds:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals challenger-seeds configs/hai-21.03-lstm.yaml evals/frozen/hai-21.03-lstm.json
 
+# ADR 0029: choose the control checks' alarm line on HAI 21.03 and 22.04 and freeze it. Needs both ingested.
+eval-checks:
+    cd evals && uv run evals checks-develop configs/hai-checks.yaml
+
+# ADR 0029, run ONCE: the frozen control checks on HAI 23.05. `--rehearse` runs the same path on 22.04.
+checks-exam *flags="":
+    cd evals && uv run evals checks-exam configs/hai-checks.yaml {{flags}}
+
+# ADR 0029: how often the exam's alarms named a tampered loop, once evals/golden/hai-attack-loops.yaml lists 23.05.
+checks-naming:
+    cd evals && uv run evals checks-naming configs/hai-checks.yaml
+
 # ADR 0028: control-loop challenger on 21.03, chosen on validation, compared once with PCA (held-out, fifth look).
 eval-loop:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }

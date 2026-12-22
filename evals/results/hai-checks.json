@@ -1,0 +1,1073 @@
+{
+  "run_id": "hai-checks-20261222T220253Z",
+  "kind": "exam",
+  "git_sha": "6bd885a807cb4950304252f79a111ae28a8a57b4",
+  "git_dirty": false,
+  "plan": {
+    "name": "hai-checks",
+    "checks": "model/configs/checks.yaml",
+    "develop": [
+      {
+        "version": "22.04",
+        "root": "data/processed/hai/22.04",
+        "train": [
+          "train1",
+          "train2",
+          "train3",
+          "train4",
+          "train5",
+          "train6"
+        ],
+        "test": [
+          "test1",
+          "test2",
+          "test3",
+          "test4"
+        ],
+        "pca": "model/configs/hai-22.04/pca.yaml",
+        "renames": {},
+        "absent": []
+      },
+      {
+        "version": "21.03",
+        "root": "data/processed/hai/21.03",
+        "train": [
+          "train1",
+          "train2",
+          "train3"
+        ],
+        "test": [
+          "test1",
+          "test2",
+          "test3",
+          "test4",
+          "test5"
+        ],
+        "pca": "model/configs/pca.yaml",
+        "renames": {
+          "P2_HILout": "P2_AutoSD",
+          "P2_CO_rpm": "P2_SCO"
+        },
+        "absent": [
+          "P1_PP04",
+          "P1_PP04SP",
+          "P1_TIT03",
+          "P2_MASW",
+          "P2_ManualSD"
+        ]
+      }
+    ],
+    "exam": {
+      "version": "23.05",
+      "root": "data/processed/hai/23.05",
+      "train": [
+        "train1",
+        "train2",
+        "train3",
+        "train4"
+      ],
+      "test": [
+        "test1",
+        "test2"
+      ],
+      "pca": "model/configs/hai-23.05/pca.yaml",
+      "renames": {
+        "x1001_15_ASSIGN_OUT": "P1_B2016",
+        "x1002_07_SETPOINT_OUT": "P1_B3004",
+        "x1002_08_SETPOINT_OUT": "P1_B3005",
+        "x1003_10_SETPOINT_OUT": "P1_B400B",
+        "x1003_24_SUM_OUT": "P1_B4022"
+      },
+      "absent": [
+        "P1_B4005"
+      ]
+    },
+    "lines": [
+      1.0,
+      1.1,
+      1.2,
+      1.3,
+      1.4,
+      1.5,
+      1.6,
+      1.8,
+      2.0,
+      2.5,
+      3.0
+    ],
+    "holds_s": [
+      0,
+      15,
+      30,
+      45,
+      60
+    ],
+    "max_false_alarms_per_day": 0.5,
+    "pca_frozen": "evals/frozen/hai-21.03.json",
+    "frozen": "evals/frozen/hai-checks.json",
+    "attack_loops": "evals/golden/hai-attack-loops.yaml",
+    "goals": {
+      "caught": 26,
+      "false_alarms_per_day": 1.0,
+      "beats_pca": true
+    },
+    "results_dir": "evals/results",
+    "bootstrap_resamples": 2000
+  },
+  "frozen": {
+    "source_run_id": "hai-checks-develop-20261222T215722Z",
+    "git_sha": "0aa275e2bd0ddda1469c4581d1f2a645130867c8",
+    "checks_sha256": "367ad3dcd1833cb79204d32bebb3b378f5c8952e2f822c93cd3728771ae457ef",
+    "line": 2.5,
+    "hold_s": 30
+  },
+  "goals": {
+    "caught at least 26": true,
+    "at most 1 false alarms a day": true,
+    "clearly beats PCA on eTaPR F1": true
+  },
+  "result": {
+    "version": "23.05",
+    "checks": {
+      "etapr_f1": {
+        "value": 0.692879650314857,
+        "lo": 0.5872088779733653,
+        "hi": 0.7774427412489369
+      },
+      "etapr_precision": {
+        "value": 0.8659772968970845,
+        "lo": 0.7840571632562436,
+        "hi": 0.9152675147359464
+      },
+      "etapr_recall": {
+        "value": 0.5774540618268726,
+        "lo": 0.4571790998528129,
+        "hi": 0.6958322889543305
+      },
+      "events": 52,
+      "events_caught": 34,
+      "event_recall": {
+        "value": 0.6538461538461539,
+        "lo": 0.5192307692307693,
+        "hi": 0.7884615384615384
+      },
+      "false_alarms": 2,
+      "post_attack_false_alarms": 2,
+      "normal_days": 3.1599074074074074,
+      "false_alarms_per_day": {
+        "value": 0.6329299381721217,
+        "lo": 0.0,
+        "hi": 1.6901227270450387
+      },
+      "median_ttd_s": {
+        "value": 8.5,
+        "lo": 7.0,
+        "hi": 16.0
+      },
+      "p90_ttd_s": 23.7,
+      "point_precision": 0.8608296176192406,
+      "point_recall": 0.5596451159522137,
+      "point_f1": 0.6783071599680597,
+      "recall_by_type": {
+        "unknown": [
+          34,
+          52
+        ]
+      },
+      "auroc": 0.7919383438944865,
+      "auprc": 0.5684283021081764
+    },
+    "pca": {
+      "etapr_f1": {
+        "value": 0.22078496647070256,
+        "lo": 0.10380302090276235,
+        "hi": 0.3407825517488917
+      },
+      "etapr_precision": {
+        "value": 0.6949905510665849,
+        "lo": 0.3814512353704231,
+        "hi": 0.814621404677554
+      },
+      "etapr_recall": {
+        "value": 0.1312384302636699,
+        "lo": 0.05833311007313051,
+        "hi": 0.21834365629003388
+      },
+      "events": 52,
+      "events_caught": 13,
+      "event_recall": {
+        "value": 0.25,
+        "lo": 0.1346153846153846,
+        "hi": 0.36538461538461536
+      },
+      "false_alarms": 7,
+      "post_attack_false_alarms": 4,
+      "normal_days": 3.1599074074074074,
+      "false_alarms_per_day": {
+        "value": 2.2152547836024263,
+        "lo": 0.8832147181272696,
+        "hi": 3.7259180454513583
+      },
+      "median_ttd_s": {
+        "value": 70.0,
+        "lo": 29.0,
+        "hi": 121.0
+      },
+      "p90_ttd_s": 188.20000000000005,
+      "point_precision": 0.8444444444444444,
+      "point_recall": 0.20695713281799016,
+      "point_f1": 0.3324396782841823,
+      "recall_by_type": {
+        "unknown": [
+          13,
+          52
+        ]
+      },
+      "auroc": 0.7578725832207795,
+      "auprc": 0.39372369532334334
+    },
+    "difference": {
+      "etapr_f1": {
+        "value": 0.47209468384415443,
+        "lo": 0.3437967893273217,
+        "hi": 0.602884755355268
+      },
+      "false_alarms_per_day": {
+        "value": -1.5823248454303045,
+        "lo": -3.0990982557116205,
+        "hi": 0.0
+      },
+      "events_caught": 21
+    },
+    "events": [
+      {
+        "split": "test1",
+        "start_s": 1503,
+        "seconds": 238,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 22,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 5700,
+        "seconds": 199,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 17,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 9136,
+        "seconds": 157,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 6,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 12063,
+        "seconds": 165,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 17,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 16980,
+        "seconds": 162,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 2,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 20160,
+        "seconds": 198,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 23,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 24420,
+        "seconds": 605,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 3,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 27314,
+        "seconds": 97,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 6,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 30303,
+        "seconds": 131,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 16,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 34448,
+        "seconds": 56,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 2,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 37263,
+        "seconds": 132,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 7,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 41162,
+        "seconds": 79,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 14,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 45781,
+        "seconds": 134,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 19,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test1",
+        "start_s": 49207,
+        "seconds": 628,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 8,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 5225,
+        "seconds": 133,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 9,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 13021,
+        "seconds": 132,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 12,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 15662,
+        "seconds": 69,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 9,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 20761,
+        "seconds": 123,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 6,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 22864,
+        "seconds": 86,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 1,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 30960,
+        "seconds": 197,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 24,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 34923,
+        "seconds": 615,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 7,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 38161,
+        "seconds": 134,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 7,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 41704,
+        "seconds": 86,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 44704,
+        "seconds": 89,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 49624,
+        "seconds": 205,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 51903,
+        "seconds": 128,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 54780,
+        "seconds": 540,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 63243,
+        "seconds": 62,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 65763,
+        "seconds": 148,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 70802,
+        "seconds": 96,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 72722,
+        "seconds": 506,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 81660,
+        "seconds": 215,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 3,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 85083,
+        "seconds": 132,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 4,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 136082,
+        "seconds": 132,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 140331,
+        "seconds": 83,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 145219,
+        "seconds": 212,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 149889,
+        "seconds": 80,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 153905,
+        "seconds": 108,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 48,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 156060,
+        "seconds": 61,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 7,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 160328,
+        "seconds": 119,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 4,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 164461,
+        "seconds": 133,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 18,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 170100,
+        "seconds": 156,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 24,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 177783,
+        "seconds": 116,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 61,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 182580,
+        "seconds": 155,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 14,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 189240,
+        "seconds": 96,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 22,
+        "named": "P1-FC",
+        "check": "flow command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 191641,
+        "seconds": 154,
+        "caught": false,
+        "pca_caught": true,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 197160,
+        "seconds": 2052,
+        "caught": true,
+        "pca_caught": true,
+        "delay_s": 8,
+        "named": "P1-LC",
+        "check": "level command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 203040,
+        "seconds": 530,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 206852,
+        "seconds": 87,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 210839,
+        "seconds": 120,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 224279,
+        "seconds": 190,
+        "caught": true,
+        "pca_caught": false,
+        "delay_s": 4,
+        "named": "P1-PC",
+        "check": "pressure command",
+        "by_hold_only": false
+      },
+      {
+        "split": "test2",
+        "start_s": 226259,
+        "seconds": 123,
+        "caught": false,
+        "pca_caught": false,
+        "delay_s": null,
+        "named": null,
+        "check": null,
+        "by_hold_only": false
+      }
+    ],
+    "naming": null,
+    "fitted": {
+      "checks": [
+        {
+          "name": "pressure command",
+          "loop": "P1-PC",
+          "target": "P1_PCV01D",
+          "inputs": [
+            "P1_B2016",
+            "P1_PIT01"
+          ],
+          "change_s": 10,
+          "meaning": "The pressure valve command does not follow from the pressure setpoint and reading",
+          "largest_normal_error": 0.6089094332852607,
+          "weights": 52
+        },
+        {
+          "name": "level command",
+          "loop": "P1-LC",
+          "target": "P1_LCV01D",
+          "inputs": [
+            "P1_B3004",
+            "P1_LIT01",
+            "P1_FCV03D"
+          ],
+          "change_s": 10,
+          "meaning": "The level valve command does not follow from the level setpoint, the level reading and the outflow command",
+          "largest_normal_error": 1.1548379039506884,
+          "weights": 78
+        },
+        {
+          "name": "flow command",
+          "loop": "P1-FC",
+          "target": "P1_FCV03D",
+          "inputs": [
+            "P1_B3005",
+            "P1_FT03Z"
+          ],
+          "change_s": 10,
+          "meaning": "The outflow valve command does not follow from the flow setpoint and reading",
+          "largest_normal_error": 0.4092748854374951,
+          "weights": 52
+        },
+        {
+          "name": "heating valve command",
+          "loop": "P1-TC",
+          "target": "P1_FCV01D",
+          "inputs": [
+            "P1_B400B",
+            "P1_FT02Z",
+            "P1_B4022",
+            "P1_TIT01"
+          ],
+          "change_s": 10,
+          "meaning": "The heating valve command does not follow from the temperature controller and the heating flow",
+          "largest_normal_error": 3.8306443480185712,
+          "weights": 104
+        },
+        {
+          "name": "cooling command",
+          "loop": "P1-CC",
+          "target": "P1_PP04",
+          "inputs": [
+            "P1_PP04SP",
+            "P1_TIT03"
+          ],
+          "change_s": 10,
+          "meaning": "The cooling pump command does not follow from its setpoint and the tank temperature",
+          "largest_normal_error": 20.11336349277019,
+          "weights": 52
+        },
+        {
+          "name": "speed command",
+          "loop": "P2-SC",
+          "target": "P2_SCO",
+          "inputs": [
+            "P2_AutoSD",
+            "P2_ManualSD",
+            "P2_MASW"
+          ],
+          "change_s": 0,
+          "meaning": "The turbine speed command does not match the speed demand",
+          "largest_normal_error": 608.9723751411075,
+          "weights": 78
+        },
+        {
+          "name": "upper tank valve command",
+          "loop": "P3-LC",
+          "target": "P3_LCV01D",
+          "inputs": [
+            "P4_HT_PO"
+          ],
+          "change_s": 0,
+          "meaning": "The upper tank valve command does not match the hydro power demand",
+          "largest_normal_error": 2686.5170969309597,
+          "weights": 26
+        },
+        {
+          "name": "upper tank pump command",
+          "loop": "P3-LC",
+          "target": "P3_LCP01D",
+          "inputs": [
+            "P4_HT_PO",
+            "P3_LIT01"
+          ],
+          "change_s": 10,
+          "meaning": "The upper tank pump command does not follow from the power demand and the level",
+          "largest_normal_error": 5628.51497249088,
+          "weights": 52
+        },
+        {
+          "name": "pressure valve position",
+          "loop": "P1-PC",
+          "target": "P1_PCV01Z",
+          "inputs": [
+            "P1_PCV01D"
+          ],
+          "change_s": 0,
+          "meaning": "The pressure valve is not where it was told to be",
+          "largest_normal_error": 3.658439215061435,
+          "weights": 26
+        },
+        {
+          "name": "level valve position",
+          "loop": "P1-LC",
+          "target": "P1_LCV01Z",
+          "inputs": [
+            "P1_LCV01D"
+          ],
+          "change_s": 0,
+          "meaning": "The level valve is not where it was told to be",
+          "largest_normal_error": 4.3139345963088545,
+          "weights": 26
+        },
+        {
+          "name": "flow valve position",
+          "loop": "P1-FC",
+          "target": "P1_FCV03Z",
+          "inputs": [
+            "P1_FCV03D"
+          ],
+          "change_s": 0,
+          "meaning": "The outflow valve is not where it was told to be",
+          "largest_normal_error": 3.963112262880751,
+          "weights": 26
+        },
+        {
+          "name": "heating valve position",
+          "loop": "P1-TC",
+          "target": "P1_FCV01Z",
+          "inputs": [
+            "P1_FCV01D"
+          ],
+          "change_s": 0,
+          "meaning": "The heating valve is not where it was told to be",
+          "largest_normal_error": 3.0070868801288952,
+          "weights": 26
+        },
+        {
+          "name": "turbine speed",
+          "loop": "P2-SC",
+          "target": "P2_SIT01",
+          "inputs": [
+            "P2_SCO",
+            "P2_MASW"
+          ],
+          "change_s": 0,
+          "meaning": "The turbine is not turning at the speed its command should give",
+          "largest_normal_error": 61.04903148097219,
+          "weights": 52
+        },
+        {
+          "name": "return tank balance",
+          "loop": "P1-LC",
+          "target": "P1_LIT01",
+          "inputs": [
+            "P1_FT01Z",
+            "P1_FT03Z"
+          ],
+          "change_s": 60,
+          "meaning": "The return tank level does not match the water flowing in and out",
+          "largest_normal_error": 41.27354667058171,
+          "weights": 52
+        },
+        {
+          "name": "outflow",
+          "loop": "P1-FC",
+          "target": "P1_FT03Z",
+          "inputs": [
+            "P1_FCV03Z"
+          ],
+          "change_s": 0,
+          "meaning": "The outflow reading does not match the valve opening",
+          "largest_normal_error": 64.78230472537689,
+          "weights": 26
+        },
+        {
+          "name": "pressure response",
+          "loop": "P1-PC",
+          "target": "P1_PIT01",
+          "inputs": [
+            "P1_PCV01Z",
+            "P1_LCV01Z",
+            "P1_FT01Z"
+          ],
+          "change_s": 10,
+          "meaning": "The pressure reading does not follow from the valves and the flow",
+          "largest_normal_error": 0.7736044142752897,
+          "weights": 78
+        },
+        {
+          "name": "upper tank level",
+          "loop": "P3-LC",
+          "target": "P3_LIT01",
+          "inputs": [
+            "P3_FIT01",
+            "P3_LCP01D",
+            "P3_LCV01D"
+          ],
+          "change_s": 10,
+          "meaning": "The upper tank level does not match its pump, valve and inflow",
+          "largest_normal_error": 1221.5482452446206,
+          "weights": 78
+        },
+        {
+          "name": "pressure copy",
+          "loop": "P1-PC",
+          "target": "P1_PIT01",
+          "inputs": [
+            "P4_ST_PT01"
+          ],
+          "change_s": 0,
+          "meaning": "The boiler pressure reading disagrees with the copy the turbine model receives",
+          "largest_normal_error": 0.5423979115142098,
+          "weights": 26
+        },
+        {
+          "name": "temperature copy",
+          "loop": "P1-TC",
+          "target": "P1_TIT01",
+          "inputs": [
+            "P4_ST_TT01"
+          ],
+          "change_s": 0,
+          "meaning": "The boiler temperature reading disagrees with the copy the turbine model receives",
+          "largest_normal_error": 0.07579326339805448,
+          "weights": 26
+        }
+      ],
+      "skipped": [
+        "temperature command"
+      ],
+      "missing_tags": [
+        "P1_B4005"
+      ]
+    }
+  }
+}

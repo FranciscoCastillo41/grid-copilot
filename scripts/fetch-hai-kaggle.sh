@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Put HAI 22.04 from the Kaggle mirror into data/raw/hai-kaggle/hai-22.04/ (gitignored, never edited) and check
-# every file against the SHA-256 that upstream's Git LFS pointers record (scripts/hai-22.04.sha256), so the
-# mirror is proven byte-identical to icsdataset/hai. Used because the upstream LFS bandwidth budget is spent.
+# Put HAI 22.04 into data/raw/hai-kaggle/hai-22.04/ (gitignored, never edited) and check
+# every file against the SHA-256 that upstream's Git LFS pointers record (scripts/hai-22.04.sha256), so
+# any mirror is proven byte-identical to icsdataset/hai.
 #
 #   scripts/fetch-hai-kaggle.sh
 #
-# With the Kaggle CLI on PATH (and a token in ~/.kaggle/kaggle.json) it downloads the 10 files. Without it, download
-# the `hai-22.04` folder of https://www.kaggle.com/datasets/icsdataset/hai-security-dataset by hand into the
+# It first tries upstream itself through GitHub's media host, which served all 10 files on 2026-12-22.
+# Failing that, it uses the Kaggle CLI if it is on PATH (with a token in ~/.kaggle/kaggle.json). Without it, download the `hai-22.04` folder of https://www.kaggle.com/datasets/icsdataset/hai-security-dataset by hand into the
 # directory above and re-run: the script then only verifies.
 set -euo pipefail
 
@@ -23,6 +23,12 @@ if type -P kaggle >/dev/null; then have_cli=true; fi
 # The list is read on fd 3 so nothing the CLI reads from stdin can swallow its lines.
 while read -r _ file <&3; do
   [ -f "$dest/$file" ] && continue
+  media="https://media.githubusercontent.com/media/icsdataset/hai/master/$dir/$file"
+  if curl -fsSL --retry 3 -o "$dest/$file.part" "$media" </dev/null; then
+    mv "$dest/$file.part" "$dest/$file"
+    continue
+  fi
+  rm -f "$dest/$file.part"
   if ! $have_cli; then
     echo "missing $dest/$file and no kaggle CLI on PATH: download the $dir folder from Kaggle into $dest, then re-run" >&2
     exit 1
