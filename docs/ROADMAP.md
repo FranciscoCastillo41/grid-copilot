@@ -8,9 +8,8 @@ READMEs describe what exists and link here for what does not.
 
 1. **Real explanations in the [public replay](https://franciscocastillo41.github.io/grid-copilot/)** (ADR 0023): replace its examples with a
    real model's once that run exists.
-2. **Rest of the dashboard** (steps 4–5 in the [dashboard spec](design/operator-dashboard.md#8-build-order)): twenty trends at
-   once inside the chart budget (07-dashboard.md; no screen draws more than four yet); README
-   screenshots and a 60-second recording.
+2. **Twenty trends at once inside the chart budget** (07-dashboard.md): the last open part of the
+   [dashboard spec](design/operator-dashboard.md#8-build-order). No screen draws more than four yet.
 3. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
 
 Copilot red team (ADR 0023) follow-ups: build the escalation and checks from structured fields instead of word lists
@@ -45,7 +44,7 @@ Not scheduled. Each closes a gap in the part's Definition of Done (`docs/standar
 | Ingest | `hai-replay`: stream a split at 1×–1000× with backpressure. Out-of-range checks from train-only tag ranges (needs a contract and ADR). Opt-in forward-fill with a limit, recorded in the manifest. 1M rows/s per core (now ~450k in the parse stage; one-thread gzip is the floor; a faster backend such as `zlib-rs` is a dependency decision). Record the 23.05 label file in the manifest (contract minor bump) |
 | Model | ONNX export, parity test and model card (`model_artifact.v1`; dependency approval). MLflow, or an ADR for `run.json` only. Python/Rust windowing test (needs `serve/infer`). CI smoke-train on the committed fixture (today: synthetic data) |
 | Evals | `eval_report.v1` contract. Four data ablations. CI regression gate. eTaPR check against the original reference code. Plots |
-| Real machines | The detector did not separate faulty wind turbines from healthy ones (ADR 0026). The likeliest fix is refitting as a machine drifts. It needs its own ADR and data nobody here has scored: CARE farms B and C are spent. Candidates: [Kelmarsh](https://zenodo.org/records/16807551) (10-minute wind data, no fault labels) or the real instances of [Petrobras 3W](https://arxiv.org/html/2507.01048v1) (1 Hz oil wells, labelled) |
+| Real machines | The detector did not separate faulty wind turbines from healthy ones (ADR 0026), and correcting drift did not change that (`evals/results/care-v6-drift.md`). Next: compare each turbine with its siblings and model each temperature, with relearning as a supporting part, on [Hill of Towie](https://zenodo.org/records/20204946) (21 turbines, ten years, no fault labels). The plan is a draft in ADR 0027; CARE farms B and C are spent |
 | Serving | Site calibration procedure (ADR 0012 showed that moving the alarm line alone is not enough). Grafana JSON. HTTP load test, memory under 1,000 incidents, and benchmarks on the Mac. OpenTelemetry export (new dependency). Signed webhooks. `serve/infer` only if a neural model wins |
 | Copilot | OpenTelemetry export. Cost and latency dashboards per incident. MCP server over the read-only tools. Grouped explanations in bursts. Record whether operators accepted an explanation |
 | Dashboard | A production proxy that adds the API token and terminates TLS |

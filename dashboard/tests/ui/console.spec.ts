@@ -19,6 +19,12 @@ async function toTrend(page: Page): Promise<void> {
   await page.keyboard.press('l');
 }
 
+async function pointAtTrend(page: Page): Promise<void> {
+  // One step is about a pixel wide here: well inside one, or rounding decides which reading shows.
+  await page.getByRole('img', { name: /^P1_FT03 went from/ }).hover({ position: { x: 180, y: 28 } });
+  await page.getByText(/^Readings at /).waitFor();
+}
+
 /** The chart is drawn a moment after its frame, and the numbers under it come on their own. */
 async function toTag(page: Page): Promise<void> {
   await page
@@ -154,9 +160,7 @@ const screens: readonly Screen[] = [
     ready: 'Readings to 23:30:00.',
     act: async (page) => {
       await toTrend(page);
-      // One step is about a pixel wide here: well inside one, or rounding decides which reading shows.
-      await page.getByRole('img', { name: /^P1_FT03 went from/ }).hover({ position: { x: 180, y: 28 } });
-      await page.getByText(/^Readings at /).waitFor();
+      await pointAtTrend(page);
     },
   },
   {
@@ -316,6 +320,28 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test('the line at the second pointed at is over a chart that is drawn later', async ({ page }) => {
+  // The pinned clock brings its own idle callback: it has to be there before this one.
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript(() => {
+    // The history is read when idle too: only the drawing, once the strips are there, is held back.
+    const drawing: IdleRequestCallback[] = [];
+    window.requestIdleCallback = (work) =>
+      document.querySelector('[role="img"][aria-label*=" went from "]')
+        ? drawing.push(work)
+        : window.setTimeout(work);
+    window.addEventListener('draw-charts', () => {
+      for (const work of drawing) work({ didTimeout: true, timeRemaining: () => 0 });
+    });
+  });
+  await open(page, 'shift', FIRST);
+  await toTrend(page);
+  await pointAtTrend(page);
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('draw-charts')));
+  await expect(page).toHaveScreenshot('trend-pointed-light.png', { maxDiffPixels: 20 });
+});
 
 test.describe('narrow', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
