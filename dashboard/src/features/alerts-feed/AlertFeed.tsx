@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useEffect, useRef } from 'react';
 import { streamQuery } from '@/api/stream';
 import type { FeedRow, SectionKey } from '@/lib/feed';
+import { silenceOf } from '@/lib/freshness';
 import { RECORDED } from '@/lib/recorded';
 import { Button } from '@/ui/Button';
 import { Failure } from '@/ui/Failure';
@@ -131,7 +132,7 @@ export function AlertFeed({
           clocks={feed.clocks}
           times={feed.times}
           more={feed.moreResolved}
-          stalePlants={feed.stalePlants}
+          isStale={(id) => silenceOf(id, feed, stream) !== null}
           tags={feed.tags}
           onSelect={onSelect}
           onToggleGroup={onToggleGroup}

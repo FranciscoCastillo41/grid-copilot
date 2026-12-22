@@ -274,7 +274,7 @@ everywhere an alarm appears; nothing else may draw alarm colour.
 
 Height `density.row.feed`, padding `space.2`. Severity bar (`stroke.bar`) in the alarm colour while unacknowledged;
 glyph; then two lines. Line one: top tag in mono plus what it measures (`text.primary`, truncated, full text in the
-incident) and the relative time (`text.tertiary`, right-aligned; the time it opened when the plant's data is stale). Line two: the stale glyph if the plant's data stopped, plant, process and duration ("94 s",
+incident) and the relative time (`text.tertiary`, right-aligned; the time it opened when the plant's data is stale or the stream is down). Line two: the stale glyph if either stopped, plant, process and duration ("94 s",
 tabular, once it has ended) in `text.secondary`. The state is not repeated in words on every row: the section heading,
 weight, bar and glyph show it, and screen readers hear it. Hover `bg.hover`; selected
 `bg.selected` plus a `stroke.bar` `accent` bar on the inside edge (selection is never colour alone either).
@@ -393,7 +393,7 @@ A new shortcut is added to this table in the same PR, must not collide, and must
 Every live panel header shows "Updated 2 s ago". When data is older than twice its expected interval, or the
 stream drops, a borderless `bg.hover` banner spans the panel: the `alarm.stale` glyph, "STALE", what is stale and since when, and
 "Retrying in 5 s". Values in a stale panel stay visible under the banner, with the time they were read;
-nothing is counted from them (no ages, no "still in alarm"). They are never blanked and never shown as if live. A degraded state is never hidden (standard non-negotiable).
+nothing is counted from them (no ages, no "still in alarm"). While the stream is down the browser tab says STALE too. They are never blanked and never shown as if live. A degraded state is never hidden (standard non-negotiable).
 
 ### 8.9 Panel states
 

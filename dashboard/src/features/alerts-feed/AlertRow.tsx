@@ -11,7 +11,7 @@ type Props = {
   now: number | null;
   /** How its plant's times are written. */
   time: PlantTime;
-  /** The plant's data has stopped: its clock is frozen, so nothing may be counted from it. */
+  /** The plant's data or the live stream has stopped: nothing may be counted from what was last heard. */
   stale: boolean;
   selected: boolean;
   grouped: boolean;

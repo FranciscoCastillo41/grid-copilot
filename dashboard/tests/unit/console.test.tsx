@@ -288,6 +288,15 @@ describe('panel states', () => {
     expect(await row(FLOW)).toBeVisible();
   });
 
+  it('stream down: no alarm is counted as if live, though its plant still sends, and the tab says so', async () => {
+    open('stale');
+    await screen.findByText('New alarms are not arriving');
+    const sending = await row(/P1_FT03.*Stale data.*hai-01.*New/);
+    expect(sending).toHaveTextContent('21 Dec 2026, 23:28:00');
+    expect(within(await feed()).queryByText(/ ago$/)).toBeNull();
+    expect(document.title).toBe('STALE (2) Alarms');
+  });
+
   it('burst: groups, and a group opens in place', async () => {
     const { user } = open('flood');
     const group = await row(/Boiler: 10 alarms/);

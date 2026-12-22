@@ -19,7 +19,8 @@ type Props = {
   times: (plant: string) => PlantTime;
   /** There are more than the list holds, so its count is a minimum. */
   more: boolean;
-  stalePlants: ReadonlySet<string>;
+  /** Whether what is known about a plant's alarms may be out of date. */
+  isStale: (plant: string) => boolean;
   tags: ReadonlyMap<string, ReadonlyMap<string, Tag>>;
   onSelect: (id: string) => void;
   onToggleGroup: (group: Extract<FeedRow, { type: 'group' }>) => void;
@@ -47,7 +48,7 @@ export function FeedList({
   clocks,
   times,
   more,
-  stalePlants,
+  isStale,
   tags,
   onSelect,
   onToggleGroup,
@@ -133,7 +134,7 @@ export function FeedList({
                     description={
                       tags.get(row.incident.plant)?.get(topTag(row.incident) ?? '')?.description ?? null
                     }
-                    stale={stalePlants.has(row.incident.plant)}
+                    stale={isStale(row.incident.plant)}
                     now={clocks.get(row.incident.plant) ?? null}
                     time={times(row.incident.plant)}
                     selected={row.incident.id === selected}
