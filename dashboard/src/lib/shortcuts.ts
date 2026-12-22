@@ -22,6 +22,7 @@ export type Command =
   | 'diagram'
   | 'goAlarms'
   | 'goOverview'
+  | 'goHandover'
   | 'sidebar'
   | 'filter'
   | 'theme'
@@ -44,7 +45,7 @@ export const shortcuts: Record<Command, Shortcut> = {
   fieldMessage: { keys: 'c', label: 'Write a message for the field', group: 'Alarms' },
   securityPack: { keys: 's', label: 'Write a pack for OT security', group: 'Alarms' },
   filter: { keys: '/', label: 'Filter the feed', group: 'Alarms' },
-  close: { keys: 'escape', label: 'Close the tag, the diagram, then the alarm', group: 'Alarms' },
+  close: { keys: 'escape', label: 'Close what is in front, then the alarm', group: 'Alarms' },
   earlier: { keys: ',', label: 'Look earlier', group: 'Tag' },
   later: { keys: '.', label: 'Look later', group: 'Tag' },
   latest: { keys: '0', label: 'Follow the newest reading', group: 'Tag' },
@@ -54,6 +55,7 @@ export const shortcuts: Record<Command, Shortcut> = {
   diagram: { keys: 'd', label: 'Plant diagram', group: 'Go to' },
   goAlarms: { keys: 'g a', label: 'All active alarms', group: 'Go to' },
   goOverview: { keys: 'g o', label: 'Overview of every plant', group: 'Go to' },
+  goHandover: { keys: 'g h', label: 'Shift handover', group: 'Go to' },
   palette: { keys: 'mod+k', label: 'Command palette', group: 'Console' },
   sidebar: { keys: '[', label: 'Fold or unfold the sidebar', group: 'Console' },
   theme: { keys: 'g t', label: 'Switch light or dark', group: 'Console' },

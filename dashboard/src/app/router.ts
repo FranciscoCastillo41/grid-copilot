@@ -1,5 +1,6 @@
 import { createRootRoute, createRoute, createRouter, type RouterHistory } from '@tanstack/react-router';
 import { isSectionKey } from '@/lib/feed';
+import { isShiftKey } from '@/lib/handover';
 import { isSpanKey } from '@/lib/tagWindow';
 import { Console } from './Console';
 import type { Search } from './usePlace';
@@ -20,6 +21,7 @@ const consoleRoute = createRoute({
     span,
     until,
     diagram,
+    handover,
   }: Record<string, unknown>): Search => ({
     ...(typeof incident === 'string' ? { incident } : {}),
     ...(typeof q === 'string' || typeof q === 'number' ? { q: String(q) } : {}),
@@ -29,6 +31,7 @@ const consoleRoute = createRoute({
     ...(isSpanKey(span) ? { span } : {}),
     ...(typeof until === 'number' && Number.isSafeInteger(until) && until > 0 ? { until } : {}),
     ...(typeof diagram === 'string' ? { diagram } : {}),
+    ...(isShiftKey(handover) ? { handover } : {}),
   }),
   component: Console,
 });

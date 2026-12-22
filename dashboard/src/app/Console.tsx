@@ -32,7 +32,7 @@ import { useSelection } from './useSelection';
 export function Console() {
   const place = usePlace();
   const { selected, filter, view, plant, tag, select, narrow, setFilter, openTag, closeTag } = place;
-  const { front, diagram, openDiagram, closeDiagram } = place;
+  const { front, openDiagram } = place;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const { overlay, show, overlayProps } = useOverlay();
   const filterInput = useRef<HTMLInputElement>(null);
@@ -44,6 +44,7 @@ export function Console() {
   const copilot = useRef<HTMLHeadingElement>(null);
   const trend = useRef<HTMLHeadingElement>(null);
   const mover = useRef<TrendMover>(null);
+  const focusOn = useRef<string | null>(null);
   const headings = { incident: heading, trend, copilot };
   const feed = useFeed({ view, plant, filter, selected, expanded });
   const { rows, incidents, plants, stalePlants, tags } = feed;
@@ -73,7 +74,7 @@ export function Console() {
   const target = diagramTarget({ place, incident, firstPlant: plant ?? plants.data?.[0]?.id });
   const unavailable = unavailableCommands(inSight, tag !== null, target !== null);
   const showDiagram = () => target && openDiagram(target.plant, target.process);
-  const closeFront = () => (tag ? closeTag() : diagram ? closeDiagram() : select(null));
+  const closeFront = () => (tag ? closeTag() : front ? place.closeFront() : select(null));
   const { popup, setPopup } = usePopup(inSight, unavailable);
   const handlers = commands({
     incident: inSight,
@@ -98,6 +99,7 @@ export function Console() {
     onWindow: (to) => tag && place.setWindow({ ...place.window, ...to }),
     onClose: closeFront,
     onDeselect: () => select(null),
+    onHandover: () => place.openHandover(place.handover ?? '8h'),
     onShowAll: () => narrow({}),
     onRecord: record,
     onPopup: setPopup,
@@ -133,6 +135,7 @@ export function Console() {
         incidents={incidents}
         view={view}
         plant={plant}
+        handover={place.handover !== null}
         folded={folded}
         handlers={handlers}
         onView={(next) => narrow(next === null ? {} : { view: next })}
@@ -163,7 +166,17 @@ export function Console() {
             onToggleGroup={toggleGroup}
           />
         </PaneBoundary>
-        <Middle place={place} feed={feed} mover={mover} onDiagram={showDiagram}>
+        <Middle
+          place={place}
+          feed={feed}
+          operator={operator}
+          mover={mover}
+          onDiagram={showDiagram}
+          onSelect={(id) => {
+            focusOn.current = id;
+            select(id);
+          }}
+        >
           <Detail
             incident={incident}
             query={own}
@@ -171,6 +184,7 @@ export function Console() {
             operator={operator}
             popup={popup}
             headings={headings}
+            focusOn={focusOn}
             onPopup={setPopup}
             onRecord={record}
             onSelect={select}

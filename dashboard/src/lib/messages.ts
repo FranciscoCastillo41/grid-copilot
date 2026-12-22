@@ -37,7 +37,7 @@ export const CAUSES: Record<Explanation['cause']['class'], string> = {
 };
 
 /** "Sensor fault, medium confidence"; an unknown cause has no confidence to speak of. */
-const causeInWords = ({ class: kind, confidence }: Explanation['cause']): string =>
+export const causeInWords = ({ class: kind, confidence }: Explanation['cause']): string =>
   kind === 'unknown' ? CAUSES[kind] : `${CAUSES[kind]}, ${confidence} confidence`;
 
 type Reading = NonNullable<Schemas['Evidence']['top_tags']>[number];
