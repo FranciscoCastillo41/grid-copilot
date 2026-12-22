@@ -35,6 +35,9 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      uplot:
+        specifier: 1.6.32
+        version: 1.6.32
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1649,6 +1652,9 @@ packages:
   until-async@3.0.3:
     resolution: {integrity: sha512-Ix78tBf1shsd8V8zc+msjiUk8Yf6upBuqR9iTgcWTyNFkTPy7hMonnsG/W6jhu53vrNTB0VZHxSNayRHrF+Auw==}
 
+  uplot@1.6.32:
+    resolution: {integrity: sha512-KIMVnG68zvu5XXUbC4LQEPnhwOxBuLyW1AHtpm6IKTXImkbLgkMy+jabjLgSLMasNuGGzQm/ep3tOkyTxpiQIw==}
+
   uri-js-replace@1.0.3:
     resolution: {integrity: sha512-MMvVPvWo7I8nHX2Qn3+cji4YPAvEqBKjBoUqt7Z0RpE5hLdDpRLqaNfJtTwf56m40EQt2fJfptnrQdL2LXR99A==}
 
@@ -3140,6 +3146,8 @@ snapshots:
   undici@8.14.1: {}
 
   until-async@3.0.3: {}
+
+  uplot@1.6.32: {}
 
   uri-js-replace@1.0.3: {}
 

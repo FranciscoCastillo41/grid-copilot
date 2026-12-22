@@ -234,6 +234,9 @@ spinners for anything under 300 ms (show nothing; then a static skeleton).
 | `density.icon.sm` | 14px | Icons inside rows and nav. |
 | `density.icon.md` | 16px | Icons in headers and buttons. |
 | `density.glyph.alarm` | 16px | Alarm glyph, always this size in rows; may scale up on the mimic, never down. |
+| `density.chart.strip` | 56px | One trend strip (8.4). Four stack in the height of one ordinary chart. |
+| `density.chart.axis` | 48px | The space left of a trend for its scale, the same on every strip so their times line up. |
+| `density.chart.times` | 24px | The row of times under the lowest strip. |
 | `density.pane.nav` | 220px | Left navigation. |
 | `density.pane.nav-collapsed` | 48px | Left navigation as icons only, below `density.viewport.wide`, so the incident keeps a readable width. |
 | `density.pane.feed` | 360px | Alert feed. |
@@ -286,7 +289,8 @@ hints (Ack `A`, Verdict `V`, Resolve `R`). The title is `type.heading`; a button
    the `range.normal` band (training mean ± 2 standard deviations) and a marker at the reading, and the deviation in
    standard deviations. A tag inside its band but ranked high says so: it is out of step with the other sensors. The
    alarm line belongs to the plant's score, not to a tag, so it is never drawn on a tag's bar.
-3. **Trend**: an embedded trend chart (8.4) of the top tags, the alarm window shaded.
+3. **Trend**: the plant's score and the three top tags as trend strips (8.4), from ten minutes before the alarm to five
+   after it cleared, or to now while it lasts.
 4. **History**: the incident's events (opened, acknowledged by, verdict, resolved) in `type.small`.
 
 Resolve appears once the incident has cleared (the API answers 409 before that). Verdict and Resolve open a popup under
@@ -296,13 +300,24 @@ edit; `⌘Enter` saves it. What the operator typed is kept if the popup closes, 
 
 ### 8.4 Trend chart
 
-Canvas (uPlot), never SVG per point. Background `bg.surface`; gridlines `border.subtle`, horizontal only; axis
-text `type.small` `text.tertiary`, tabular; series `trend.primary` (`stroke.line`) and `trend.secondary` (1px, dashed);
+Canvas (uPlot), never SVG per point. Background `bg.surface`; gridlines `border.subtle`, horizontal only, at the
+values that mean something: the edges of normal or the alarm line, then the highest and lowest reading; axis
+text `type.micro` `text.tertiary`; series `trend.primary` (`stroke.line`) and `trend.secondary` (1px, dashed);
 the normal band as a `range.normal` fill behind the line; the alarm line as a 1px dashed `text.secondary` rule
 with a label. Time above the alarm line is marked by an alarm-coloured segment under the x-axis **and** a glyph
-at its start (colour plus shape). Direct labels at the right edge, no legend box. Every chart has a text summary
+at its start (colour plus shape); once the alarm has cleared both are grey. Series are
+labelled directly, at the right edge or, on strips, above the plot; no legend box. Every chart has a text summary
 for screen readers ("P1_FT03 rose from 4.2 to 6.8 bar between 13:21 and 13:23; normal 3.9 to 4.6"). Live charts
 follow the 60 fps budget in the standard and show the freshness stamp.
+
+Readings in different units never share a scale. They stack as **strips** `density.chart.strip` high on one time axis,
+each with its name, meaning and last reading above it, and the alarm's window shaded `bg.selected` through all of them.
+The normal band stays on top of the shading, so the window's start and end are also ruled in `border.strong` through both.
+A last reading that is older than the chart's end says when it was read. Pointing at one second marks it on every strip
+and shows each reading at that second; the line under the strips takes focus, and `←` `→` (`Shift` for a minute), `Home`,
+`End` and `Esc` do the same from the keyboard. When one step covers several
+seconds the line widens to span the lowest and highest of them, so a spike is never averaged away. A step without a
+reading is a gap: never a line across it, never a zero.
 
 ### 8.5 Plant mimic
 
@@ -337,7 +352,7 @@ input) are handled by that widget's own `onKeyDown`. Shortcuts are single keys w
 | `A` | Acknowledge the selected alert |
 | `V` | Record a verdict (real / false alarm) |
 | `R` | Resolve (only once cleared) |
-| `L` | Show the live trend of the selected alert's top tags |
+| `L` | Go to the selected alert's trend: the score and its top tags |
 | `E` | Focus the copilot explanation |
 | `C` | Write a message for the field |
 | `S` | Write a pack for OT security |

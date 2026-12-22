@@ -28,12 +28,34 @@ test('a visitor watches an attack, opens the alarm and acknowledges it, with not
   await expect(page.getByText(/example text, no model/)).toBeVisible();
   await expect(page).toHaveScreenshot('alarm.png');
 
+  await page.keyboard.press('l');
+  await settle(page);
+  await expect(page.getByRole('img', { name: /^P2_VT01 went from .* to 0\.00 rad\/s at/ })).toBeVisible();
+  await expect(page).toHaveScreenshot('trend.png');
+
   await page.keyboard.press('a');
   await page.getByLabel('Your name').fill('Ana');
   await page.keyboard.press('Enter');
   await settle(page);
   await expect(page.getByText('Acknowledged by Ana').first()).toBeVisible();
   expect(asked.filter((path) => !path.startsWith('/grid-copilot/'))).toEqual([]);
+});
+
+test('a chart that cannot be downloaded leaves the alarm working, and Retry brings it', async ({ page }) => {
+  let blocked = true;
+  await page.route(/TrendStrips-.*\.js$/, (route) => (blocked ? route.abort() : route.continue()));
+  await openAtFirstAlarm(page);
+  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(async () => {
+    await settle(page);
+    await expect(retry).toBeVisible({ timeout: 100 });
+  }).toPass();
+  await expect(page.getByRole('button', { name: 'Acknowledge A' })).toBeEnabled();
+  blocked = false;
+  await retry.click();
+  await settle(page);
+  await expect(page.getByRole('img', { name: /^P2_VT01 went from/ })).toBeVisible();
 });
 
 test('says what is real and what is not, without accessibility problems', async ({ page }) => {

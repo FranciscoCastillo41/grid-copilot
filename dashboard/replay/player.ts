@@ -1,4 +1,5 @@
 import type { components } from '@/gen/alerts-api';
+import type { Memory } from '../mocks/history';
 import { createService } from '../mocks/service';
 import type { Recording } from './recording';
 
@@ -76,6 +77,23 @@ function timeline(recording: Recording, from: number): Alert[] {
     });
 }
 
+/** What the service would remember at `newest`: the readings recorded around each alarm that plays. */
+function memoryOf({ plant, readings }: Recording, newest: number): Memory {
+  return {
+    oldest: readings[0]?.start_ts_ms ?? newest,
+    newest,
+    line: plant.line,
+    read(tag, ts) {
+      for (const { start_ts_ms, score, tags } of readings) {
+        const line = tag === null ? score : tags[tag];
+        const value = line?.[(ts - start_ts_ms) / 1000];
+        if (value !== undefined) return value;
+      }
+      return null;
+    },
+  };
+}
+
 /** Plays a recording into an alert service that lives in the page. Time only moves when `tick` is called. */
 export function createPlayer(recording: Recording) {
   const scenes = scenesOf(recording);
@@ -91,6 +109,7 @@ export function createPlayer(recording: Recording) {
     incidents: recording.incidents.filter((i) => i.start_ts_ms < start).map(closed),
     tags: recording.tags,
     now: () => state.at,
+    memory: () => memoryOf(recording, state.at),
     plants: () => [
       {
         ...recording.plant,

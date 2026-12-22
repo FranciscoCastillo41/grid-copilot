@@ -5,9 +5,11 @@ import { alarmKey, processName, readingsAt, topTag } from '@/lib/incidents';
 import { formatDuration, formatMoment } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
 import { Message } from '@/ui/Message';
+import { PaneBoundary } from '@/ui/PaneBoundary';
 import { History } from './History';
 import styles from './IncidentPanel.module.css';
 import { TagReadings } from './TagReadings';
+import { Trend } from './Trend';
 
 type Schemas = components['schemas'];
 type Props = {
@@ -18,6 +20,7 @@ type Props = {
   /** Said above everything else when what follows may be out of date. */
   warning: ReactNode;
   headingRef: Ref<HTMLHeadingElement>;
+  trendRef: Ref<HTMLHeadingElement>;
   actions: ReactNode;
 };
 
@@ -33,7 +36,8 @@ const states = (incident: Schemas['Incident']) =>
   })[incident.status];
 
 /** One incident: what happened, where, and what has been done about it (DESIGN.md 8.3). */
-export function IncidentPanel({ incident, tags, now, warning, headingRef, actions }: Props) {
+export function IncidentPanel(props: Props) {
+  const { incident, tags, now, warning, headingRef, trendRef, actions } = props;
   const tag = topTag(incident);
   const readings = incident.evidence?.top_tags ?? [];
   const at = readingsAt(incident);
@@ -78,6 +82,14 @@ export function IncidentPanel({ incident, tags, now, warning, headingRef, action
           ) : (
             <Message>The detector had no score at that second, so no tag stands out.</Message>
           )}
+        </section>
+        <section>
+          <h3 className={styles.heading} ref={trendRef} tabIndex={-1}>
+            Trend
+          </h3>
+          <PaneBoundary name="The trend">
+            <Trend incident={incident} tags={tags} />
+          </PaneBoundary>
         </section>
         <section>
           <h3 className={styles.heading}>History</h3>

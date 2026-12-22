@@ -11,6 +11,13 @@ type Screen = {
   act?: (page: Page) => Promise<void>;
 };
 
+/** How far it scrolls depends on what is around the trend, so the rest of the incident has to be there first. */
+async function toTrend(page: Page): Promise<void> {
+  await page.locator('table').getByText('Measured flowrate of the return water tank').waitFor();
+  await page.getByText('Opened, low').waitFor();
+  await page.keyboard.press('l');
+}
+
 const FIRST = '/?incident=000000000000000000000069';
 const STALE = '/?incident=000000000000000000000067';
 const PENDING = '/?incident=000000000000000000000068';
@@ -122,6 +129,59 @@ const screens: readonly Screen[] = [
       await page.keyboard.press('s');
       await page.getByLabel('OT security pack, not sent').waitFor();
     },
+  },
+  {
+    name: 'trend',
+    scenario: 'shift',
+    url: CLEARED,
+    ready: 'Readings to 13:01:30.',
+    act: toTrend,
+  },
+  {
+    name: 'trend-pointed',
+    scenario: 'shift',
+    url: FIRST,
+    ready: 'Readings to 14:30:00.',
+    act: async (page) => {
+      await toTrend(page);
+      await page.getByRole('img', { name: /^P1_FT03 went from/ }).hover();
+      await page.getByText(/^Readings at /).waitFor();
+    },
+  },
+  {
+    name: 'trend-loading',
+    scenario: 'trend-loading',
+    url: FIRST,
+    ready: 'Explanation added',
+    act: toTrend,
+  },
+  {
+    name: 'trend-stuck',
+    scenario: 'trend-stuck',
+    url: FIRST,
+    ready: 'Readings stop at 14:30:00. Trying again.',
+    act: toTrend,
+  },
+  {
+    name: 'trend-quiet-sensor',
+    scenario: 'quiet-sensor',
+    url: FIRST,
+    ready: 'Readings to 14:30:00.',
+    act: toTrend,
+  },
+  {
+    name: 'trend-down',
+    scenario: 'trend-down',
+    url: FIRST,
+    ready: 'The trend could not be loaded',
+    act: toTrend,
+  },
+  {
+    name: 'trend-restarted',
+    scenario: 'restarted',
+    url: FIRST,
+    ready: 'The service holds no readings for this plant yet. They start again after each restart.',
+    act: toTrend,
   },
   { name: 'help', scenario: 'shift', ready: 'Data ended', act: (page) => page.keyboard.press('?') },
 ];

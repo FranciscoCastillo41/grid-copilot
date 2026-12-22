@@ -19,10 +19,13 @@ serving raw windows and left it for later "at the edge"; this is that step.
    - Steps start on whole multiples of their length, and the length depends only on how long the range is, so a live
      chart that asks again a second later does not shimmer.
    - `oldest_ts_ms` and `newest_ts_ms` say what is held, so a client can say "no readings before 13:05".
-2. **Kept in memory, per plant, for `history_s`** (4 h by default, 24 h at most, 0 turns it off). Readings are stored as
+2. **Kept in memory, per plant, for `history_s`** (4 h by default, 48 h at most, 0 turns it off). Readings are stored as
    32-bit floats: 7 significant digits, for drawing. The exact readings behind an alarm stay in the alarm's evidence.
    That is about 1.2 MB per plant per hour for 79 tags, so 4.7 MB per plant by default. Memory is taken in one-minute
    blocks as data arrives, and blocks that leave the window are reused.
+   The upper limit was 24 h at first and became 48 h on 2026-12-21, because the public replay is recorded from a test
+   file 26 h long. At 48 h one plant takes about 58 MB, twice that before the garbage collector returns it: for a
+   recording or a single plant, not for a fleet on the 150 MB budget.
 3. **Display only.** Scores, incidents and checkpoints never read it, so replays stay byte-identical.
 4. **`GET /plants` gains `time_zone`** (an IANA name from the plant's config, or null), the other field the dashboard spec
    was waiting for. HAI's plants say `Asia/Seoul` (ADR 0002).

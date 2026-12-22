@@ -1,0 +1,8 @@
+.pointer {
+  display: flex;
+  align-items: center;
+  min-height: var(--density-control-sm);
+  color: var(--text-tertiary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}

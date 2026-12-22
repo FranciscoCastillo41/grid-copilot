@@ -154,8 +154,8 @@ type Config struct {
 	TagDictionary string `json:"tag_dictionary"`
 }
 
-// maxHistoryS is a day: longer history belongs in a historian, not in this process's memory.
-const maxHistoryS = 24 * 3600
+// maxHistoryS is two days: longer history belongs in a historian, not in this process's memory.
+const maxHistoryS = 48 * 3600
 
 // Load reads and validates a config file, filling defaults.
 func Load(path string) (*Config, error) {

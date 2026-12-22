@@ -144,6 +144,19 @@ export const tagListSchema = z.object({
   ),
 }) satisfies z.ZodType<Schemas['TagList']>;
 
+const lineSchema = { min: z.array(z.number().nullable()), max: z.array(z.number().nullable()) };
+
+export const plantHistorySchema = z.object({
+  plant: z.string(),
+  oldest_ts_ms: z.number().nullable(),
+  newest_ts_ms: z.number().nullable(),
+  start_ts_ms: z.number().nullable(),
+  step_s: z.number(),
+  line: z.number(),
+  score: z.object(lineSchema),
+  tags: z.array(z.object({ tag: z.string(), ...lineSchema })),
+}) satisfies z.ZodType<Schemas['PlantHistory']>;
+
 type FullExplanation = explanationContract['schemas']['Explanation'];
 /** explanation.v1 without the arguments of its tool calls, which the console does not use. */
 export type Explanation = Omit<FullExplanation, 'tool_calls'> & {

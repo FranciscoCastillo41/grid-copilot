@@ -32,6 +32,10 @@ func TestLoadDefaultsAndExample(t *testing.T) {
 	if c.HistoryS != 4*3600 {
 		t.Fatalf("history_s default %d", c.HistoryS)
 	}
+	longest := strings.Replace(valid, `"store_path"`, `"history_s":172800,"store_path"`, 1)
+	if _, err := Load(write(t, longest)); err != nil {
+		t.Fatalf("the longest history allowed: %v", err)
+	}
 	if p := c.Engine.Params(2); p.Line != 2 || p.ClearAfterS != 120 {
 		t.Fatalf("params %+v", p)
 	}
@@ -109,7 +113,7 @@ func TestLoadRefuses(t *testing.T) {
 		"token bad scope":  strings.Replace(valid, `"store_path"`, `"auth":{"tokens":[{"name":"a","sha256":"`+hash64+`","scope":"admin"}]},"store_path"`, 1),
 		"retry inverted":   strings.Replace(valid, `"store_path"`, `"retry_base":"2s","retry_max":"1s","store_path"`, 1),
 		"route ack kind":   strings.Replace(valid, `"timeout":"3s"`, `"timeout":"3s","kinds":["acknowledged"]`, 1),
-		"history too long": strings.Replace(valid, `"store_path"`, `"history_s":86401,"store_path"`, 1),
+		"history too long": strings.Replace(valid, `"store_path"`, `"history_s":172801,"store_path"`, 1),
 		"bad time zone":    strings.Replace(valid, `{"id":"p1",`, `{"id":"p1","time_zone":"Asia/Atlantis",`, 1),
 		"route bad sev":    strings.Replace(valid, `["high"]`, `["critical"]`, 1),
 		"shed no budget":   strings.Replace(valid, `"store_path"`, `"overflow":"shed","shed_after":"0s","store_path"`, 1),

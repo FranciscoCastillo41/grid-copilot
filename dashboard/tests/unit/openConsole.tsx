@@ -30,5 +30,6 @@ beforeEach(() => {
 
 afterEach(() => {
   stop();
+  stop = () => {};
   vi.useRealTimers();
 });

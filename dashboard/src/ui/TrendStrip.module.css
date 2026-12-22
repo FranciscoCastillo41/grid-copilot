@@ -1,0 +1,22 @@
+.strip {
+  position: relative;
+  min-width: 0;
+  /* The canvas comes a moment later. */
+  height: var(--density-chart-strip);
+  color: var(--text-tertiary);
+  font: var(--type-micro-weight) var(--type-micro-size) / var(--type-micro-line) var(--font-family-sans);
+}
+
+.withTimes {
+  height: calc(var(--density-chart-strip) + var(--density-chart-times));
+}
+
+.cursor {
+  position: absolute;
+  top: 0;
+  left: calc(var(--density-chart-axis) + (100% - var(--density-chart-axis)) * var(--share));
+  width: 1px;
+  height: var(--density-chart-strip);
+  background: var(--text-secondary);
+  pointer-events: none;
+}

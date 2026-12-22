@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   alertSchema,
   incidentPageSchema,
+  plantHistorySchema,
   plantListSchema,
   storedEventSchema,
   tagListSchema,
@@ -28,6 +29,7 @@ it('reads the examples in the API contract', () => {
   storedEventSchema.parse(paths['/incidents/{id}/ack'].post.responses[201].content[json].example);
   plantListSchema.parse(paths['/plants'].get.responses[200].content[json].example);
   tagListSchema.parse(paths['/plants/{id}/tags'].get.responses[200].content[json].example);
+  plantHistorySchema.parse(paths['/plants/{id}/history'].get.responses[200].content[json].example);
 });
 
 it('refuses an incident with a status it does not know', () => {

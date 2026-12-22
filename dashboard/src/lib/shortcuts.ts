@@ -8,6 +8,7 @@ export type Command =
   | 'acknowledge'
   | 'verdict'
   | 'resolve'
+  | 'trend'
   | 'copilot'
   | 'fieldMessage'
   | 'securityPack'
@@ -29,6 +30,7 @@ export const shortcuts: Record<Command, Shortcut> = {
   acknowledge: { keys: 'a', label: 'Acknowledge', group: 'Alarms' },
   verdict: { keys: 'v', label: 'Give a verdict', group: 'Alarms' },
   resolve: { keys: 'r', label: 'Resolve a cleared alarm', group: 'Alarms' },
+  trend: { keys: 'l', label: 'Go to the trend', group: 'Alarms' },
   copilot: { keys: 'e', label: 'Go to the copilot explanation', group: 'Alarms' },
   fieldMessage: { keys: 'c', label: 'Write a message for the field', group: 'Alarms' },
   securityPack: { keys: 's', label: 'Write a pack for OT security', group: 'Alarms' },

@@ -1,7 +1,8 @@
 import { getResponse } from 'msw/utils/get-response';
 import { describe, expect, it } from 'vitest';
-import { incidentPageSchema } from '@/api/schemas';
+import { incidentPageSchema, plantHistorySchema } from '@/api/schemas';
 import type { components } from '@/gen/alerts-api';
+import { trendRange } from '@/lib/trend';
 import { fold } from '../../mocks/service';
 import { attackNotes } from '../../replay/attacks';
 import { createPlayer, scenesOf } from '../../replay/player';
@@ -32,6 +33,29 @@ describe('the recording', () => {
     }
   });
 
+  it('holds, second by second, the same readings each alarm was raised with', () => {
+    const start = recording.attacks[0]?.start_ts_ms ?? 0;
+    const played = recording.incidents.filter((i) => i.start_ts_ms >= start);
+    expect(played).toHaveLength(recording.readings.length);
+    for (const incident of played) {
+      const { events } = incident;
+      const range = trendRange(incident);
+      const { ts_ms: at, evidence } = events?.[0]?.event ?? { ts_ms: 0, evidence: undefined };
+      const block = recording.readings.find(
+        (r) => r.start_ts_ms <= at && at < r.start_ts_ms + r.score.length * 1000,
+      );
+      expect(block?.start_ts_ms).toBeLessThanOrEqual(range.from);
+      expect((block?.start_ts_ms ?? 0) + (block?.score.length ?? 0) * 1000).toBeGreaterThanOrEqual(
+        range.to ?? 0,
+      );
+      const top = evidence?.top_tags?.slice(0, 3) ?? [];
+      expect(top).toHaveLength(3);
+      for (const { tag, value } of top) {
+        expect(block?.tags[tag]?.[(at - block.start_ts_ms) / 1000]).toBeCloseTo(value ?? Number.NaN, 2);
+      }
+    }
+  });
+
   it('says what happened in every attack, and in no other', () => {
     expect(Object.keys(attackNotes)).toEqual(recording.attacks.map(({ id }) => id));
   });
@@ -51,6 +75,16 @@ describe('the player', () => {
     expect(await active()).toEqual([]);
     player.tick(100);
     expect(await active()).toMatchObject([{ status: 'open', severity: 'high', explanations: 1 }]);
+  });
+
+  it('charts nothing that has not happened yet', async () => {
+    const player = createPlayer(recording);
+    const { alarmAt } = player.getState().scene;
+    while (player.getState().at < (alarmAt ?? 0)) player.tick(100);
+    const { at } = player.getState();
+    const url = `http://localhost:3000/api/plants/${recording.plant}/history?to_ts_ms=${at + 600_000}`;
+    const answer = await getResponse(player.handlers, new Request(url));
+    expect(plantHistorySchema.parse(await answer?.json()).newest_ts_ms).toBe(at);
   });
 
   it('stands still while paused, and a long sleep counts as one second', () => {

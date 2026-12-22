@@ -13,6 +13,7 @@ test('a detected attack appears by itself, is acknowledged from the keyboard, an
   await page.keyboard.press('j');
   await expect(page.getByRole('heading', { name: 'What happened' })).toBeVisible();
   await expect(page.getByText(/^Normal /).first()).toBeVisible();
+  await expect(page.getByRole('img', { name: /^Score went from .* Alarm line/ })).toBeVisible();
 
   await page.keyboard.press('a');
   await page.getByLabel('Your name').fill('e2e operator');

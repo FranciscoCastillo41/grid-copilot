@@ -35,6 +35,10 @@ REPLAY = REPO / "dashboard/replay"
 PLANT = "hai-testbed"
 ADDR = "127.0.0.1:8098"
 AUTHOR = "example text, no model"
+# What the console draws around an alarm (dashboard/src/lib/trend.ts).
+TREND_BEFORE_MS = 10 * 60_000
+TREND_AFTER_MS = 5 * 60_000
+TREND_TAGS = 3
 
 
 class WrittenAnswers:
@@ -80,6 +84,8 @@ def service_config(split: Path) -> Path:
         "routes": [],
         "tag_dictionary": str(REPO / "serve/alerts/configs/tags-hai.json"),
         "exit_when_done": False,
+        # The test file with the attacks that play is 26 hours long.
+        "history_s": 48 * 3600,
         "plants": [
             {"id": PLANT, "time_zone": "Asia/Seoul", "source": {"kind": "parquet", "split_dir": str(split)}}
         ],
@@ -141,6 +147,26 @@ def explain(incident_id: str, draft: dict[str, Any]) -> dict[str, Any]:
     return record.explanation
 
 
+def readings(http: httpx2.Client, incident: dict[str, Any]) -> dict[str, Any]:
+    """Second by second, what the console draws around an alarm: the score and its leading tags."""
+    leading = [e["event"].get("evidence", {}).get("top_tags", [])[:TREND_TAGS] for e in incident["events"]]
+    tags = list(dict.fromkeys(t["tag"] for top in leading for t in top))
+    query = {
+        "tags": ",".join(tags),
+        "from_ts_ms": incident["start_ts_ms"] - TREND_BEFORE_MS,
+        "to_ts_ms": incident["end_ts_ms"] + TREND_AFTER_MS,
+        "max_points": 2000,
+    }
+    held = http.get(f"/plants/{PLANT}/history", params=query).raise_for_status().json()
+    if held["step_s"] != 1 or held["start_ts_ms"] != query["from_ts_ms"]:
+        raise ValueError(f"{incident['id']}: the service does not hold every second around this alarm")
+    return {
+        "start_ts_ms": held["start_ts_ms"],
+        "score": held["score"]["max"],
+        "tags": {t["tag"]: t["max"] for t in held["tags"]},
+    }
+
+
 def record(http: httpx2.Client) -> dict[str, Any]:
     plant = wait_until_done(http)
     listed = http.get("/incidents", params={"limit": 500}).json()
@@ -157,9 +183,10 @@ def record(http: httpx2.Client) -> dict[str, Any]:
             raise ValueError(f"{incident['id']}: no labelled attack, so it cannot be judged real")
         body = {"operator": "HAI labels", "verdict": "real"}
         http.post(f"/incidents/{incident['id']}/resolve", json=body).raise_for_status()
+    played = incidents[len(history) :]
     drafts = json.loads((REPLAY / "drafts.json").read_text())
     explanations = []
-    for incident in incidents[len(history) :]:
+    for incident in played:
         start = datetime.fromtimestamp(incident["start_ts_ms"] / 1000, UTC)
         draft = drafts.pop(start.strftime("%Y-%m-%dT%H:%M:%SZ"))
         explanations.append(explain(incident["id"], draft))
@@ -170,6 +197,7 @@ def record(http: httpx2.Client) -> dict[str, Any]:
         "tags": http.get(f"/plants/{PLANT}/tags").json()["tags"],
         "attacks": labelled,
         "incidents": incidents,
+        "readings": [readings(http, incident) for incident in played],
         "explanations": explanations,
     }
 

@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { Failure } from '@/ui/Failure';
+import { Failure } from './Failure';
 import styles from './PaneBoundary.module.css';
 
 type Props = { name: string; children: ReactNode };
