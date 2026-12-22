@@ -1,6 +1,7 @@
 """One run: load splits, fit a detector, freeze the threshold on validation, then score the test splits once.
 
-The test splits are read only after the threshold is frozen, and nothing computed from them flows back.
+The test splits are read only after the threshold is frozen, and nothing computed from them flows back. Their
+labels are never read here: only `evals` compares scores with labels.
 """
 
 from __future__ import annotations
@@ -20,8 +21,16 @@ import numpy as np
 import polars as pl
 
 from grid_model.config import RunConfig
-from grid_model.data import Normaliser, Segment, Split, load_split, select, time_split, varying_tags
-from grid_model.metrics import DetectionMetrics, SegmentResult, evaluate
+from grid_model.data import (
+    Normaliser,
+    Segment,
+    Split,
+    load_split,
+    refuse_unread_release,
+    select,
+    time_split,
+    varying_tags,
+)
 from grid_model.models.base import Detector, FloatArray
 from grid_model.models.cnn import CNNDetector
 from grid_model.models.drift import DriftDetector
@@ -45,7 +54,6 @@ class RunResult:
     out_dir: Path
     threshold: float
     val_false_alarm_events: int
-    metrics: DetectionMetrics
 
 
 def build_detector(config: RunConfig, tags: list[str]) -> Detector:
@@ -206,6 +214,7 @@ def fit_pipeline(config: RunConfig) -> FittedPipeline:
 
 def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) -> RunResult:
     """`started_at` is injectable so tests need no wall clock; it only names and stamps the run."""
+    refuse_unread_release(config.dataset_version)
     started = started_at or datetime.now(UTC)
     config_id = f"{config.name}-{config.hash()}"
     run_id = f"{config_id}-{started.strftime('%Y%m%dT%H%M%S%fZ')}"
@@ -216,17 +225,13 @@ def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) 
     pipeline = fit_pipeline(config)
     threshold = pipeline.threshold
 
-    # 3. Only now read the test splits, score once, report.
-    test = _load(config, config.data.test_splits)
-    results: list[SegmentResult] = []
+    # 3. Only now read the test splits, without their labels, and score them once.
+    test = _load(config, config.data.test_splits, labels=False)
     frames: list[pl.DataFrame] = []
     for split in test:
         pipeline.check_tags(split)
         for seg_raw in split.segments:
-            if seg_raw.labels is None:
-                raise ValueError(f"test split {split.name} has no attack labels")
             scores = pipeline.score(seg_raw)
-            results.append(SegmentResult(scores, seg_raw.labels))
             frames.append(
                 pl.DataFrame(
                     {
@@ -234,11 +239,9 @@ def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) 
                         "timestamp": seg_raw.timestamps,
                         "score": scores,
                         "alarm": np.nan_to_num(scores, nan=-np.inf) > threshold,
-                        "attack": seg_raw.labels,
                     }
                 )
             )
-    metrics = evaluate(results, threshold)
 
     # 4. Record everything needed to reproduce and audit the run.
     pl.concat(frames).write_parquet(out / "test_scores.parquet")
@@ -251,7 +254,6 @@ def run(config: RunConfig, artifacts: Path, started_at: datetime | None = None) 
         "manifests": {s.name: s.manifest_sha256 for s in [*pipeline.train, *test]},
     }
     (out / "run.json").write_text(json.dumps(record, indent=2) + "\n")
-    (out / "metrics.json").write_text(json.dumps(metrics.to_json(), indent=2) + "\n")
     if isinstance(pipeline.detector, CNNDetector):
         pipeline.detector.save(out / "weights.pt")  # gitignored; input to the ONNX export step
-    return RunResult(run_id, config_id, out, threshold, pipeline.val_false_alarm_events, metrics)
+    return RunResult(run_id, config_id, out, threshold, pipeline.val_false_alarm_events)

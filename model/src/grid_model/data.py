@@ -22,6 +22,10 @@ from sensor_frame.contract import STEP_MS, TIMESTAMP
 # HAI 21.03 calls the overall label `attack`, 22.04 `Attack`, and 23.05 label files `label` (any case here).
 LABEL_COLUMNS = ("attack", "label")
 
+# HAI releases whose test labels this project has already read. Any other release waits for its one-shot exam
+# (ADR 0009 item 7), which alone may score its test files. Add it here in the commit that adds its lock.
+RELEASES_READ = ("21.03", "22.04", "23.05")
+
 log = logging.getLogger(__name__)
 
 FloatArray = npt.NDArray[np.float64]
@@ -52,6 +56,14 @@ class Split:
     manifest_sha256: str
     tags: list[str]
     segments: list[Segment]
+
+
+def refuse_unread_release(dataset_version: str) -> None:
+    """Stop a run that would score the test files of a release still waiting for its exam."""
+    if dataset_version not in RELEASES_READ:
+        raise ValueError(
+            f"HAI {dataset_version} waits for its one-shot exam: only its exam in `evals` may score it"
+        )
 
 
 def label_column(manifest: Manifest) -> str | None:

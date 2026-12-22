@@ -40,7 +40,8 @@ attack. Operators lose trust fast, so the false-alarm rate matters more than a f
 `model/src/grid_model/metrics.py`, no CIs yet). All four runs are from commit `53d7759`, seed 7, run ids
 under `artifacts/runs/` (gitignored; `run.json` holds manifests, config hash, threshold and versions).
 The CNN run records `git_dirty: true` because `docs/STATUS.md` was being edited while it ran; no code
-differed, and its metrics are bit-identical to two earlier runs.
+differed, and its metrics are bit-identical to two earlier runs. (2026-12-22: that module is gone from later commits;
+`evals` is the only code that scores detectors against labels. These numbers reproduce from `53d7759`.)
 
 | Detector | Run id | Events caught | False alarms/day | Median TTD (s) | Point F1 | AUROC | AUPRC |
 |---|---|---|---|---|---|---|---|

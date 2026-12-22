@@ -201,6 +201,23 @@ def test_reference_rows_match_the_golden_reference(tmp_path: Path) -> None:
     assert [r["alarm_frozen"] == "1" for r in mine] == [g[2] for g in golden]
 
 
+def test_a_score_on_the_line_is_not_an_alarm() -> None:
+    pipeline = fit_pipeline(_fixture_config())
+    segments = load_split(FIXTURE, "test1", "21.03", labels=False).segments
+    line = float(np.nanmax(pipeline.score(segments[0])))
+    rows = [r for r in reference_rows(pipeline, segments, line) if r[1] == line]
+    assert rows
+    assert not any(alarm for _, _, alarm in rows)
+
+
+def test_export_refuses_a_whitened_pca() -> None:
+    pipeline = fit_pipeline(_fixture_config())
+    assert isinstance(pipeline.detector, PCADetector)
+    pipeline.detector.pca.whiten = True  # the consumer has no whitening step
+    with pytest.raises(ValueError, match="whitened"):
+        from_pipeline(pipeline)
+
+
 def test_from_pipeline_refuses_other_detectors() -> None:
     with pytest.raises(ValueError, match="PCA only"):
         from_pipeline(fit_pipeline(_fixture_config("zscore")))
@@ -248,6 +265,24 @@ def test_export_pca_cli_refuses_a_split_it_does_not_test(tmp_path: Path) -> None
     )
     assert result.exit_code != 0
     assert not (tmp_path / "a.json").exists(), "refused before fitting"
+
+
+def test_export_pca_cli_refuses_a_reference_from_a_release_waiting_for_its_exam(tmp_path: Path) -> None:
+    config = str(REPO / "model/configs/hai-20.07/pca.yaml")
+    frozen = str(GOLDEN / "frozen_params.json")
+    args = [
+        "export-pca",
+        config,
+        "--out",
+        str(tmp_path / "a.json"),
+        "--frozen",
+        frozen,
+        "--reference",
+        "test1",
+    ]
+    result = CliRunner().invoke(app, args)
+    assert isinstance(result.exception, ValueError)
+    assert "one-shot exam" in str(result.exception)
 
 
 def test_frozen_k_refuses_a_bad_k(tmp_path: Path) -> None:
