@@ -1,8 +1,9 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw/http';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { incidentQuery } from '@/api/incidents';
 import { setPreferences } from '@/lib/preferences';
+import { NOW } from '../../mocks/data';
 import { open } from './openConsole';
 
 const id = (last: string) => last.padStart(24, '0');
@@ -165,6 +166,25 @@ describe('resolve', () => {
     // The popup must not come back by itself when this or another alarm clears.
     expect(screen.queryByLabelText('Log entry')).toBeNull();
   });
+});
+
+it('a failure that was made good stays gone once the alarm itself is forgotten', async () => {
+  vi.useFakeTimers({ now: NOW, shouldAdvanceTime: true });
+  const { user, server, client } = open('ack-refused', CLEARED);
+  await heading(/HIGH P1_FT03/);
+  const resolve = async () => {
+    await user.keyboard('r');
+    await user.type(await screen.findByLabelText('Log entry'), '{Control>}{Enter}{/Control}');
+  };
+  await resolve();
+  expect(await screen.findByText('P1_FT03: not resolved.')).toBeVisible();
+  server.resetHandlers(...server.listHandlers().slice(1));
+  await resolve();
+  await waitFor(() => expect(screen.queryByText('P1_FT03: not resolved.')).toBeNull());
+  await user.keyboard('{Escape}');
+  await vi.advanceTimersByTimeAsync(6 * 60_000);
+  expect(client.getQueryData(incidentQuery(id('66')).queryKey)).toBeUndefined();
+  expect(screen.queryByText('P1_FT03: not resolved.')).toBeNull();
 });
 
 describe('the resolved view', () => {

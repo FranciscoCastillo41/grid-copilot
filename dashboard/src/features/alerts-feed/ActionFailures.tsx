@@ -1,4 +1,5 @@
 import { useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type { IncidentAction } from '@/api/actions';
 import { activeIncidentsQuery } from '@/api/incidents';
 import { keys } from '@/api/keys';
@@ -40,10 +41,15 @@ export function ActionFailures() {
       error: mutation.state.error,
     }),
   });
-  const waiting = refused.filter(({ action }) => {
+  const isSettled = ({ action }: (typeof refused)[number]) => {
     const { id } = action.incident;
     const own = client.getQueryData<Incident>(keys.incident(id));
-    return !settled(action, active?.incidents.find((i) => i.id === id) ?? own);
+    return settled(action, active?.incidents.find((i) => i.id === id) ?? own);
+  };
+  const waiting = refused.filter((each) => !isSettled(each));
+  // For good: once the alarm has left the cache, nothing here could tell any more that it was settled.
+  useEffect(() => {
+    for (const each of refused) if (isSettled(each)) client.getMutationCache().remove(each.mutation);
   });
   if (waiting.length === 0) return null;
   return (
