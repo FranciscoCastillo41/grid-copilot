@@ -75,6 +75,34 @@ it after seeing the scores would prove nothing.
 - *Farm A has 12 faults and 10 normal datasets,* not the paper's 11 and 11: v6 relabelled one.
 - Farm A was then scored once as a dry run of the code. Nothing in the design changed after it.
 
+**Result** (run `care-v6-20261222T035849Z`, git `709b893`, clean tree; [report](../../evals/results/care-v6.md)):
+**we cannot claim it finds real faults.** It alarmed before most of them, and nearly as often on healthy turbines.
+
+| Farms B and C, 73 datasets, 31 turbines | PCA, retimed (headline) | PCA, as shipped |
+|---|---|---|
+| Faults with an alarm in the run-up | 27/33 (3 already on) | 33/33 (14 already on) |
+| Healthy windows with an alarm | 27/40 (3 already on) | 40/40 (12 already on) |
+| Gap between the shares, 95% interval | +0.14 [-0.08, +0.37] | 0.00 |
+| False alarms per turbine per 30 days | 1.66 [1.20, 2.14] | 52.4 |
+| Median warning, when caught | 16.8 days | 19.0 days |
+| CARE score | 0.62 [0.54, 0.69] | 0.36 |
+
+- *The interval includes 0,* so by the rule set in advance the claim fails. The baselines do no better: gaps of +0.06
+  (z-score) and -0.04 (Isolation Forest).
+- *The line did not transfer.* On farm A the chosen `k` gave no false alarms in 199 turbine-days. On B and C the same
+  line gave 1.66 a month, over the budget of 1. This is the HAI 22.04 and 23.05 finding again, on real machines.
+- *The unchanged HAI rule is unusable here:* about 1.7 false alarms per turbine per day.
+- *The CARE score flatters it.* 0.62 is near the paper's 0.66 for its tuned autoencoder, yet the gap shows how little of
+  that is telling sick turbines from healthy ones. Quote both or neither.
+
+Seen after the labels, so ideas and not evidence:
+- 9 of the 40 healthy datasets are flagged on more than half their rows. The turbine had moved away from its training
+  year, and a model fitted once calls that a fault for good.
+- Farm B alone shows a gap of +0.44 [+0.11, +0.78] (6/6 faults, 5/9 healthy). It has 6 faults, and their windows are
+  longer (median 36 days against 13), which gives a random alarm more time to land. Farm C, with 27 faults, shows +0.07.
+- Many of farm C's labels are electrical or pitch-control faults, such as a failed communication card, that averages over
+  10 minutes may never show.
+
 **Alternatives considered:**
 - *Kelmarsh:* one site over many years, but no fault labels; deriving them ourselves would mean marking our own exam.
 - *Petrobras 3W:* 1 Hz like HAI, but oil wells with short instances, so no year of normal data per machine to learn from.

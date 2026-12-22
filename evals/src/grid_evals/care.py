@@ -491,7 +491,7 @@ def render(report: dict[str, object]) -> str:
     titles = {"heldout": "Held-out farms, pooled", "development": "Development farm (k chosen here)"}
     for name in ("heldout", *(p for p in piles if p.startswith("farm_")), "development"):
         lines += [
-            f"## {titles.get(name, name.replace('_', ' ').capitalize())}",
+            f"## {titles.get(name, name.replace('farm_', 'Farm '))}",
             "",
             "| Rule | Detector | Faults caught (already on) | Normal windows alarmed (already on) "
             "| Gap (95% CI) | False alarms / turbine / 30 days | Median warning | CARE |",
