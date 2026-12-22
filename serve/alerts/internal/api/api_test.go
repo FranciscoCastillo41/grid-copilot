@@ -85,7 +85,7 @@ func setup(t *testing.T, tokens []Token) *fixture {
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, Tokens: tokens,
 		Now: func() time.Time { return time.UnixMilli(1_700_000_002_500) },
 		Models: map[string]PlantModel{"p1": {Line: 2, TimeZone: "Asia/Seoul", Tags: []scorer.Normal{
-			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown"},
+			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown", Mean: 5, Std: 2},
 		}}},
 		TagInfo: map[string]TagInfo{"P1_FT03": {Description: "Measured flowrate of the return water tank",
 			Range: [2]float64{0, 2500}}}}
@@ -434,7 +434,7 @@ func TestPlantsAndTags(t *testing.T) {
 	if off.UsedByModel || off.NormalMean != nil || off.Description != nil || off.Process != "P2 turbine" {
 		t.Fatalf("unused tag %+v", off)
 	}
-	if unknown.Process != "unknown" {
+	if unknown.Process != "unknown" || unknown.UsedByModel || *unknown.NormalMean != 5 || *unknown.NormalStd != 2 {
 		t.Fatalf("unknown prefix %+v", unknown)
 	}
 }

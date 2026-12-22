@@ -622,9 +622,9 @@ export interface components {
             process: string;
             /** @description Whether the plant's model scores this tag (constant tags are dropped in training). */
             used_by_model: boolean;
-            /** @description Training mean, in the tag's unit; null when the model does not use the tag. */
+            /** @description Training mean, in the tag's unit; null when the model has none. */
             normal_mean: number | null;
-            /** @description Training standard deviation, same unit; null when unused. */
+            /** @description Training standard deviation, same unit; null when the model has none. */
             normal_std: number | null;
             /** @description What the tag measures, from the tag dictionary; null when it has no entry. */
             description: string | null;

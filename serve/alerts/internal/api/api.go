@@ -495,7 +495,7 @@ func (s *Server) tags(w http.ResponseWriter, r *http.Request) {
 		if prefix, _, ok := strings.Cut(t.Tag, "_"); ok && processes[prefix] != "" {
 			v.Process = processes[prefix]
 		}
-		if t.Used {
+		if t.Used || t.Std > 0 { // a tag no check reads still has a normal level to be shown against
 			mean, std := t.Mean, t.Std
 			v.NormalMean, v.NormalStd = &mean, &std
 		}

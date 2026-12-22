@@ -2608,14 +2608,14 @@
               "number",
               "null"
             ],
-            "description": "Training mean, in the tag's unit; null when the model does not use the tag."
+            "description": "Training mean, in the tag's unit; null when the model has none."
           },
           "normal_std": {
             "type": [
               "number",
               "null"
             ],
-            "description": "Training standard deviation, same unit; null when unused."
+            "description": "Training standard deviation, same unit; null when the model has none."
           },
           "description": {
             "type": [
