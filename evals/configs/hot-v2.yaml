@@ -1,0 +1,9 @@
+# ADR 0027: Hill of Towie v2. `hot-develop` tunes on the development turbines in 2017; `hot-exam` scores the rest once.
+name: hot-v2
+raw: data/raw/hot
+processed: data/processed/hot
+detector: model/configs/pca.yaml
+development: [T03, T06, T09, T12, T15, T18, T21]
+heldout: [T01, T02, T04, T05, T07, T08, T10, T11, T13, T14, T16, T17, T19, T20]
+frozen: evals/frozen/hot-v2.json
+results_dir: evals/results

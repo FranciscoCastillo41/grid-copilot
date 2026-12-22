@@ -1,8 +1,9 @@
 # 0027 · Siblings, temperatures and relearning on ten years of turbines: test plan
 
-**Status:** Proposed, draft (2026-12-22). To be frozen before any Hill of Towie value is opened.
+**Status:** Accepted, pre-registered (2026-12-22). Frozen before any Hill of Towie reading was opened.
 
-Only the dataset's README, field list, table sizes and retrofit dates have been read. The first version of this file
+Only the dataset's README, field and alarm lists, retrofit dates, turbine positions, table sizes and one header line had been
+read. The code was dry-run on a made-up farm of the same size. The first version of this file
 (`ea8c5de`) made relearning the headline. A review of its design and the published evidence below changed that, still
 before any data was opened.
 
@@ -22,17 +23,24 @@ one site, 10-minute rows, 2016 to April 2026, an alarm log, and downtime per tur
 
 1. **Turbines.** T03, T06, T09, T12, T15, T18 and T21 are development. The other 14 are held out and scored once, after
    the parameters are frozen. All share a site and weather, so a good result holds for this farm, not for any farm.
-2. **Inputs.** The `_mean` fields in the publisher's field list, only rows where the turbine ran the full 10 minutes.
-   The alarm counter resets after a stop of 24 h or more: someone has been at the machine.
+2. **Inputs.** The `_mean` fields in the publisher's field list, only rows where the turbine ran the full 10 minutes
+   (`wtc_ScInOper_timeon` = 600). Readings outside physical limits are failed sensors (temperatures −40 to 250 °C; wind,
+   power, speed and pitch limits are in `hot_data.py`). A score is the worst signal's error in spreads, averaged over 10
+   rows. The alarm is ADR 0026's counter (72 net rows over the line), now **capped at 72**: uncapped, an alarm takes as
+   long again to clear as it lasted, which over years hides whether relearning helps. It holds its count while there is
+   no score, and clears after 7 days without one or once the turbine has not been ready to run for 24 h (missing rows
+   count as not ready): someone has been at the machine.
 3. **Arms.** Each adds one thing to the one before, so a difference has one cause:
    - *A, static PCA:* ADR 0026's detector, fitted on 2016.
    - *B, static temperatures:* a ridge regression per component temperature from the operating signals (wind, power, speeds,
-     pitch, ambient). Only temperatures are scored.
-   - *C, B + siblings:* minus the median residual, in °C, of 6 siblings fixed in advance. Under 3 running: no score.
+     pitch, ambient; each now, averaged over the last hour and six hours, and squared; penalty 1e-4 per row). Only
+     temperatures are scored.
+   - *C, B + siblings:* minus the median residual, in °C, of its 6 nearest siblings in the same group (development or
+     held out). Under 3 running: no score.
    - *D, C + naive relearning:* refitted monthly on the last 12 months.
    - *E, C + guarded relearning:* item 4.
-   Each fit takes its error spread and alarm anchor from blocks spread over its whole training period, not its last
-   stretch, so that every season is in them.
+   Each fit takes its error spread and alarm anchor from every fifth 10-day block of its training period, which it does not
+   fit on, so that every season is in them.
 4. **Guarded relearning, each month:** (a) candidate rows are the 12 months ending 60 days ago; (b) compare the newest
    30 days of them with the *reference* model, which is the 2016 fit until a person accepts another; (c) if no
    temperature's mean residual is over the budget `B`, refit; the reference does **not** move, so small steps add up
@@ -40,23 +48,33 @@ one site, 10-minute rows, 2016 to April 2026, an alarm log, and downtime per tur
    accepts, and the reference moves. They accept during an injected fault too, but the notice counts as catching it. Rows
    in alarm are not excluded, because that would lock a drifted machine out of relearning for good.
 5. **False alarms, defined.** Healthy time is running time outside the 60 days before and 14 days after any stop of 24 h
-   or more, whatever its cause, up to August 2024. The measure is the **share of healthy time in alarm**; alarm starts and
+   or more, whatever its cause, up to August 2024. The measure is the **share of healthy time in alarm**, over the time that arm could score (how
+   much is reported); alarm starts and
    notices per turbine per 30 days are reported beside it. Counting starts alone would score a permanent alarm as one.
 6. **Freezing.** `k` per arm, and `B` from {1, 2, 3} spreads, are chosen on development turbines **in 2017 only**: the
-   lowest `k` whose alarm share is at most 1%, itself and both grid neighbours. Later years never touch it, so ageing stays
+   lowest `B` with at most one notice per turbine that year (else 3), and the lowest `k`, of 64 log-spaced values in [0.25, 16],
+   whose alarm share is at most 1%, itself and both grid neighbours (else 16). That share leaves out the turbine most in
+   alarm, so one sick turbine cannot set the line. An arm with no line within budget supports no claim. December's
+   healthy time depends on whether a stop follows by February 2018; no 2018 reading is used. Later years never touch it, so ageing stays
    visible.
 7. **Real stops.** At least 24 h of downtime, joining gaps under 6 h, not when 5 or more turbines are down in the same
    hour, and not when the longest alarm in it has a code from this list: 20, 25, 102, 1005, 3130, 8000, 8210, 8230, 8234, 8235,
    8236, 10105 (every code the publisher describes; none is a component fault). The 60 days before are its run-up. Each is
    matched to a 60-day block of healthy time on another turbine over the same dates. Planned service cannot be told from
-   repair, so this is weaker evidence than item 8.
+   repair, so this is weaker evidence than item 8. A run-up that overlaps an earlier long stop, or the 14 days after it, is
+   left out.
 8. **Slow faults we add.** Per held-out turbine, 8 copies: gearbox bearing, generator bearing, main bearing and gear oil
-   temperature, each climbing in a line by 5 or 10 °C over 180 days, from a start date drawn with seed 7 in 2018 to 2021. The
+   temperature, each climbing in a line by 5 or 10 °C over 180 days, from a start date drawn with seed 7 in 2018 to 2021
+   (T13: early enough to end before its own retrofit in September 2021, after which T13 is left out entirely). The
    refits run on the copy; siblings stay as they were. Caught: the copy is in alarm, or has a notice naming that sensor, at
-   a time before the ramp ends when the untouched turbine has neither within 30 days.
-9. **Claims** on the held-out turbines, 2018 to June 2022, before the blade retrofit. Intervals are 95%, 2000 resamples
+   a time before the ramp ends when the untouched turbine has no alarm within 30 days and no notice within 62 (notices come monthly, so one step early
+   or late is the same notice). Catches by alarm alone are reported too. An arm that is always in alarm
+   therefore catches nothing.
+9. **Rehearsal.** Once the lines are committed, the exam's whole path runs on the development turbines, later years
+   included, to find crashes. After it only crashes are fixed; no line, rule or arm changes.
+10. **Claims** on the held-out turbines, 2018 to June 2022, before the blade retrofit. Intervals are 95%, 2000 resamples
    of turbines crossed with calendar quarters, seed 7, because turbines share weather.
-   - *Primary:* C catches more injected faults than B, with an alarm share no higher.
+   - *Primary:* C catches more injected faults than B, and the interval of its alarm share minus B's stays below 1 point.
    - *Secondary, no correction for several claims:* B against A on the same two measures; A's alarm share in January 2020
      to June 2022 is above its 2018 share (age hurts); E's alarm share is below C's (relearning helps); E catches more
      than D (the guard matters); C's run-ups alarmed minus matched healthy blocks alarmed is above 0.

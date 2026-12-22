@@ -254,6 +254,25 @@ eval-care-drift:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals care-drift configs/care-v6.yaml
 
+# ADR 0027: download Hill of Towie v2, 2016 to 2022 (10 GB, CC BY 4.0), and copy the needed columns to parquet.
+fetch-hot:
+    scripts/fetch-hot.sh
+    cd evals && uv run evals hot-ingest configs/hot-v2.yaml
+
+# ADR 0027: choose the alarm lines on seven turbines in 2017. Refuses once evals/frozen/hot-v2.json exists.
+eval-hot-develop:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    cd evals && uv run evals hot-develop configs/hot-v2.yaml
+
+# ADR 0027: the exam's whole path on the seven development turbines, to find crashes before the one real run.
+eval-hot-rehearsal:
+    cd evals && uv run evals hot-exam configs/hot-v2.yaml --rehearse
+
+# ADR 0027: score the other fourteen turbines, run ONCE. Refuses a dirty tree or a second run.
+eval-hot:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    cd evals && uv run evals hot-exam configs/hot-v2.yaml
+
 # ADR 0016 item 5: the graph detector's final exam on HAI 20.07 (never read by this project), run ONCE and only
 # after Francisco says go. Fetches 20.07 (plain git), ingests it, retrains pca and graph, applies the committed
 # frozen parameters, reads exam labels once. Refuses to run on a dirty tree or a second time.

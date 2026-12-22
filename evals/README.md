@@ -14,6 +14,7 @@ just eval-lstm         # ADR 0025: four LSTM autoencoder versions vs PCA on 21.0
 just eval-lstm-seeds   # its declared version with other seeds, validation only (~20 min a seed)
 just eval-loop         # ADR 0028: four control-loop detectors vs PCA on 21.03 (~4 min on 4 CPU cores)
 just fetch-care && just eval-care  # ADR 0026, ONCE: real wind turbines (5.5 GB download), needs no HAI data
+just fetch-hot && just eval-hot-develop && just eval-hot  # ADR 0027, ONCE: siblings and relearning on real turbines (10 GB)
 just final-exam        # ONCE, on the Mac: fetch + ingest 23.05, retrain, apply evals/frozen/hai-21.03.json
 just eval-recal        # ADR 0012 follow-up, NOT the exam: per-site recalibration on 23.05 (Mac, after the exam)
 uv run evals compare-scores <run A> <run B>   # Phase 2 runs of one config on two machines

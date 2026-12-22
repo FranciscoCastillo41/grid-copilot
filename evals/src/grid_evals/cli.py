@@ -36,6 +36,8 @@ from grid_evals.copilot_redteam import (
 from grid_evals.copilot_suite import Judge, calibrate_run, read_labels, run_suite, write_report
 from grid_evals.drift import compare_scores
 from grid_evals.graph import GraphPlan, run_graph_validation
+from grid_evals.hot import EXAM_TO, START, HotPlan, run_hot_develop, run_hot_exam
+from grid_evals.hot_data import ingest
 from grid_evals.layered import LayeredPlan, run_layered_validation
 from grid_evals.pipeline import run_exam, run_validation, seed_study
 from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, file_sha256, load_plan, resolve
@@ -116,6 +118,35 @@ def care_drift(plan: Path, out: Path = RUNS) -> None:
     _logging()
     path = run_drift(CarePlan.model_validate(yaml.safe_load(plan.read_text())), resolve(out))
     typer.echo(f"report: {path / 'report.md'}")
+
+
+def _hot_plan(plan: Path) -> HotPlan:
+    return HotPlan.model_validate(yaml.safe_load(plan.read_text()))
+
+
+@app.command()
+def hot_ingest(plan: Path) -> None:
+    """ADR 0027: copy the needed Hill of Towie columns from the yearly zips into parquet files."""
+    _logging()
+    loaded = _hot_plan(plan)
+    ingest(resolve(loaded.raw), resolve(loaded.processed), range(START.year, EXAM_TO.year + 1))
+
+
+@app.command()
+def hot_develop(plan: Path, out: Path = RUNS) -> None:
+    """ADR 0027: choose every alarm line on the development turbines in 2017 and write them to a file."""
+    _logging()
+    typer.echo(f"run: {run_hot_develop(_hot_plan(plan), resolve(out))}")
+
+
+@app.command()
+def hot_exam(plan: Path, out: Path = RUNS, rehearse: bool = False) -> None:
+    """ADR 0027, ONCE: score the held-out turbines with the lines `hot-develop` froze.
+
+    --rehearse: the same path on the development turbines, to find crashes before the one real run.
+    """
+    _logging()
+    typer.echo(f"report: {run_hot_exam(_hot_plan(plan), resolve(out), rehearse) / 'report.md'}")
 
 
 @app.command()
