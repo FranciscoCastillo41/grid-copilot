@@ -49,5 +49,6 @@ Not scheduled. Each closes a gap in the part's Definition of Done (`docs/standar
 | Copilot | OpenTelemetry export. Cost and latency dashboards per incident. MCP server over the read-only tools. Grouped explanations in bursts. Record whether operators accepted an explanation |
 | Dashboard | A production proxy that adds the API token and terminates TLS |
 | Layered detector | `just layered-post-exam` on 23.05 has not been run; low value now that the vote lost to PCA on the clean 22.04 exam |
+| Control checks (ADR 0029) | Not served: the alert service and the public replay still run PCA. Blind to cooling and heating attacks (0 of 15 on 23.05). Not tested on real equipment faults; no public power plant data with labelled ones is known. HAI 20.07 is unread and could confirm the result. No further detector is planned here |
 | Physics checks | They alarmed almost continuously on 22.04; they need per-site checks before they can vote (`docs/layered-scorecard.md`) |
 | Fleet | Nothing built beyond one site; order in the [fleet design](design/fleet-architecture.md#11-build-order), starting with `site_bundle.v1` |

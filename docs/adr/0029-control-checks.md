@@ -9,6 +9,25 @@ would alarm. Leaving training days out showed up to 17 false alarms a day from t
 reading beyond that range. The review also corrected one entry of the attack list and made the exam save its alarms
 before it opens a label. The line was then chosen again by the same rule.
 
+**Result (2026-12-22), run once on HAI 23.05: all three goals met** (`evals/results/hai-checks.md`, run
+`hai-checks-20261222T220253Z`; plan and line frozen in `6bd885a`, before the test files were downloaded in this work).
+
+| | Caught | False alarms/day | Median delay | eTaPR F1 |
+|---|---|---|---|---|
+| Control checks | 34/52 | 0.63 [0.00, 1.69] | 8 s | 0.693 [0.587, 0.777] |
+| PCA | 13/52 | 2.22 [0.88, 3.73] | 70 s | 0.221 [0.104, 0.341] |
+
+- F1 difference +0.472, paired 95% interval [+0.344, +0.603].
+- In all 34 catches the alarm named a loop that had been tampered with (always naming the pressure loop would score 14).
+- **It is blind to part of the plant.** Of the 37 attacks that touch the pressure, flow or level loop it caught 34. Of the 15 that
+  touch only the cooling, heating or turbine loops it caught none (PCA one). All three misses in the first group, and four in the
+  second, change the controller's internal program.
+- The false alarm rate rests on two alarms in 3.2 normal days, both just after an attack, so its interval reaches past the
+  goal of 1.
+- PCA's row equals its earlier exam (ADR 0009), which checks the scoring code.
+
+The split by loop was made after the run, from the manual's list. The rest of this ADR stands as written before it.
+
 **Context:** PCA is the champion, but it fell from 21/25 attacks on held-out 21.03 to 28/58 on 22.04 and 13/52 on 23.05. Six
 detectors since have not beaten it. Plants are not monitored with one model of everything. Monitoring centres
 [predict each reading from its causes, split by operating mode, and turn the pattern of misses into a named fault](https://www.power-eng.com/operations-maintenance/new-lean-m-d-solutions-promise-the-right-fix-at-the-right-time/),

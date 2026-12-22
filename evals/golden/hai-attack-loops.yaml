@@ -111,3 +111,57 @@
   - [P1-PC, P2-SC]  # A422
   - [P1-FC, P2-SC]  # A423
   - [P1-FC, P1-CC]  # A424
+# Written down after the exam run (results/hai-checks.lock), whose alarms had already named their loops.
+"23.05":
+  - [P1-PC]  # A101
+  - [P1-PC]  # A102
+  - [P1-PC]  # A103
+  - [P1-PC]  # A104
+  - [P1-PC]  # A105
+  - [P1-PC]  # A106
+  - [P1-PC]  # A107
+  - [P1-FC]  # A108
+  - [P1-FC]  # A109
+  - [P1-FC]  # A110
+  - [P1-FC]  # A111
+  - [P1-FC]  # A112
+  - [P1-FC]  # A113
+  - [P1-FC]  # A114
+  - [P1-LC]  # A201
+  - [P1-LC]  # A202
+  - [P1-LC]  # A203
+  - [P1-LC]  # A204
+  - [P1-LC]  # A205
+  - [P1-PC]  # A206
+  - [P1-LC]  # A207
+  - [P1-LC]  # A208
+  - [P1-CC]  # A209
+  - [P1-CC]  # A210
+  - [P1-CC]  # A211
+  - [P1-CC]  # A212
+  - [P1-CC]  # A213
+  - [P1-TC]  # A214
+  - [P1-TC]  # A215
+  - [P1-TC]  # A216
+  - [P1-TC]  # A217
+  - [P1-PC]  # A218
+  - [P1-FC]  # A219
+  - [P1-LC]  # A220
+  - [P1-HC]  # A221
+  - [P1-PC]  # A222
+  - [P1-CC]  # A223
+  - [P1-LC, P2-SC]  # A224
+  - [P1-LC, P2-SC]  # A225
+  - [P1-PC, P1-FC]  # A226
+  - [P1-FC, P1-LC]  # A227
+  - [P1-PC, P2-SC]  # A228
+  - [P1-TC, P1-PC]  # A229
+  - [P1-TC, P1-PC]  # A230
+  - [P1-FC, P3-LC]  # A231
+  - [P1-TC, P2-SC]  # A232
+  - [P1-LC, P2-SC]  # A233
+  - [P1-CC]  # A234
+  - [P1-TC]  # A235
+  - [P1-TC]  # A236
+  - [P1-PC]  # A237
+  - [P1-LC]  # A238
