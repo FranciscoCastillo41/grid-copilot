@@ -123,6 +123,7 @@ type Evidence struct {
 	FromTS  int64                 `json:"from_ts_ms"`
 	Scores  []scorer.NullFloat    `json:"scores"` // one per second from FromTS
 	TopTags []scorer.Contribution `json:"top_tags"`
+	Checks  []scorer.CheckResult  `json:"checks,omitempty"` // which control checks failed (1.2, ADR 0030)
 }
 
 // Event is one state change of one incident: the alert.v1 payload.
@@ -170,9 +171,10 @@ const AlertSchema = "alert.v1"
 
 // Sample is one scored second.
 type Sample struct {
-	TS    int64
-	Score float64 // smoothed; NaN = no score this second
-	Top   []scorer.Contribution
+	TS     int64
+	Score  float64 // smoothed; NaN = no score this second
+	Top    []scorer.Contribution
+	Checks []scorer.CheckResult
 }
 
 // OpenIncident is the incident currently in alarm.
@@ -315,7 +317,7 @@ func (e *Engine) Step(s Sample) (events []Event, suppressed bool) {
 			o.Peak = max(o.Peak, s.Score)
 			if o.Severity == Low && o.Peak >= e.p.HighRatio*e.p.Line {
 				o.Severity = High
-				events = append(events, e.event(Escalated, s.TS, s.Score, s.Top))
+				events = append(events, e.event(Escalated, s.TS, s.Score, &s))
 			}
 		default:
 			st.Below++
@@ -357,13 +359,13 @@ func (e *Engine) open(s Sample) Event {
 		st.Open = &OpenIncident{ID: l.ID, StartTS: l.StartTS, LastInAlarm: s.TS, Severity: sev,
 			Peak: max(l.Peak, st.SuspectPeak)}
 		st.Last = nil
-		return e.event(Reopened, s.TS, s.Score, s.Top)
+		return e.event(Reopened, s.TS, s.Score, &s)
 	}
 	st.Open = &OpenIncident{
 		ID: ID(e.plant, st.FirstAbove, e.model), StartTS: st.FirstAbove, LastInAlarm: s.TS, Severity: sev,
 		Peak: st.SuspectPeak,
 	}
-	return e.event(Opened, s.TS, s.Score, s.Top)
+	return e.event(Opened, s.TS, s.Score, &s)
 }
 
 // Retire closes an open incident because the engine is being replaced (model or config change at restart),
@@ -385,16 +387,17 @@ func (e *Engine) clear(ts int64, score float64, reason string) Event {
 	return ev
 }
 
-func (e *Engine) event(kind Kind, ts int64, score float64, top []scorer.Contribution) Event {
+func (e *Engine) event(kind Kind, ts int64, score float64, s *Sample) Event {
 	o := e.st.Open
 	ev := Event{
 		Schema: AlertSchema, IncidentID: o.ID, Kind: kind, Plant: e.plant, TS: ts, StartTS: o.StartTS,
 		Severity: o.Severity, Score: scorer.NullFloat(score), Peak: o.Peak, Line: e.p.Line, Model: e.model,
 		TraceID: TraceID(o.ID, kind, ts),
 	}
-	if kind != Cleared && (e.p.EvidenceS > 0 || len(top) > 0) {
+	if s != nil && (e.p.EvidenceS > 0 || len(s.Top) > 0) {
 		ev.Evidence = &Evidence{
-			FromTS: e.st.HistoryFrom, Scores: append([]scorer.NullFloat(nil), e.st.History...), TopTags: top,
+			FromTS: e.st.HistoryFrom, Scores: append([]scorer.NullFloat(nil), e.st.History...), TopTags: s.Top,
+			Checks: s.Checks,
 		}
 	}
 	return ev

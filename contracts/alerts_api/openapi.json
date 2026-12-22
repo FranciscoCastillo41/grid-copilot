@@ -3,7 +3,7 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "alerts_api.v1",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Grid monitoring alert service (serve/alerts, ADR 0011). Incidents detected on power-plant sensor data, operator acknowledgements, verdicts and resolutions, the copilot's explanations, plant freshness, tag meanings and recent readings, and a live event stream. Advisory only: nothing here can write to a control system.\n\nConventions: times are UTC epoch milliseconds in fields ending _ts_ms (summary view: RFC 3339 strings); durations end in _s; scores are the 10 s smoothed PCA anomaly score (dimensionless, residual standard deviations); line = k x anchor is the alarm threshold frozen in Phase 3. Errors are RFC 9457 problem+json with a stable `code`. For LLM agents: prefer `view=summary` (a few hundred bytes per incident) and a `read` token; fetch the full view only for the incident being explained."
   },
   "servers": [
@@ -1785,11 +1785,11 @@
         "properties": {
           "artifact_sha256": {
             "type": "string",
-            "description": "sha256 of the pca_scorer.v1 artifact file that scored this plant."
+            "description": "sha256 of the pca_scorer.v1 or check_scorer.v1 artifact file that scored this plant."
           },
           "params_sha256": {
             "type": "string",
-            "description": "Phase 3 frozen params hash (as Python Frozen.params_sha256() prints it)."
+            "description": "PCA: Phase 3 frozen params hash (as Python Frozen.params_sha256() prints it). Control checks: sha256 of the frozen alarm rule's file."
           },
           "frozen_run_id": {
             "type": "string",
@@ -1805,7 +1805,7 @@
           },
           "anchor": {
             "type": "number",
-            "description": "Score at 1 false alarm/day on the attack-free train tail. Unitless PCA score."
+            "description": "PCA: score at 1 false alarm/day on the attack-free train tail. Control checks: 1, because their score already counts in largest normal errors. Unitless."
           }
         }
       },
@@ -1852,7 +1852,7 @@
                 "z": {
                   "type": "number",
                   "minimum": 0,
-                  "description": "Absolute PCA residual of the tag, in standard deviations of its training data."
+                  "description": "How far out the tag is. PCA: its absolute residual, in standard deviations of its training data. Control checks: the ratio of the worst failed check that reads it."
                 },
                 "value": {
                   "type": "number",
@@ -1869,6 +1869,55 @@
               }
             },
             "description": "Tags with the largest residual at the event, largest first; null if the score was missing."
+          },
+          "checks": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "check",
+                "loop",
+                "meaning",
+                "ratio",
+                "tag",
+                "value",
+                "expected"
+              ],
+              "properties": {
+                "check": {
+                  "type": "string",
+                  "description": "Name of the check."
+                },
+                "loop": {
+                  "type": "string",
+                  "description": "Control loop it belongs to, as in the plant's manual."
+                },
+                "meaning": {
+                  "type": "string",
+                  "description": "What does not add up, in words."
+                },
+                "ratio": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Error over the largest error this check made on normal days."
+                },
+                "tag": {
+                  "type": "string",
+                  "description": "The tag it predicts."
+                },
+                "value": {
+                  "type": "number",
+                  "description": "Reading of that tag this second, in its own unit."
+                },
+                "expected": {
+                  "type": "number",
+                  "description": "What the check expected it to read, same unit."
+                }
+              }
+            },
+            "description": "Control checks above the alarm line, worst first, at most three (1.2, ADR 0030). Absent when the model is not made of checks."
           }
         }
       },
@@ -2484,7 +2533,7 @@
           "frames_unscored": {
             "type": "integer",
             "minimum": 0,
-            "description": "Of those, seconds with no score (a missing tag)."
+            "description": "Of those, seconds with no score: a tag was missing, or the detector was still filling its history after a start, a gap or a missing tag."
           },
           "frames_shed": {
             "type": "integer",
@@ -2559,14 +2608,14 @@
               "number",
               "null"
             ],
-            "description": "Training mean, in the tag's unit; null when the model does not use the tag."
+            "description": "Training mean, in the tag's unit; null when the model has none."
           },
           "normal_std": {
             "type": [
               "number",
               "null"
             ],
-            "description": "Training standard deviation, same unit; null when unused."
+            "description": "Training standard deviation, same unit; null when the model has none."
           },
           "description": {
             "type": [

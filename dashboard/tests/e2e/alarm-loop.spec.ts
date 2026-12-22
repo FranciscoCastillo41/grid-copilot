@@ -12,7 +12,8 @@ test('a detected attack appears by itself, is acknowledged from the keyboard, an
 
   await page.keyboard.press('j');
   await expect(page.getByRole('heading', { name: 'What happened' })).toBeVisible();
-  await expect(page.getByText(/^Normal /).first()).toBeVisible();
+  // Each reading is set against its normal band. A control check can fail with every reading inside it (ADR 0030).
+  await expect(page.getByText(/^(Normal |In its normal band)/).first()).toBeVisible();
   await expect(page.getByRole('img', { name: /^Score went from .* Alarm line/ })).toBeVisible();
 
   await page.keyboard.press('a');

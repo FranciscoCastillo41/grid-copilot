@@ -27,6 +27,7 @@ import (
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/pipeline"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/scorer"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
 )
 
@@ -65,17 +66,9 @@ type Status interface {
 type PlantModel struct {
 	Ref  incident.ModelRef
 	Line float64
-	Tags []TagNormal // every input tag, in frame order
+	Tags []scorer.Normal // every input tag, in frame order
 	// TimeZone is the plant's IANA time zone; "" when the config does not say.
 	TimeZone string
-}
-
-// TagNormal is one input tag and, when the model uses it, its training mean and standard deviation.
-type TagNormal struct {
-	Tag  string
-	Used bool
-	Mean float64
-	Std  float64
 }
 
 // TagInfo is one tag's entry in the tag dictionary (configs/tags-hai.json).
@@ -502,7 +495,7 @@ func (s *Server) tags(w http.ResponseWriter, r *http.Request) {
 		if prefix, _, ok := strings.Cut(t.Tag, "_"); ok && processes[prefix] != "" {
 			v.Process = processes[prefix]
 		}
-		if t.Used {
+		if t.Used || t.Std > 0 { // a tag no check reads still has a normal level to be shown against
 			mean, std := t.Mean, t.Std
 			v.NormalMean, v.NormalStd = &mean, &std
 		}
@@ -543,6 +536,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	// A Node proxy holds the headers back until the first byte of the body, so a quiet plant would leave the
+	// console "connecting" until the first keep-alive.
+	if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
+		return
+	}
 	ctx := r.Context()
 	hb := time.NewTicker(s.Heartbeat)
 	defer hb.Stop()
