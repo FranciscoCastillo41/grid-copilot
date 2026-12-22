@@ -2,8 +2,8 @@
 
 **Status:** Accepted, pre-registered (2026-12-22). Frozen before any Hill of Towie reading was opened.
 
-Only the dataset's README, field and alarm lists, retrofit dates, turbine positions, table sizes and one header line had been
-read. The code was dry-run on a made-up farm of the same size. The first version of this file
+Only the dataset's README, field and alarm lists, retrofit dates, turbine positions, table sizes and the files' header lines had
+been read. The code was dry-run on a made-up farm of the same size. The first version of this file
 (`ea8c5de`) made relearning the headline. A review of its design and the published evidence below changed that, still
 before any data was opened.
 
@@ -23,7 +23,7 @@ one site, 10-minute rows, 2016 to April 2026, an alarm log, and downtime per tur
 
 1. **Turbines.** T03, T06, T09, T12, T15, T18 and T21 are development. The other 14 are held out and scored once, after
    the parameters are frozen. All share a site and weather, so a good result holds for this farm, not for any farm.
-2. **Inputs.** The `_mean` fields in the publisher's field list, only rows where the turbine ran the full 10 minutes
+2. **Inputs.** The `_mean` fields in the publisher's field list, less 14 that some files lack (`ABSENT` in `hot_data.py`), only rows where the turbine ran the full 10 minutes
    (`wtc_ScInOper_timeon` = 600). Readings outside physical limits are failed sensors (temperatures −40 to 250 °C; wind,
    power, speed and pitch limits are in `hot_data.py`). A score is the worst signal's error in spreads, averaged over 10
    rows. The alarm is ADR 0026's counter (72 net rows over the line), now **capped at 72**: uncapped, an alarm takes as

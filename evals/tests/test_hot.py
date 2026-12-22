@@ -304,6 +304,11 @@ def test_the_exam_runs_once(tmp_path: Path) -> None:
         hot.run_hot_exam(plan, tmp_path, rehearse=False)
 
 
+def stamp_text(when: datetime) -> str:
+    """As published: some files drop the time at midnight."""
+    return f"{when:%Y-%m-%d}" if when.hour == when.minute == 0 else f"{when}.000"
+
+
 def _raw_year(raw: Path) -> None:
     described = [
         ("Power", "wtc_ActPower_mean", "tblSCTurGrid"),
@@ -326,17 +331,20 @@ def _raw_year(raw: Path) -> None:
             for table in TABLES:
                 columns = [c for _, c, t in described if t == table]
                 lines = [",".join(["TimeStamp", "StationId", *columns])]
-                for k in (1, 2):  # end of period: rows 0 and 1 of the month
+                for k in (0, 1, 2):  # end of period: the last row of the month before, then rows 0 and 1
                     stamp = begin + timedelta(minutes=10 * k)
                     for station in (2304510, 2304512):
                         value = 999 if table == "tblSCTurTemp" and k == 2 else station - 2304500 + k
                         value = 600 if table == "tblSCTurFlag" else value
-                        lines.append(",".join([f"{stamp}.000", str(station), *[str(value)] * len(columns)]))
+                        lines.append(
+                            ",".join([stamp_text(stamp), str(station), *[str(value)] * len(columns)])
+                        )
                 archive.writestr(f"{table}_2016_{month:02d}.csv", "\n".join(lines) + "\n")
             archive.writestr(
                 f"tblAlarmLog_2016_{month:02d}.csv",
                 "TimeOn,TimeOff,StationNr,Alarmcode\n"
-                f"{begin}.000,{begin + timedelta(hours=1)}.000,2304512,8210\n{begin}.000,,2304512,1\n",
+                f"{stamp_text(begin)},{begin + timedelta(hours=1)}.000,2304512,8210\n"
+                f"{begin}.000,,2304512,1\n",
             )
     with zipfile.ZipFile(raw / "Hill_of_Towie_ShutdownDuration.zip", "w") as archive:
         archive.writestr(
@@ -362,6 +370,7 @@ def test_reading_the_published_files(tmp_path: Path) -> None:
     assert oil[0].tolist() == [13.0, 11.0]
     assert np.isnan(oil[1]).all()  # 999 degrees is a failed sensor
     assert np.isnan(farm.column("wtc_HubTemp_mean")[1]).all()
+    assert power[31 * DAY - 1].tolist() == [12.0, 10.0]
     assert power[31 * DAY].tolist() == [13.0, 11.0]
     down = downtime(raw, ["T01", "T03"], start, datetime(2016, 1, 2, tzinfo=UTC))
     assert np.argwhere(down).tolist() == [[1, 1]]

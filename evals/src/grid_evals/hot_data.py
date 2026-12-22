@@ -30,7 +30,24 @@ FIRST_STATION = 2304510  # T01
 AMBIENT = "wtc_AmbieTmp_mean"
 RUNNING, READY = "wtc_ScInOper_timeon", "wtc_ScReToOp_timeon"
 OPERATING = ["wtc_AcWindSp_mean", "wtc_ActPower_mean", "wtc_GenRpm_mean", "wtc_PitcPosA_mean", AMBIENT]
-ANGLES = {"wtc_ActualWindDirection_mean", "wtc_NacelPos_mean"}
+ANGLES = {"wtc_NacelPos_mean"}
+# Described by the publisher but missing from some or all of the 2016 to 2022 files.
+ABSENT = {
+    "wtc_ActualWindDirection_mean",
+    "wtc_Gen2U1Tm_mean",
+    "wtc_Gen2V1Tm_mean",
+    "wtc_Gen2W1Tm_mean",
+    "wtc_GenBeITm_mean",
+    "wtc_GenBeOTm_mean",
+    "wtc_GenCoTmA_mean",
+    "wtc_GenCoTmB_mean",
+    "wtc_TraRoomT_mean",
+    "wtc_TrafL1Tm_mean",
+    "wtc_TrafL2Tm_mean",
+    "wtc_TrafL3Tm_mean",
+    "wtc_TrafOilT_mean",
+    "wtc_YawPress_mean",
+}
 TABLES = ["tblSCTurGrid", "tblSCTurPress", "tblSCTurbine", "tblSCTurTemp", "tblSCTurFlag"]
 FIELDS_FILE = "Hill_of_Towie_turbine_fields_description.csv"
 SHUTDOWN_FILE = "Hill_of_Towie_ShutdownDuration.zip"
@@ -75,11 +92,11 @@ def station(turbine: str) -> int:
 
 
 def fields(raw: Path) -> dict[str, list[str]]:
-    """Table to columns: every `_mean` field the publisher describes, and the two time counters."""
+    """Table to columns: every `_mean` field described and present, and the two time counters."""
     described = pl.read_csv(raw / FIELDS_FILE, encoding="utf8-lossy")
     out: dict[str, list[str]] = {}
     for name, table in described.select("Manufacturer Name", "Table").iter_rows():
-        if table in TABLES and (name.endswith("_mean") or name in (RUNNING, READY)):
+        if table in TABLES and name not in ABSENT and (name.endswith("_mean") or name in (RUNNING, READY)):
             out.setdefault(table, []).append(name)
     return out
 
@@ -93,13 +110,10 @@ def limits(raw: Path) -> dict[str, tuple[float, float]]:
 
 
 def _utc(column: str, strict: bool = True) -> pl.Expr:
-    """Timestamps as UTC, whether or not the text carries an offset or fractions of a second."""
-    return (
-        pl.col(column)
-        .str.slice(0, 19)
-        .str.replace("T", " ")
-        .str.to_datetime("%Y-%m-%d %H:%M:%S", strict=strict)
-    )
+    """Timestamps as UTC, with or without an offset or fractions of a second. Midnight may be a bare date."""
+    text = pl.col(column).str.slice(0, 19).str.replace("T", " ")
+    full = pl.when(text.str.len_chars() == 10).then(text + " 00:00:00").otherwise(text)
+    return full.str.to_datetime("%Y-%m-%d %H:%M:%S", strict=strict)
 
 
 def _table(archive: zipfile.ZipFile, name: str, columns: list[str]) -> pl.DataFrame:
