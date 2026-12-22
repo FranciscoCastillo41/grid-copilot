@@ -1,8 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 /** Lets whatever the console put off with a timer happen. The replay itself is paused. */
 const settle = (page: Page) => page.clock.runFor(1_000);
+
+/** Lets time pass until something is there. For what is downloaded, which takes as long as it takes. */
+async function settleUntil(page: Page, wanted: Locator): Promise<void> {
+  await expect(async () => {
+    await settle(page);
+    await expect(wanted).toBeVisible({ timeout: 100 });
+  }).toPass({ timeout: 15_000 });
+}
 
 /** Opens the replay with time in the test's hands, and plays to just after the first alarm. */
 async function openAtFirstAlarm(page: Page): Promise<void> {
@@ -24,13 +32,14 @@ test('a visitor watches an attack, opens the alarm and acknowledges it, with not
   await expect(page.getByText('Alarm 50 s after it began.')).toBeVisible();
 
   await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from .* to 0\.00 rad\/s at/ }));
+  // The canvas is drawn a moment after its frame.
   await settle(page);
   await expect(page.getByText(/example text, no model/)).toBeVisible();
   await expect(page).toHaveScreenshot('alarm.png');
 
   await page.keyboard.press('l');
   await settle(page);
-  await expect(page.getByRole('img', { name: /^P2_VT01 went from .* to 0\.00 rad\/s at/ })).toBeVisible();
   await expect(page).toHaveScreenshot('trend.png');
 
   await page.keyboard.press('a');
@@ -47,15 +56,11 @@ test('a chart that cannot be downloaded leaves the alarm working, and Retry brin
   await openAtFirstAlarm(page);
   await page.getByRole('button', { name: /P2_VT01/ }).click();
   const retry = page.getByRole('button', { name: 'Retry' });
-  await expect(async () => {
-    await settle(page);
-    await expect(retry).toBeVisible({ timeout: 100 });
-  }).toPass();
+  await settleUntil(page, retry);
   await expect(page.getByRole('button', { name: 'Acknowledge A' })).toBeEnabled();
   blocked = false;
   await retry.click();
-  await settle(page);
-  await expect(page.getByRole('img', { name: /^P2_VT01 went from/ })).toBeVisible();
+  await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from/ }));
 });
 
 test('says what is real and what is not, without accessibility problems', async ({ page }) => {
