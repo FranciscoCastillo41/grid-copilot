@@ -78,17 +78,16 @@ type Scored struct {
 	Score float64
 }
 
-// Score streams a source through the model and smoother exactly as the pipeline does.
-func Score(ctx context.Context, m *scorer.Model, src source.Source) ([]Scored, error) {
-	sm := scorer.NewSmoother(m.Smooth)
+// Score streams a source through the model exactly as the pipeline does.
+func Score(ctx context.Context, m scorer.Detector, src source.Source) ([]Scored, error) {
+	stream := m.NewStream()
 	var out []Scored
 	var last int64
 	err := src.Run(ctx, math.MinInt64, func(_ context.Context, f frame.Frame) error {
 		if len(out) > 0 && f.TS-last != frame.StepMS {
-			sm.Reset()
+			stream.Reset()
 		}
-		raw, _ := m.Raw(f.Values, 0)
-		out = append(out, Scored{TS: f.TS, Score: sm.Push(raw)})
+		out = append(out, Scored{TS: f.TS, Score: stream.Push(f.Values, 0).Score})
 		last = f.TS
 		return nil
 	})

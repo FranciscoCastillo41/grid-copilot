@@ -21,6 +21,7 @@ type Model struct {
 	Anchor   float64
 	nInput   int
 	inputTag []string
+	normals  []Normal
 }
 
 // NewModel binds an artifact to its input tag order.
@@ -36,15 +37,57 @@ func NewModel(a *Artifact) (*Model, error) {
 	for i, t := range a.Tags {
 		idx[i] = pos[t] // validate() guarantees presence
 	}
+	normals := make([]Normal, len(a.InputTags))
+	for j, t := range a.InputTags {
+		normals[j].Tag = t
+	}
+	for i, j := range idx {
+		normals[j].Used, normals[j].Mean, normals[j].Std = true, a.Normaliser.Mean[i], a.Normaliser.Std[i]
+	}
 	return &Model{
 		idx: idx, tags: a.Tags, mean: a.Normaliser.Mean, std: a.Normaliser.Std, pmean: a.PCA.Mean,
 		comps: a.PCA.Components, scale: a.ResidualScale, Smooth: a.SmoothSeconds, Anchor: a.Anchor,
-		nInput: len(a.InputTags), inputTag: a.InputTags,
+		nInput: len(a.InputTags), inputTag: a.InputTags, normals: normals,
 	}, nil
 }
 
 // InputTags is the frame layout the model expects.
 func (m *Model) InputTags() []string { return m.inputTag }
+
+// Normals is each input tag's training level.
+func (m *Model) Normals() []Normal { return m.normals }
+
+// NewStream starts scoring one plant.
+func (m *Model) NewStream() Stream { return &pcaStream{m: m, sm: NewSmoother(m.Smooth)} }
+
+// pcaStream is the PCA score, smoothed.
+type pcaStream struct {
+	m  *Model
+	sm *Smoother
+}
+
+func (s *pcaStream) Push(values []float64, top int) Result {
+	raw, tags := s.m.Raw(values, top)
+	return Result{Score: s.sm.Push(raw), Top: tags}
+}
+
+func (s *pcaStream) Reset() { s.sm.Reset() }
+
+func (s *pcaStream) State() (json.RawMessage, error) {
+	b, err := json.Marshal(s.sm.State())
+	if err != nil {
+		return nil, fmt.Errorf("encoding smoother state: %w", err)
+	}
+	return b, nil
+}
+
+func (s *pcaStream) Restore(b json.RawMessage) error {
+	var st SmootherState
+	if err := json.Unmarshal(b, &st); err != nil {
+		return fmt.Errorf("decoding smoother state: %w", err)
+	}
+	return s.sm.Restore(st)
+}
 
 // Contribution is one tag's normalised residual, the evidence for why a second scored high, with the raw
 // reading and the tag's normal band (the training mean and standard deviation, in the tag's own unit), so a
@@ -154,6 +197,9 @@ func (s *Smoother) Push(raw float64) float64 {
 			sum += v
 			count++
 		}
+	}
+	if math.IsInf(sum, 0) { // readings near the largest float64: no score, never an unencodable +Inf
+		return math.NaN()
 	}
 	return sum / float64(count)
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/history"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/scorer"
 )
 
 // Limits of GET /plants/{id}/history. A chart is rarely wider than 2,000 pixels, nor readable with more tags.
@@ -118,7 +119,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 
 // tagColumns finds each comma-separated tag's position in the frame; bad is the first name that is not a tag
 // (an empty one too: a stray comma must not silently drop the rest).
-func tagColumns(tags []TagNormal, param string) (names []string, cols []int, bad string, ok bool) {
+func tagColumns(tags []scorer.Normal, param string) (names []string, cols []int, bad string, ok bool) {
 	if param == "" {
 		return nil, nil, "", true
 	}

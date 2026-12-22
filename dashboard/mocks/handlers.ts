@@ -1,6 +1,6 @@
 import { HttpResponse, http } from 'msw/http';
 import type { components } from '@/gen/alerts-api';
-import { copilotDown, flood, many, NOW, plant, resolved, shift, tags } from './data';
+import { copilotDown, failedCheck, flood, many, NOW, plant, resolved, shift, tags } from './data';
 import type { Memory } from './history';
 import { memoryOf } from './readings';
 import { createService, problem } from './service';
@@ -17,6 +17,7 @@ export const scenarios = [
   'stale',
   'ack-refused',
   'copilot-down',
+  'failed-check',
   'trend-down',
   'trend-loading',
   'trend-stuck',
@@ -31,6 +32,7 @@ const incidentsOf = (scenario: Scenario): Incident[] => {
   if (scenario === 'flood') return flood();
   if (scenario === 'many') return many(5000);
   if (scenario === 'copilot-down') return copilotDown();
+  if (scenario === 'failed-check') return failedCheck();
   return scenario === 'empty' ? [] : [...shift(), ...resolved()];
 };
 

@@ -154,6 +154,9 @@ type Config struct {
 	TagDictionary string `json:"tag_dictionary"`
 }
 
+// maxTopTags keeps an alarm short enough to read.
+const maxTopTags = 20
+
 // maxHistoryS is two days: longer history belongs in a historian, not in this process's memory.
 const maxHistoryS = 48 * 3600
 
@@ -207,6 +210,9 @@ func (c *Config) validate() error {
 	errs = append(errs, c.validateAuth()...)
 	if c.QueueFrames < 1 || c.CheckpointEvery < 1 || c.WriteBatch < 1 {
 		errs = append(errs, errors.New("queue_frames, checkpoint_every and write_batch must be >= 1"))
+	}
+	if c.Engine.TopTags < 1 || c.Engine.TopTags > maxTopTags { // an alarm that names nothing cannot be explained
+		errs = append(errs, fmt.Errorf("top_tags must be in 1..%d", maxTopTags))
 	}
 	if c.HistoryS < 0 || c.HistoryS > maxHistoryS {
 		errs = append(errs, fmt.Errorf("history_s must be in 0..%d", maxHistoryS))

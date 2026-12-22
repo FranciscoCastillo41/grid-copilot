@@ -1,6 +1,6 @@
 import type { components } from '@/gen/alerts-api';
 import type { components as explanationContract } from '@/gen/explanation';
-import { deviation } from './describe';
+import { deviation, foundAgainstExpected } from './describe';
 import { formatValue } from './format';
 import type { Silence } from './freshness';
 import { processName, readingsAt, topTag } from './incidents';
@@ -55,6 +55,17 @@ function readingLine(reading: Reading, tags: Tags): string {
 const readings = (incident: Incident, tags: Tags) =>
   (incident.evidence?.top_tags ?? []).map((reading) => readingLine(reading, tags));
 
+/** What does not add up, for a detector that says so; nothing for one that does not. */
+function failedChecks({ evidence }: Incident, tags: Tags, at: string): string[] {
+  const checks = evidence?.checks ?? [];
+  if (checks.length === 0) return [];
+  return [
+    `What did not add up at ${at}:`,
+    ...checks.map((c) => `- ${c.meaning}: ${foundAgainstExpected(c, tags.get(c.tag)?.unit)}`),
+    '',
+  ];
+}
+
 /** Something to read out to the person in the field: where to go, what we saw and when, what to look at. */
 export function fieldMessage({ incident, tags, answer, silence, operator, time }: Facts): string {
   const at = readingsAt(incident);
@@ -67,6 +78,7 @@ export function fieldMessage({ incident, tags, answer, silence, operator, time }
       ? [`Our data stopped${silence.since === null ? '' : ` at ${time.clock(silence.since)}`}.`]
       : []),
     '',
+    ...(at === null ? [] : failedChecks(incident, tags, time.clock(at))),
     at === null ? 'We have no readings.' : `Readings at ${time.clock(at)}:`,
     ...readings(incident, tags).map((line) => `- ${line}`),
     '',
@@ -108,6 +120,7 @@ export function securityPack({ incident, tags, answer, silence, operator }: Fact
     `In alarm until: ${until(incident, silence)}`,
     `Anomaly score: ${incident.peak_score.toFixed(2)} at its peak, alarm line ${incident.line.toFixed(2)}`,
     '',
+    ...(at === null ? [] : failedChecks(incident, tags, utc(at))),
     at === null ? 'No readings.' : `Readings at ${utc(at)}:`,
     ...readings(incident, tags).map((line) => `- ${line}`),
     '',

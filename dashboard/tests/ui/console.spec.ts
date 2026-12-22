@@ -41,9 +41,11 @@ async function toTag(page: Page): Promise<void> {
 const FIRST = '/?incident=000000000000000000000069';
 const STALE = '/?incident=000000000000000000000067';
 const PENDING = '/?incident=000000000000000000000068';
+const CHECKED = '/?incident=00000000000000000000006a';
 const CLEARED = '/?incident=000000000000000000000066';
 const screens: readonly Screen[] = [
   { name: 'incident', scenario: 'shift', url: FIRST, ready: 'Opened, low' },
+  { name: 'failed-check', scenario: 'failed-check', url: CHECKED, ready: 'Opened, low' },
   { name: 'plants', scenario: 'shift', ready: 'Data ended' },
   { name: 'burst', scenario: 'flood', ready: 'Boiler: 10 alarms' },
   { name: 'one-plant', scenario: 'shift', url: '/?plant=hai-02', ready: 'Show all' },

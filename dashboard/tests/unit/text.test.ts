@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { describeEvent, deviation, whatHappened } from '@/lib/describe';
+import { describeEvent, deviation, foundAgainstExpected, whatHappened } from '@/lib/describe';
 import { formatSigma, formatValue } from '@/lib/format';
 import { plantFreshness } from '@/lib/freshness';
 import { fuzzyScore } from '@/lib/fuzzy';
@@ -90,6 +90,13 @@ describe('whatHappened', () => {
     expect(whatHappened(gap, NOW)).toContain('score peaked at 8.42');
     expect(whatHappened(gap, NOW)).toContain('Nobody knows whether it recovered. It has come back 2 times.');
   });
+});
+
+it('says what a failed check read and what it expected, in the tag’s unit', () => {
+  const check = { check: 'pressure command', loop: 'P1-PC', meaning: 'It does not follow', ratio: 5.2 };
+  const found = { ...check, tag: 'P1_PCV01D', value: 66.30647, expected: 72.17042 };
+  expect(foundAgainstExpected(found, '%')).toBe('P1_PCV01D read 66.3 %, expected 72.2 %');
+  expect(foundAgainstExpected(found, null)).toBe('P1_PCV01D read 66.3, expected 72.2');
 });
 
 it('writes the log in words', () => {

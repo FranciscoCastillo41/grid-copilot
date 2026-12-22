@@ -14,6 +14,7 @@ just eval-lstm         # ADR 0025: four LSTM autoencoder versions vs PCA on 21.0
 just eval-lstm-seeds   # its declared version with other seeds, validation only (~20 min a seed)
 just eval-loop         # ADR 0028: four control-loop detectors vs PCA on 21.03 (~4 min on 4 CPU cores)
 just eval-checks       # ADR 0029: choose the control checks' alarm line on 21.03 and 22.04 (~2 min)
+just checks-parity     # ADR 0030: export the checks for the alert service and compare it with Python (~30 s)
 just checks-exam       # ADR 0029: HAI 23.05, once; `--rehearse` runs the same path on 22.04
 just fetch-care && just eval-care  # ADR 0026, ONCE: real wind turbines (5.5 GB download), needs no HAI data
 just fetch-hot && just eval-hot-develop && just eval-hot  # ADR 0027, ONCE: siblings and relearning on real turbines (10 GB)

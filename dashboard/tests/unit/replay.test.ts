@@ -49,7 +49,9 @@ describe('the recording', () => {
         range.to ?? 0,
       );
       const top = evidence?.top_tags?.slice(0, 3) ?? [];
-      expect(top).toHaveLength(3);
+      const checks = evidence?.checks?.map(({ check }) => check) ?? [];
+      const compareTwo = ['speed command', 'upper tank valve command'];
+      expect(top, checks.join()).toHaveLength(checks.every((check) => compareTwo.includes(check)) ? 2 : 3);
       for (const { tag, value } of top) {
         expect(block?.tags[tag]?.[(at - block.start_ts_ms) / 1000]).toBeCloseTo(value ?? Number.NaN, 2);
       }
@@ -80,9 +82,20 @@ describe('the recording', () => {
 });
 
 describe('the player', () => {
-  it('shows the attacks the detector missed as missed', () => {
-    const missed = scenesOf(recording).filter(({ alarmAt }) => alarmAt === null);
-    expect(missed.map(({ attack }) => attack.id)).toEqual(['A506', 'A509']);
+  it('shows an attack the detector missed as missed', () => {
+    const [first, second] = scenesOf(recording);
+    expect(first?.alarmAt).not.toBeNull();
+    const without = recording.incidents.filter((i) => i.opened_ts_ms !== second?.alarmAt);
+    const missed = scenesOf({ ...recording, incidents: without }).filter(({ alarmAt }) => alarmAt === null);
+    expect(missed.map(({ attack }) => attack.id)).toEqual(['A502']);
+  });
+
+  it('does not take an alarm from well before an attack for a catch', () => {
+    const [attack] = recording.attacks;
+    const early = recording.incidents
+      .filter((i) => i.opened_ts_ms === scenesOf(recording)[0]?.alarmAt)
+      .map((i) => ({ ...i, start_ts_ms: (attack?.start_ts_ms ?? 0) - 2_000 }));
+    expect(scenesOf({ ...recording, incidents: early })[0]?.alarmAt).toBeNull();
   });
 
   it('raises the alarm when plant time reaches it, not before', async () => {
@@ -92,7 +105,7 @@ describe('the player', () => {
     while (player.getState().at < (alarmAt ?? 0) - 1000) player.tick(100);
     expect(await active()).toEqual([]);
     player.tick(100);
-    expect(await active()).toMatchObject([{ status: 'open', severity: 'high', explanations: 1 }]);
+    expect(await active()).toMatchObject([{ status: 'open', severity: 'low', explanations: 0 }]);
   });
 
   it('charts nothing that has not happened yet', async () => {

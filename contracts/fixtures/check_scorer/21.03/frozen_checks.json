@@ -1,0 +1,7 @@
+{
+  "source_run_id": "fixture",
+  "git_sha": "fixture",
+  "checks_sha256": "619fd470b832e571aa16d7fe537b0c26ea37ea977df737b4e48f06fbadf3222d",
+  "line": 2.5,
+  "hold_s": 30
+}

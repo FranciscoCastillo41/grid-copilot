@@ -33,10 +33,11 @@ test('a visitor watches an attack, opens the alarm and acknowledges it, with not
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
   await openAtFirstAlarm(page);
-  await expect(page.getByText('Alarm 50 s after it began.')).toBeVisible();
+  await expect(page.getByText('The detector was built with them in view.')).toBeVisible();
+  await expect(page.getByText('Alarm 19 s after it began.')).toBeVisible();
 
-  await page.getByRole('button', { name: /P2_VT01/ }).click();
-  await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from .* to 0\.00 rad\/s at/ }));
+  await page.getByRole('button', { name: /P1_PCV01D/ }).click();
+  await settleUntil(page, page.getByRole('img', { name: /^P1_PCV01D went from .* at/ }));
   // The canvas is drawn a moment after its frame.
   await settle(page);
   await expect(page.getByText(/example text, no model/)).toBeVisible();
@@ -86,10 +87,10 @@ test('a recording that cannot be downloaded says so, and Retry brings it', async
 
 test('a visitor opens a sensor from the alarm and looks at it on its own', async ({ page }) => {
   await openAtFirstAlarm(page);
-  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await page.getByRole('button', { name: /P1_PCV01D/ }).click();
   await settle(page);
   await page.keyboard.press('t');
-  await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from/ }));
+  await settleUntil(page, page.getByRole('img', { name: /^P1_PCV01D went from/ }));
   await settleUntil(page, page.getByRole('columnheader', { name: 'Off by' }));
   await settle(page);
   await expect(page).toHaveScreenshot('tag.png');
@@ -99,11 +100,10 @@ test('a visitor finds the sensor in alarm on the plant diagram, every instrument
   page,
 }) => {
   await openAtFirstAlarm(page);
-  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await page.getByRole('button', { name: /P1_PCV01D/ }).click();
   await settle(page);
   await page.keyboard.press('d');
-  await settleUntil(page, page.getByRole('row', { name: /^P2_VT01 Priority 1 alarm/ }));
-  await page.getByText('Boiler', { exact: true }).click();
+  await settleUntil(page, page.getByRole('row', { name: /^P1_PCV01D Priority 1 alarm/ }));
   await settleUntil(page, page.getByRole('button', { name: /^P1_LIT01/ }));
   await settle(page);
   await expect(page.getByText('No reading')).toHaveCount(0);
@@ -116,7 +116,7 @@ test('a chart that cannot be downloaded leaves the alarm working, and a new page
   let blocked = true;
   await page.route(/TrendStrips-.*\.js$/, (route) => (blocked ? route.abort() : route.continue()));
   await openAtFirstAlarm(page);
-  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await page.getByRole('button', { name: /P1_PCV01D/ }).click();
   const reload = page.getByRole('button', { name: 'Reload the page' });
   await settleUntil(page, reload);
   await expect(page.getByRole('button', { name: 'Acknowledge A' })).toBeEnabled();
@@ -124,7 +124,7 @@ test('a chart that cannot be downloaded leaves the alarm working, and a new page
   await Promise.all([page.waitForEvent('load'), reload.click()]);
   // The replay starts over; the alarm that was open is in the address and opens by itself.
   await playToFirstAlarm(page);
-  await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from/ }));
+  await settleUntil(page, page.getByRole('img', { name: /^P1_PCV01D went from/ }));
 });
 
 test('says what is real and what is not, without accessibility problems', async ({ page }) => {
@@ -141,8 +141,8 @@ test('says what is real and what is not, without accessibility problems', async 
 test('fits a phone, and keeps saying it is a recording', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await openAtFirstAlarm(page);
-  await expect(page.getByRole('button', { name: /P2_VT01/ })).toBeInViewport();
-  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await expect(page.getByRole('button', { name: /P1_PCV01D/ })).toBeInViewport();
+  await page.getByRole('button', { name: /P1_PCV01D/ }).click();
   await settle(page);
   await expect(page.getByRole('button', { name: 'Acknowledge A' })).toBeInViewport();
   await expect(page).toHaveScreenshot('phone.png');
@@ -168,7 +168,9 @@ test('fits a phone, and keeps saying it is a recording', async ({ page }) => {
 test('reaches the end and offers to start over', async ({ page }) => {
   await openAtFirstAlarm(page);
   for (let i = 0; i < 12; i += 1) await page.getByRole('button', { name: 'Next attack' }).click();
-  await expect(page.getByText('The detector caught 10 of 12.')).toBeVisible();
+  await expect(
+    page.getByText('It caught 12 of 12. On attacks it had not seen it caught 34 of 52.'),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Start over' }).click();
   await expect(page.getByText('attack 1 of 12')).toBeVisible();
 });

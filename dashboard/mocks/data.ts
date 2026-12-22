@@ -285,6 +285,44 @@ export const shift = (): Incident[] => [
   }),
 ];
 
+/** As a detector made of control checks raises it (ADR 0030): a command inside its normal band, but unasked for. */
+export const failedCheck = (): Incident[] => {
+  const readings = [
+    reading('P1_FCV03D', 0.6, 3.9),
+    reading('P1_FT03', -3.1, 3.2),
+    reading('P1_FCV03Z', 0.4, 3.2),
+  ];
+  const alarm = incident({
+    id: 106,
+    status: 'open',
+    severity: 'low',
+    openedMinutesAgo: 1,
+    peak: 3.9,
+    readings,
+  });
+  const checks: Schemas['Evidence']['checks'] = [
+    {
+      check: 'flow command',
+      loop: 'P1-FC',
+      meaning: 'The outflow valve command does not follow from the flow setpoint and reading',
+      ratio: 3.9,
+      tag: 'P1_FCV03D',
+      value: 62.19,
+      expected: 51.02,
+    },
+    {
+      check: 'outflow',
+      loop: 'P1-FC',
+      meaning: 'The outflow reading does not match the valve opening',
+      ratio: 3.2,
+      tag: 'P1_FT03',
+      value: 174.6,
+      expected: 296.4,
+    },
+  ];
+  return alarm.evidence ? [{ ...alarm, evidence: { ...alarm.evidence, checks } }, ...shift()] : [];
+};
+
 /** The copilot's models are unreachable, and one answer comes from a newer copilot than this console. */
 export const copilotDown = (): Incident[] => {
   const [first, second, ...rest] = shift();
