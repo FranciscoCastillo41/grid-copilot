@@ -33,6 +33,15 @@ export const plantClocks = (plants: readonly Plant[]): ReadonlyMap<string, numbe
 export const readingsAt = ({ evidence }: Incident): number | null =>
   evidence ? evidence.from_ts_ms + (evidence.scores.length - 1) * 1000 : null;
 
+/** When an alarm lasted and how it is marked; one that goes on lasts to `now`. */
+export const alarmSpan = (incident: Incident, now: number) => ({
+  id: incident.id,
+  alarm: alarmKey(incident.severity),
+  cleared: incident.end_reason !== undefined,
+  from: incident.start_ts_ms,
+  to: incident.end_ts_ms ?? now,
+});
+
 export const isActive = (incident: Incident): boolean => incident.status !== 'resolved';
 
 /** Whether two incidents have a top tag in common: the copilot's own test for "seen before". */

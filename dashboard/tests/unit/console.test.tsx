@@ -96,7 +96,7 @@ describe('the alarm loop from the keyboard', () => {
     await row(FLOW);
     await user.keyboard('{Control>}k{/Control}boil');
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(options).toHaveLength(2);
+    expect(options).toHaveLength(14);
     for (const option of options) expect(option).toHaveTextContent('Boiler');
   });
 

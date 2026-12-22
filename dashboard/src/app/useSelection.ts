@@ -6,17 +6,19 @@ import { type FeedRow, moveSelection, nextNew, rowIncident } from '@/lib/feed';
 type Options = {
   rows: readonly FeedRow[];
   selected: string | null;
+  /** Something else is shown in front of the selected alarm: moving to it is a move too. */
+  behind: boolean;
   select: (id: string) => void;
 };
 
 /** Moving through the feed from the keyboard. */
-export function useSelection({ rows, selected, select }: Options) {
+export function useSelection({ rows, selected, behind, select }: Options) {
   const client = useQueryClient();
   /** Set when a move should take the focus along; the feed clears it. */
   const followFocus = useRef(false);
 
   const move = (id: string | null) => {
-    if (id === null || id === selected) return;
+    if (id === null || (id === selected && !behind)) return;
     followFocus.current = true;
     select(id);
   };

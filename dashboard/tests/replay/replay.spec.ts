@@ -54,6 +54,17 @@ test('a visitor watches an attack, opens the alarm and acknowledges it, with not
   expect(asked.filter((path) => !path.startsWith('/grid-copilot/'))).toEqual([]);
 });
 
+test('a visitor opens a sensor from the alarm and looks at it on its own', async ({ page }) => {
+  await openAtFirstAlarm(page);
+  await page.getByRole('button', { name: /P2_VT01/ }).click();
+  await settle(page);
+  await page.keyboard.press('t');
+  await settleUntil(page, page.getByRole('img', { name: /^P2_VT01 went from/ }));
+  await settleUntil(page, page.getByRole('columnheader', { name: 'Off by' }));
+  await settle(page);
+  await expect(page).toHaveScreenshot('tag.png');
+});
+
 test('a chart that cannot be downloaded leaves the alarm working, and a new page brings it', async ({
   page,
 }) => {

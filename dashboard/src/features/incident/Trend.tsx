@@ -5,6 +5,7 @@ import type { components } from '@/gen/alerts-api';
 import { whenIdle } from '@/lib/idle';
 import { formatDateTime } from '@/lib/time';
 import { trendTags } from '@/lib/trend';
+import { ChartFailure } from '@/ui/ChartFailure';
 import { Failure } from '@/ui/Failure';
 import { Message } from '@/ui/Message';
 import { TrendSkeleton } from './TrendSkeleton';
@@ -39,17 +40,7 @@ export function Trend({ incident, tags }: Props) {
       />
     );
   }
-  if (chart.error) {
-    // Some browsers remember a module that failed to load, and a new release may have removed it: only a new page helps.
-    return (
-      <Failure
-        title="The chart could not be loaded"
-        error={chart.error}
-        action="Reload the page"
-        onRetry={() => window.location.reload()}
-      />
-    );
-  }
+  if (chart.error) return <ChartFailure error={chart.error} />;
   if (!history || !chart.data) return <TrendSkeleton strips={1 + trendTags(incident).length} />;
   if (history.oldest_ts_ms === null) {
     return (

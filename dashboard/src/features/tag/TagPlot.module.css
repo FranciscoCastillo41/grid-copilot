@@ -1,0 +1,36 @@
+/* Holds the room of the reading, the trend with its times, the alarms and the line under it. An answer that
+   comes quickly never flashes it first. */
+.waiting {
+  display: grid;
+  grid-template-rows: var(--type-kpi-line) var(--density-chart-tall);
+  gap: var(--space-4);
+  height: calc(
+    var(--type-kpi-line) +
+    var(--density-chart-tall) +
+    var(--density-chart-times) +
+    var(--density-glyph-alarm) +
+    var(--density-control-sm) +
+    var(--space-4)
+  );
+  animation: wait calc(2 * var(--motion-duration-base)) step-end backwards;
+}
+
+@keyframes wait {
+  from {
+    visibility: hidden;
+  }
+}
+
+.reading,
+.plot {
+  border-radius: var(--radius-sm);
+  background: var(--border-subtle);
+}
+
+.reading {
+  width: 30%;
+}
+
+.plot {
+  margin-left: var(--density-chart-axis);
+}

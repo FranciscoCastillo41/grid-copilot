@@ -12,10 +12,12 @@ type Props = {
   /** The second they were taken, plant time. */
   at: number;
   tags: ReadonlyMap<string, Schemas['Tag']> | undefined;
+  /** Opens the tag's own view. */
+  onOpen: (tag: string) => void;
 };
 
 /** The tags furthest from what the detector expected, each against its own normal band. */
-export function TagReadings({ readings, at, tags }: Props) {
+export function TagReadings({ readings, at, tags, onOpen }: Props) {
   return (
     <table className={styles.table}>
       <thead>
@@ -38,7 +40,9 @@ export function TagReadings({ readings, at, tags }: Props) {
           return (
             <tr key={reading.tag}>
               <th scope="row">
-                <span className={styles.tag}>{reading.tag}</span>
+                <button type="button" className={styles.tag} onClick={() => onOpen(reading.tag)}>
+                  {reading.tag}
+                </button>
                 <span className={styles.meaning}>{tag?.description ?? 'No description'}</span>
               </th>
               {place === null ? (

@@ -1,5 +1,5 @@
 import type { components } from '@/gen/alerts-api';
-import { deviation } from './describe';
+import { deviation, normalBand } from './describe';
 import { formatValue } from './format';
 import { formatClock } from './time';
 
@@ -14,6 +14,8 @@ const AFTER_MS = 5 * MINUTE;
 /** With the score, as many strips as fit beside each other's readings without scrolling between them. */
 const MAX_TAGS = 3;
 
+/** A stretch of plant time, in ms. */
+export type Span = { from: number; to: number };
 type Band = { low: number; high: number };
 export type Strip = {
   /** The tag's name, or "Score". */
@@ -68,6 +70,23 @@ export function trendStrips(
   ];
 }
 
+/** One tag's strip, against what it read in training. */
+export function tagStrip(
+  tag: string,
+  known: Schemas['Tag'] | undefined,
+  { min, max }: Schemas['Extremes'],
+): Strip {
+  const band = normalBand(known?.normal_mean, known?.normal_std);
+  return {
+    name: tag,
+    meaning: known?.description ?? 'No description',
+    unit: known?.unit ? ` ${known.unit}` : '',
+    min,
+    max,
+    ...(band ? { band } : {}),
+  };
+}
+
 /** What a strip read at step `at`: one value, or the lowest and highest of the step; null where there is a gap. */
 export function readingAt({ min, max, unit }: Strip, at: number): string | null {
   const [low, high] = [min[at] ?? null, max[at] ?? null];
@@ -116,11 +135,11 @@ export function isolated({ max }: Strip): number[] {
   return max.flatMap((_, i) => (!missing(i) && missing(i - 1) && missing(i + 1) ? [i] : []));
 }
 
-/** The strip and the alarm's window in a few sentences, for whoever cannot see them. */
+/** The strip and its alarms in a few sentences, for whoever cannot see them. */
 export function describeStrip(
   strip: Strip,
   times: readonly number[],
-  alarm: Pick<Incident, 'start_ts_ms' | 'end_ts_ms'>,
+  alarms: readonly Pick<Incident, 'start_ts_ms' | 'end_ts_ms'>[],
 ): string {
   const first = strip.max.findIndex((value) => value !== null);
   const last = lastReading(strip);
@@ -130,12 +149,14 @@ export function describeStrip(
   const normal = strip.band
     ? ` Normal ${formatValue(strip.band.low)} to ${formatValue(strip.band.high)}${strip.unit}.`
     : ` ${strip.meaning}.`;
-  const during =
-    alarm.end_ts_ms === undefined
-      ? `since ${formatClock(alarm.start_ts_ms)}`
-      : `from ${formatClock(alarm.start_ts_ms)} to ${formatClock(alarm.end_ts_ms)}`;
+  const during = alarms.map(({ start_ts_ms, end_ts_ms }) =>
+    end_ts_ms === undefined
+      ? `since ${formatClock(start_ts_ms)}`
+      : `from ${formatClock(start_ts_ms)} to ${formatClock(end_ts_ms)}`,
+  );
   return (
     `${strip.name} went from ${readingAt(strip, first)} at ${formatClock(from)} to ${readingAt(strip, last)} at ` +
-    `${formatClock(to)}, lowest ${low}, highest ${high}${strip.unit}.${normal} In alarm ${during}.`
+    `${formatClock(to)}, lowest ${low}, highest ${high}${strip.unit}.${normal}` +
+    (during.length > 0 ? ` In alarm ${during.join(', ')}.` : '')
   );
 }

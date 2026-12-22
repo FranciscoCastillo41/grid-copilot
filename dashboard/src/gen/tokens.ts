@@ -31,6 +31,7 @@ export const density = {
   "icon.md": 16,
   "glyph.alarm": 16,
   "chart.strip": 56,
+  "chart.tall": 200,
   "chart.axis": 48,
   "chart.times": 24,
   "pane.nav": 220,

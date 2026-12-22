@@ -31,12 +31,12 @@ it('shows readings at a precision an operator can use', () => {
     '4.21',
     '-0.50',
   ]);
-  expect([8.18, -0.4, 4000].map(formatSigma)).toEqual(['+8.2 σ', '−0.4 σ', '>+99 σ']);
+  expect([8.18, -0.4, 4000, -0.01].map(formatSigma)).toEqual(['+8.2 σ', '−0.4 σ', '>+99 σ', '0.0 σ']);
 });
 
 describe('deviation', () => {
   it('measures a reading against its own normal band', () => {
-    expect(deviation({ tag: 'T', z: 9, value: 412.5, normal_mean: 310, normal_std: 12.5 })).toEqual({
+    expect(deviation({ value: 412.5, normal_mean: 310, normal_std: 12.5 })).toEqual({
       value: 412.5,
       sigmas: 8.2,
       low: 285,
@@ -46,8 +46,8 @@ describe('deviation', () => {
   });
 
   it('has nothing to say without a reading or a spread', () => {
-    expect(deviation({ tag: 'T', z: 9 })).toBeNull();
-    expect(deviation({ tag: 'T', z: 9, value: 1, normal_mean: 1, normal_std: 0 })).toBeNull();
+    expect(deviation({})).toBeNull();
+    expect(deviation({ value: 1, normal_mean: 1, normal_std: 0 })).toBeNull();
   });
 });
 

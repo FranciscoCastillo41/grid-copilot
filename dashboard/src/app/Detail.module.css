@@ -7,6 +7,9 @@
 .detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--density-pane-copilot);
+}
+
+.arriving {
   animation: open var(--motion-duration-slow) var(--motion-ease-out);
 }
 
@@ -24,6 +27,9 @@
   .detail {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: 80dvh;
+  }
+
+  .arriving {
     animation: none;
   }
 

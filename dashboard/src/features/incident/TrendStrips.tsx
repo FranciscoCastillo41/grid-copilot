@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { components } from '@/gen/alerts-api';
-import { alarmKey } from '@/lib/incidents';
+import { alarmSpan } from '@/lib/incidents';
 import { formatClock } from '@/lib/time';
 import { describeStrip, lastReading, readingAt, trendRange, trendStrips } from '@/lib/trend';
+import { AlarmSpans } from '@/ui/AlarmSpans';
 import { StaleBanner } from '@/ui/StaleBanner';
+import { TimePointer } from '@/ui/TimePointer';
 import { TrendStrip } from '@/ui/TrendStrip';
-import { AlarmSpan } from './AlarmSpan';
-import { TimePointer } from './TimePointer';
 import styles from './TrendStrips.module.css';
 
 type Schemas = components['schemas'];
@@ -29,7 +29,7 @@ export function TrendStrips({ history, start, incident, tags, outdated }: Props)
   const newest = history.newest_ts_ms ?? start;
   const { from, to } = trendRange(incident);
   const range = { from, to: Math.min(to ?? newest, newest) };
-  const shaded = { from: incident.start_ts_ms, to: incident.end_ts_ms ?? range.to };
+  const shaded = useMemo(() => [alarmSpan(incident, range.to)], [incident, range.to]);
   // The choice is a moment, not a step: the next answer may hold longer steps, or start later.
   const step = chosen === null ? -1 : Math.floor((chosen - start) / stepMs);
   const pointed = step in times ? step : null;
@@ -63,7 +63,7 @@ export function TrendStrips({ history, start, incident, tags, outdated }: Props)
               times={times}
               range={range}
               shaded={shaded}
-              label={describeStrip(strip, times, incident)}
+              label={describeStrip(strip, times, [incident])}
               showTimes={i === strips.length - 1}
               pointed={pointed}
               onPoint={setChosen}
@@ -71,12 +71,7 @@ export function TrendStrips({ history, start, incident, tags, outdated }: Props)
           </div>
         );
       })}
-      <AlarmSpan
-        alarm={alarmKey(incident.severity)}
-        cleared={incident.end_reason !== undefined}
-        range={range}
-        span={shaded}
-      />
+      <AlarmSpans alarms={shaded} range={range} />
       <TimePointer strips={strips} times={times} pointed={pointed} onPoint={setChosen}>
         Readings to {formatClock(range.to)}.
         {oldest > from ? ` None are kept from before ${formatClock(oldest)}.` : ''}

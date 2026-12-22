@@ -4,7 +4,7 @@ import { fuzzyScore } from '@/lib/fuzzy';
 import { Kbd } from '@/ui/Kbd';
 import styles from './CommandPalette.module.css';
 
-const GROUPS = ['Actions', 'Go to', 'Alarms', 'Plants'] as const;
+const GROUPS = ['Actions', 'Go to', 'Alarms', 'Plants', 'Tags'] as const;
 const PER_GROUP = 12;
 
 export type PaletteItem = {
@@ -31,7 +31,8 @@ function search(items: readonly PaletteItem[], query: string): PaletteItem[] {
     const score = fuzzyScore(query, `${item.label} ${item.detail ?? ''}`);
     return score === null ? [] : [{ item, score }];
   });
-  return GROUPS.flatMap((group) =>
+  // A plant has dozens of tags: twelve of them mean nothing until something is typed.
+  return GROUPS.filter((group) => group !== 'Tags' || query !== '').flatMap((group) =>
     scored
       .filter(({ item }) => item.group === group)
       .sort((a, b) => a.score - b.score)
@@ -85,7 +86,7 @@ export function CommandPalette({ items, onClose, returnFocus }: Props) {
           <input
             className={styles.input}
             role="combobox"
-            aria-label="Search commands, alarms and plants"
+            aria-label="Search commands, alarms, tags and plants"
             aria-expanded="true"
             aria-controls={listId}
             {...(found.length > 0 ? { 'aria-activedescendant': optionId(active) } : {})}

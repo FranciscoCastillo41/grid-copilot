@@ -16,7 +16,9 @@ function describeKey(event: KeyboardEvent): string {
 }
 
 const isTyping = (target: EventTarget | null) =>
-  target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.matches('input:not([type="radio"], [type="checkbox"]), textarea, select'));
 
 /** Keys that the focused thing already uses: Enter on a button presses it, and an open overlay owns them all. */
 function belongsToFocus(event: KeyboardEvent, key: string): boolean {

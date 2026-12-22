@@ -5,6 +5,8 @@ import { open } from '../open';
 const LCP_MS = 1500;
 const INTERACTION_MS = 100;
 const LONG_TASK_MS = 50;
+/** 60 frames a second leave the main thread this long for each. */
+const FRAME_MS = 1000 / 60;
 
 /** Time from a key press to the frame that shows its result. */
 const keyToFrame = (page: Page, key: string, selector: string) =>
@@ -118,4 +120,33 @@ test('the trend of an open alarm refreshes and is pointed at without a long task
       .toBeGreaterThanOrEqual(2);
   });
   expect(longest).toBeLessThanOrEqual(LONG_TASK_MS);
+});
+
+test('an hour of one tag is dragged within the time of a frame, without a long task', async ({ page }) => {
+  await open(page, 'shift', '/?tag=hai-01/P1_FT03');
+  await expect(page.getByRole('columnheader', { name: 'Off by' })).toBeVisible();
+  const chart = await page.getByRole('img', { name: /^P1_FT03 went from/ }).boundingBox();
+  if (!chart) throw new Error('no chart');
+  // The work itself, not the gaps between frames: without a graphics card the browser paints late on its own.
+  const session = await page.context().newCDPSession(page);
+  await session.send('Performance.enable');
+  const busyMs = async () => {
+    const { metrics } = await session.send('Performance.getMetrics');
+    return 1000 * (metrics.find(({ name }) => name === 'TaskDuration')?.value ?? Number.POSITIVE_INFINITY);
+  };
+  const steps = 90;
+  await page.mouse.move(chart.x + 100, chart.y + 60);
+  await page.mouse.down();
+  let perStep = 0;
+  const longest = await longestTask(page, async () => {
+    const before = await busyMs();
+    await page.mouse.move(chart.x + 500, chart.y + 60, { steps });
+    perStep = ((await busyMs()) - before) / steps;
+  });
+  test.info().annotations.push({ type: 'work per step', description: `${perStep.toFixed(1)} ms` });
+  expect(longest).toBeLessThanOrEqual(LONG_TASK_MS);
+  expect(perStep).toBeLessThanOrEqual(FRAME_MS);
+  // It did move: the hour on screen no longer ends now.
+  await expect(page.getByText(/^Looking back\./)).toBeVisible();
+  await page.mouse.up();
 });
