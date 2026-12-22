@@ -41,14 +41,15 @@ from grid_evals.care_data import (
 from grid_evals.pipeline import Run
 from grid_evals.plan import resolve
 
-STATIC, OFFSET_REMOVED, FIRST_HALF = "static", "offset_removed", "first_half"
+STATIC, OFFSET_CORRECTED, FIRST_HALF = "static", "offset_corrected", "first_half"
 MEANING = {
     STATIC: "As scored in ADR 0026",
-    OFFSET_REMOVED: "Each sensor's drift removed perfectly, using the prediction rows themselves",
-    FIRST_HALF: "Model fitted on the first half of the training year only",
+    OFFSET_CORRECTED: "Each sensor's offset corrected, learned from the 14 days of rows before the window",
+    FIRST_HALF: "Model fitted on the first half of the training year only (older, less data, fewer seasons)",
 }
 LINES = np.geomspace(0.3, 60, 90)
 MOSTLY_ON = 0.5
+OFFSET_ROWS = 14 * ROWS_PER_DAY
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class Severity:
     fault: bool
     severity: dict[str, float]
     flagged: dict[str, float]  # share of prediction rows above the frozen line
+    alarmed: dict[str, bool]  # a counter alarm at the frozen line is on somewhere in the window
 
 
 def severity(scores: FloatArray, window: BoolArray) -> float:
@@ -68,9 +70,13 @@ def severity(scores: FloatArray, window: BoolArray) -> float:
 
 
 def variants(
-    train: FloatArray, prediction: FloatArray, tags: list[str], config: PCAConfig
+    train: FloatArray, prediction: FloatArray, before: BoolArray, tags: list[str], config: PCAConfig
 ) -> dict[str, FloatArray]:
-    """Anchor-relative scores of the prediction rows. All calibrate on the last 15% of training."""
+    """Anchor-relative scores of the prediction rows. All calibrate on the last 15% of training.
+
+    `before` marks the prediction rows ahead of the labelled window. The offset is learned from those and the
+    end of training only: learned from the window itself, it would erase a lasting fault along with the drift.
+    """
     tail_from = train.shape[0] - int(train.shape[0] * TAIL_FRACTION)
     ends = {STATIC: tail_from - PURGE_ROWS, FIRST_HALF: train.shape[0] // 2}
     out: dict[str, FloatArray] = {}
@@ -95,7 +101,8 @@ def variants(
         residual = detector.residual(prediction_x)
         out[name] = relative(residual)
         if name == STATIC:
-            out[OFFSET_REMOVED] = relative(residual - np.median(residual, axis=0))
+            history = np.concatenate([detector.residual(tail_x), residual[before]])
+            out[OFFSET_CORRECTED] = relative(residual - np.median(history[-OFFSET_ROWS:], axis=0))
     return out
 
 
@@ -109,7 +116,8 @@ def _measure(archive: Path, k: float, config: PCAConfig, key: tuple[str, int, Ev
     farm, event_id, event = key
     machine = load_machine(archive, farm, event_id)
     window = (machine.row_id >= event.first_id) & (machine.row_id <= event.last_id)
-    scores = variants(machine.train, machine.prediction, machine.tags, config)
+    before = machine.row_id < event.first_id
+    scores = variants(machine.train, machine.prediction, before, machine.tags, config)
     return Severity(
         farm=farm,
         event_id=event_id,
@@ -117,6 +125,7 @@ def _measure(archive: Path, k: float, config: PCAConfig, key: tuple[str, int, Ev
         fault=event.fault,
         severity={name: severity(s, window) for name, s in scores.items()},
         flagged={name: float((s > k).mean()) for name, s in scores.items()},
+        alarmed={name: bool((counter_alarm(s > k) & window).any()) for name, s in scores.items()},
     )
 
 
@@ -126,6 +135,10 @@ class Row:
     auc_ci95: tuple[float, float]
     minus_static: float
     minus_static_ci95: tuple[float, float]
+    auc_by_farm: dict[str, float]
+    faults_alarmed: int
+    faults: int
+    healthy_alarmed: int
     healthy_mostly_on: int
     healthy: int
 
@@ -133,6 +146,7 @@ class Row:
 def summarise(items: list[Severity], resamples: int) -> dict[str, Row]:
     """AUC per variant and its difference from static, with paired intervals over whole turbines."""
     fault = np.array([s.fault for s in items])
+    farm = np.array([s.farm for s in items])
     turbine = np.array([f"{s.farm}{s.asset}" for s in items])
     groups = [np.flatnonzero(turbine == t) for t in np.unique(turbine)]
     rng = np.random.default_rng(SEED)
@@ -153,6 +167,10 @@ def summarise(items: list[Severity], resamples: int) -> dict[str, Row]:
             auc_ci95=interval(drawn[name]),
             minus_static=auc(v, fault) - auc(values[STATIC], fault),
             minus_static_ci95=interval([a - b for a, b in zip(drawn[name], drawn[STATIC], strict=True)]),
+            auc_by_farm={f: auc(v[farm == f], fault[farm == f]) for f in np.unique(farm).tolist()},
+            faults_alarmed=sum(s.alarmed[name] for s in items if s.fault),
+            faults=int(fault.sum()),
+            healthy_alarmed=sum(s.alarmed[name] for s in items if not s.fault),
             healthy_mostly_on=sum(s.flagged[name] > MOSTLY_ON for s in items if not s.fault),
             healthy=int((~fault).sum()),
         )
@@ -189,8 +207,9 @@ def run_drift(plan: CarePlan, out_root: Path, started: datetime | None = None) -
         "AUC is the chance that a faulty window outranks a healthy one, at no particular alarm line (0.5 is",
         "a coin flip).",
         "",
-        "| Variant | AUC (95% CI) | Minus static (95% CI) | Healthy datasets flagged over half the time |",
-        "|---|---|---|---|",
+        "| Variant | AUC (95% CI) | Minus static (95% CI) | AUC by farm | Faults alarmed | Healthy alarmed "
+        "| Healthy flagged over half the time |",
+        "|---|---|---|---|---|---|---|",
     ]
     for name, row in summary.items():
         low, high = row.auc_ci95
@@ -198,6 +217,8 @@ def run_drift(plan: CarePlan, out_root: Path, started: datetime | None = None) -
         lines.append(
             f"| {MEANING[name]} | {row.auc:.2f} [{low:.2f}, {high:.2f}] "
             f"| {row.minus_static:+.2f} [{d_low:+.2f}, {d_high:+.2f}] "
+            f"| {', '.join(f'{f} {a:.2f}' for f, a in row.auc_by_farm.items())} "
+            f"| {row.faults_alarmed}/{row.faults} | {row.healthy_alarmed}/{row.healthy} "
             f"| {row.healthy_mostly_on}/{row.healthy} |"
         )
     text, markdown = json.dumps(report, indent=1) + "\n", "\n".join(lines) + "\n"
