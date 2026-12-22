@@ -8,6 +8,7 @@ import { Message } from '@/ui/Message';
 import { PaneBoundary } from '@/ui/PaneBoundary';
 import { PlantProcess } from '@/ui/PlantProcess';
 import { usePlantTime } from '@/ui/plantTime';
+import { FailedChecks } from './FailedChecks';
 import { History } from './History';
 import styles from './IncidentPanel.module.css';
 import { TagReadings } from './TagReadings';
@@ -46,6 +47,7 @@ export function IncidentPanel(props: Props) {
   const { incident, tags, now, warning, headingRef, trendRef, actions, onOpenTag, onOpenDiagram } = props;
   const tag = topTag(incident);
   const readings = incident.evidence?.top_tags ?? [];
+  const checks = incident.evidence?.checks ?? [];
   const at = readingsAt(incident);
   const until = incident.end_ts_ms ?? now;
   return (
@@ -80,12 +82,13 @@ export function IncidentPanel(props: Props) {
       <div className={styles.body}>
         <section>
           <h3 className={styles.heading}>What happened</h3>
+          {at !== null && checks.length > 0 ? <FailedChecks checks={checks} at={at} tags={tags} /> : null}
           <p className={styles.prose}>{whatHappened(incident, now)}</p>
         </section>
         <section>
           <h3 className={styles.heading}>Where</h3>
           {at !== null && readings.length > 0 ? (
-            <TagReadings readings={readings} at={at} tags={tags} onOpen={onOpenTag} />
+            <TagReadings readings={readings} checks={checks} at={at} tags={tags} onOpen={onOpenTag} />
           ) : (
             <Message>The detector had no score at that second, so no tag stands out.</Message>
           )}

@@ -73,10 +73,10 @@ type PlantModel struct {
 
 // TagInfo is one tag's entry in the tag dictionary (configs/tags-hai.json).
 type TagInfo struct {
-	Description string     `json:"description"`
-	Unit        *string    `json:"unit"`
-	Range       [2]float64 `json:"range"`
-	SameAs      string     `json:"same_as,omitempty"`
+	Description string      `json:"description"`
+	Unit        *string     `json:"unit"`
+	Range       *[2]float64 `json:"range"` // nil when the source gives none
+	SameAs      string      `json:"same_as,omitempty"`
 }
 
 // Server holds the handlers' dependencies.
@@ -500,8 +500,8 @@ func (s *Server) tags(w http.ResponseWriter, r *http.Request) {
 			v.NormalMean, v.NormalStd = &mean, &std
 		}
 		if info, ok := s.TagInfo[t.Tag]; ok {
-			desc, rng := info.Description, info.Range
-			v.Description, v.Unit, v.Range, v.SameAs = &desc, info.Unit, &rng, info.SameAs
+			desc := info.Description
+			v.Description, v.Unit, v.Range, v.SameAs = &desc, info.Unit, info.Range, info.SameAs
 		}
 		out = append(out, v)
 	}

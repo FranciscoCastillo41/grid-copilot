@@ -5,7 +5,7 @@
 Writes dashboard/replay/recording.json: every alarm the service raised, exactly as its API returned it, the
 labelled attacks, and one explanation per alarm of the last test file. No model runs: the explanations are
 prepared texts (dashboard/replay/drafts.json) that go through the copilot's own tools and grounding check, and
-their `generator` says so. Needs `just fetch-hai`, `just ingest` and `just alerts-parity` first.
+their `generator` says so. Needs `just fetch-hai`, `just ingest` and `just checks-parity` first.
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ def one_plant() -> Path:
 
 
 def service_config(split: Path) -> Path:
-    config = json.loads((REPO / "artifacts/serving/hai-21.03-alerts.json").read_text())
+    config = json.loads((REPO / "artifacts/serving/hai-21.03-checks-alerts.json").read_text())
     store = WORK / "replay.db"
     for stale in WORK.glob("replay.db*"):
         stale.unlink()

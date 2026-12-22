@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { formatDuration } from '@/lib/time';
 import { Button } from '@/ui/Button';
-import { About } from './About';
+import { About, UNSEEN_CAUGHT } from './About';
 import { attackNotes } from './attacks';
 import { type Player, type PlayerState, SPEEDS } from './player';
 import styles from './ReplayBar.module.css';
@@ -11,9 +11,13 @@ const TICK_MS = 100;
 /** Where the detector stands with this attack. */
 function progress({ scene, at }: PlayerState): string {
   const { attack, alarmAt } = scene;
+  if (alarmAt !== null && at >= alarmAt) {
+    const delay = alarmAt - attack.start_ts_ms;
+    return delay < 0
+      ? `Alarm ${formatDuration(-delay)} before the labelled start.`
+      : `Alarm ${formatDuration(delay)} after it began.`;
+  }
   if (at < attack.start_ts_ms) return 'Normal running, just before the attack.';
-  if (alarmAt !== null && at >= alarmAt)
-    return `Alarm ${formatDuration(alarmAt - attack.start_ts_ms)} after it began.`;
   return at <= attack.end_ts_ms ? 'Under way, no alarm yet.' : 'Missed: the detector raised no alarm.';
 }
 
@@ -38,13 +42,14 @@ export function ReplayBar({ player }: { player: Player }) {
     <section className={styles.bar} aria-label="Replay">
       <div className={styles.text}>
         <p className={styles.what}>
-          <strong>Recorded attacks on a test plant, not a live one.</strong> {player.time.dateTime(at)}
+          <strong>Recorded attacks on a test plant, not a live one.</strong> The detector was built with them
+          in view. {player.time.dateTime(at)}
           {player.time.whose ? `, ${player.time.whose}` : ''}, attack {number} of {player.total}
         </p>
         <p className={styles.truth}>
           {attackNotes[scene.attack.id]} {progress(state)}
           {done && last
-            ? ` That was the last one. The detector caught ${player.caught} of ${player.total}.`
+            ? ` That was the last one. It caught ${player.caught} of ${player.total}. On attacks it had not seen it caught ${UNSEEN_CAUGHT}.`
             : null}
         </p>
       </div>

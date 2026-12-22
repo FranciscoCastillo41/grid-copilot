@@ -158,7 +158,7 @@ replay:
     cd dashboard && pnpm run build:replay && pnpm exec vite preview --mode replay --outDir dist-replay/grid-copilot
 
 # Record the replay again from the real detector and alert service. Needs `just fetch-hai`, `just ingest` and
-# `just alerts-parity` first; writes dashboard/replay/recording.json.
+# `just checks-parity` first; writes dashboard/replay/recording.json.
 record-replay:
     cd serve/alerts && go build -o ../../bin/alerts ./cmd/alerts
     uv run --locked --all-packages python scripts/record_replay.py
