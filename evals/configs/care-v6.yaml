@@ -1,0 +1,15 @@
+# ADR 0026: real wind turbines (CARE to Compare v6). Farm A chooses k; farms B and C are read once, after freezing.
+name: care-v6
+dataset_version: "v6"
+archive: data/raw/care/CARE_To_Compare.zip
+archive_md5: 2547b58c21ac8c242d13232860cf500c
+detectors:
+  pca: model/configs/pca.yaml
+  zscore: model/configs/zscore.yaml
+  iforest: model/configs/iforest.yaml
+hai_frozen: evals/frozen/hai-21.03.json
+development_farm: A
+heldout_farms: [B, C]
+fault_log_status_farms: [A]
+results_dir: evals/results
+workers: 3
