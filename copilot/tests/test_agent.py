@@ -131,6 +131,16 @@ def test_unparseable_triage_falls_back(make_copilot: MakeCopilot) -> None:
     assert (rec.fallback_reason or "").startswith("ValidationError")
 
 
+def test_a_long_triage_reason_does_not_cost_the_alarm_its_explanation(make_copilot: MakeCopilot) -> None:
+    """First real-model run: 53 of 60 alarms fell back because the triage note passed 300 characters."""
+    long = json.dumps({"cause_class": "sensor_fault", "priority": "high", "reason": "x" * 450})
+    cp, _ = make_copilot(triage=[long])
+    rec = cp.explain(INCIDENT)
+    assert rec.outcome == "explained", rec.fallback_reason
+    assert rec.triage is not None
+    assert len(rec.triage.reason) == 300
+
+
 def test_the_deadline_ends_in_the_fallback(make_copilot: MakeCopilot) -> None:
     ticks = iter(range(0, 1000, 10))  # every clock read is 10 s later
     cp, _ = make_copilot(budget=Budget(deadline_s=25), clock=lambda: float(next(ticks)))
