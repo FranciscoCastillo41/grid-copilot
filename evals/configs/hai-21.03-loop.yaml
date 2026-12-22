@@ -1,0 +1,30 @@
+# ADR 0028: four control-loop versions; the best on validation is the declared challenger. PCA copied verbatim.
+# Held-out 21.03 is read for the fifth time, after freezing, and is labelled so.
+name: hai-21.03-loop
+dataset_version: "21.03"
+data_root: data/processed/hai/21.03
+detectors:
+  pca: model/configs/pca.yaml
+  loop_linear_own_history: model/configs/loop_linear_own_history.yaml
+  loop_linear_no_own_history: model/configs/loop_linear_no_own_history.yaml
+  loop_neural_own_history: model/configs/loop_neural_own_history.yaml
+  loop_neural_no_own_history: model/configs/loop_neural_no_own_history.yaml
+challengers:
+  - loop_linear_own_history
+  - loop_linear_no_own_history
+  - loop_neural_own_history
+  - loop_neural_no_own_history
+reference_frozen: evals/frozen/hai-21.03.json
+validation_splits: [test2, test4]
+heldout_splits: [test1, test3, test5]
+bootstrap_resamples: 2000
+grid:
+  k_min: 0.25
+  k_max: 8.0
+  k_steps: 64
+protocol: "ADR 0028"
+heldout_label: "heldout (fifth look)"
+loose:
+  quantile: 0.999
+  window_s: 60
+  smooth_s: 10

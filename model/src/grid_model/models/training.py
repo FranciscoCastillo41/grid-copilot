@@ -8,7 +8,7 @@ from collections.abc import Callable
 import torch
 from torch import nn
 
-from grid_model.config import CNNConfig, GraphConfig, LSTMAutoencoderConfig
+from grid_model.config import CNNConfig, GraphConfig, LoopNetworkConfig, LSTMAutoencoderConfig
 
 log = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ def set_reproducible(threads: int, seed: int) -> None:
 
 def fit_early_stopping(
     net: nn.Module,
-    config: CNNConfig | GraphConfig | LSTMAutoencoderConfig,
+    config: CNNConfig | GraphConfig | LoopNetworkConfig | LSTMAutoencoderConfig,
     seed: int,
     rows: int,
     batch_loss: Callable[[torch.Tensor], torch.Tensor],

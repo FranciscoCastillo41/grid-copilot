@@ -27,6 +27,7 @@ from grid_model.models.cnn import CNNDetector
 from grid_model.models.drift import DriftDetector
 from grid_model.models.graph import GraphDetector
 from grid_model.models.iforest import IForestDetector
+from grid_model.models.loop import LoopDetector
 from grid_model.models.lstm_ae import LSTMAutoencoderDetector
 from grid_model.models.pca import PCADetector
 from grid_model.models.physics import PhysicsDetector
@@ -69,6 +70,8 @@ def build_detector(config: RunConfig, tags: list[str]) -> Detector:
             return GraphDetector(m, config.seed, tags)
         case "lstm_ae":
             return LSTMAutoencoderDetector(m, config.seed, len(tags))
+        case "loop":
+            return LoopDetector(m, config.seed, tags)
 
 
 class GitState(TypedDict):

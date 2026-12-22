@@ -154,6 +154,42 @@ class LSTMAutoencoderConfig(_Strict):
     threads: int = Field(ge=1)
 
 
+class ControlLoop(_Strict):
+    """A documented feedback loop (ADR 0028): the setpoint drives the outputs, they drive the process."""
+
+    name: str
+    setpoints: list[str] = Field(min_length=1)
+    process: str = Field(description="The measured variable the loop holds at its setpoint")
+    outputs: list[str] = Field(
+        min_length=1, description="Commands to the valves or pump, and their positions"
+    )
+    feed_forward: list[str] = Field(default_factory=list, description="Other drivers of the process")
+
+
+class LoopNetworkConfig(_Strict):
+    hidden: int = Field(ge=1, description="Width of the two hidden layers")
+    epochs: int = Field(ge=1)
+    batch_size: int = Field(ge=1)
+    learning_rate: float = Field(gt=0.0)
+    train_stride: int = Field(ge=1, description="Use every n-th second for training (every one at scoring)")
+    patience: int = Field(ge=1, description="Early stopping on train-tail loss")
+    threads: int = Field(ge=1)
+
+
+class LoopConfig(_Strict):
+    """ADR 0028: one controller model and one plant model per control loop."""
+
+    kind: Literal["loop"] = "loop"
+    window: int = Field(ge=1, description="Seconds of history each prediction sees")
+    own_history: bool = Field(
+        description="Whether a prediction also sees the past of the signal it predicts. With it, a false "
+        "reading that lasts soon looks normal; without it, the prediction is less exact"
+    )
+    ridge: float = Field(gt=0.0, description="Penalty of the linear form, per training row")
+    network: LoopNetworkConfig | None = Field(default=None, description="None: the linear form")
+    loops: list[ControlLoop] = Field(min_length=1)
+
+
 ModelConfig = Annotated[
     ZScoreConfig
     | PCAConfig
@@ -163,7 +199,8 @@ ModelConfig = Annotated[
     | PhysicsConfig
     | DriftConfig
     | GraphConfig
-    | LSTMAutoencoderConfig,
+    | LSTMAutoencoderConfig
+    | LoopConfig,
     Field(discriminator="kind"),
 ]
 

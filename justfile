@@ -234,6 +234,11 @@ eval-lstm-seeds:
     test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
     cd evals && uv run evals challenger-seeds configs/hai-21.03-lstm.yaml evals/frozen/hai-21.03-lstm.json
 
+# ADR 0028: control-loop challenger on 21.03, chosen on validation, compared once with PCA (held-out, fifth look).
+eval-loop:
+    test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit or stash first: the run records the git SHA"; exit 1; }
+    cd evals && uv run evals challenger configs/hai-21.03-loop.yaml
+
 # ADR 0026: download the real wind turbine data (CARE to Compare v6, 5.5 GB) into data/raw/care (gitignored).
 fetch-care:
     scripts/fetch-care.sh

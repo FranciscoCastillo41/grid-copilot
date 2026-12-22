@@ -236,6 +236,13 @@ def model_section(kind: str) -> dict[str, Any]:
             "patience": 2,
             "threads": 1,
         },
+        "loop": {
+            "kind": "loop",
+            "window": 8,
+            "own_history": True,
+            "ridge": 1e-4,
+            "loops": [{"name": "L", "setpoints": ["P1_A"], "process": "P1_C", "outputs": ["P1_B"]}],
+        },
     }
     return sections[kind]
 
