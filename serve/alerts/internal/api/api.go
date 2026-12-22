@@ -536,6 +536,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	// A Node proxy holds the headers back until the first byte of the body, so a quiet plant would leave the
+	// console "connecting" until the first keep-alive.
+	if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
+		return
+	}
 	ctx := r.Context()
 	hb := time.NewTicker(s.Heartbeat)
 	defer hb.Stop()

@@ -267,6 +267,22 @@ func TestPaginationAndSummary(t *testing.T) {
 
 // TestStreamIsInLogOrder: an event committed earlier but published later (an ack racing the pipeline)
 // still reaches a live client, in seq order.
+// A proxy may hold the headers until the body starts, so a stream with nothing to send yet must still say something.
+func TestQuietStreamStartsAtOnce(t *testing.T) {
+	f := setup(t, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, f.srv.URL+"/stream?after=5", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if line, err := bufio.NewReader(resp.Body).ReadString('\n'); err != nil || line != ": connected\n" {
+		t.Fatalf("first line %q %v", line, err)
+	}
+}
+
 func TestStreamIsInLogOrder(t *testing.T) {
 	f := setup(t, nil)
 	ctx, cancel := context.WithCancel(context.Background())
