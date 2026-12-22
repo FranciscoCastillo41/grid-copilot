@@ -8,8 +8,11 @@ import styles from './TagReadings.module.css';
 
 type Schemas = components['schemas'];
 type Reading = NonNullable<Schemas['Evidence']['top_tags']>[number];
+type Checks = NonNullable<Schemas['Evidence']['checks']>;
 type Props = {
   readings: readonly Reading[];
+  /** The control checks that failed; empty for a detector that has none. */
+  checks: Checks;
   /** The second they were taken, plant time. */
   at: number;
   tags: ReadonlyMap<string, Schemas['Tag']> | undefined;
@@ -17,8 +20,16 @@ type Props = {
   onOpen: (tag: string) => void;
 };
 
-/** The tags furthest from what the detector expected, each against its own normal band. */
-export function TagReadings({ readings, at, tags, onOpen }: Props) {
+/** Why a tag that is inside its normal band is on the list. */
+function whyListed(tag: string, checks: Checks): string {
+  if (checks.length === 0) return 'In its normal band, but out of step with the other sensors';
+  return checks.some((check) => check.tag === tag)
+    ? 'In its normal band, but not as expected'
+    : 'In its normal band, used by a failed check';
+}
+
+/** The tags that stand out or that the failed checks compare, each against its own normal band. */
+export function TagReadings({ readings, checks, at, tags, onOpen }: Props) {
   const time = usePlantTime();
   return (
     <table className={styles.table}>
@@ -66,7 +77,7 @@ export function TagReadings({ readings, at, tags, onOpen }: Props) {
                     />
                     <span className={styles.note}>
                       {place.inBand
-                        ? 'In its normal band, but out of step with the other sensors'
+                        ? whyListed(reading.tag, checks)
                         : `Normal ${formatValue(place.low)} to ${formatValue(place.high)}${unit}`}
                     </span>
                   </td>

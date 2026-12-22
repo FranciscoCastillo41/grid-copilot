@@ -16,6 +16,7 @@ from grid_evals.checks import (
     ChecksPlan,
     EventRow,
     check_alarms,
+    export_checks,
     naming,
     run_checks_develop,
     run_checks_exam,
@@ -164,3 +165,18 @@ def test_a_missing_tag_the_plan_does_not_name_is_refused(plan: ChecksPlan, tmp_p
     release = plan.develop[0].model_copy(update={"absent": ["P1_A"]})
     with pytest.raises(ValueError, match="the plan says"):
         run_checks_develop(plan.model_copy(update={"develop": [release]}), tmp_path / "runs")
+
+
+def test_the_exported_checks_are_the_ones_the_line_was_chosen_for(plan: ChecksPlan, tmp_path: Path) -> None:
+    run_checks_develop(plan, tmp_path / "runs")
+    out, config = tmp_path / "a.json", tmp_path / "alerts.json"
+    sha = export_checks(plan, "21.03", out, "test1", config)
+    artifact, service = json.loads(out.read_text()), json.loads(config.read_text())
+    frozen = ChecksFrozen.model_validate_json(plan.frozen.read_text())
+    assert artifact["provenance"]["checks_sha256"] == frozen.checks_sha256
+    assert service["artifact"]["sha256"] == sha
+    assert (tmp_path / "a.test1_reference.csv").read_text().startswith("timestamp_ms,score,alarm_frozen\n")
+
+    plan.checks.write_text(yaml.safe_dump({**CHECKS, "smooth_s": 4}))
+    with pytest.raises(RuntimeError, match="changed after"):
+        export_checks(plan, "21.03", out, None, None)

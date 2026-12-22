@@ -43,7 +43,7 @@ def test_happy_path_explains_and_logs_costs(make_copilot: MakeCopilot) -> None:
     assert all(c["ok"] for c in exp["tool_calls"])
     assert exp["generator"] == {
         "kind": "llm",
-        "copilot_version": "0.2.0",
+        "copilot_version": "0.3.0",
         "prompt_sha256": cp.prompts.sha256,
         "models": {"triage": "small-model", "investigator": "big-model", "explainer": "big-model"},
     }
@@ -191,10 +191,31 @@ def test_plant_names_are_data(make_copilot: MakeCopilot) -> None:
     assert "</data><data" not in user
 
 
-def test_the_fallback_passes_its_own_checks(make_copilot: MakeCopilot) -> None:
-    cp, _ = make_copilot(triage=[LLMError("down")])
+@pytest.mark.parametrize(
+    ("detector", "summary", "claim"),
+    [
+        (
+            "checks",
+            "Control checks that failed: outflow (P1_FT03).",
+            "P1_FT03 read 412.5 where the outflow check expected 311.75.",
+        ),
+        (
+            "pca",
+            "The tags furthest from normal are P1_FT03, P1_LIT01.",
+            "P1_FT03 read 412.5 against a normal of 310.25 give or take 12.5.",
+        ),
+    ],
+)
+def test_the_fallback_passes_its_own_checks(
+    make_copilot: MakeCopilot, detector: str, summary: str, claim: str
+) -> None:
+    alerts = reader()
+    if detector == "pca":
+        del alerts.incident(INCIDENT)["events"][0]["event"]["evidence"]["checks"]
+    cp, _ = make_copilot(triage=[LLMError("down")], alerts=alerts)
     exp = valid(cp.explain(INCIDENT).explanation)
-    assert exp["evidence"][0]["claim"] == "P1_FT03 read 412.5 against a normal of 310.25 give or take 12.5."
+    assert summary in exp["summary"]
+    assert exp["evidence"][0]["claim"] == claim
     tb = Toolbox(cp.reader, cp.eval_reports, 8)
     tb.call("get_alert", {"incident_id": INCIDENT})
     assert (
@@ -206,6 +227,19 @@ def test_the_fallback_passes_its_own_checks(make_copilot: MakeCopilot) -> None:
         )
         == []
     )
+
+
+def test_the_fallback_names_the_tag_of_every_failed_check(make_copilot: MakeCopilot) -> None:
+    alerts = reader()
+    evidence = alerts.incident(INCIDENT)["events"][0]["event"]["evidence"]
+    second = {"check": "speed command", "loop": "P2-SC", "meaning": "It does not match", "ratio": 3}
+    evidence["checks"].append(second | {"tag": "P2_CO_rpm", "value": 54641, "expected": 54132})
+    cp, _ = make_copilot(triage=[LLMError("down")], alerts=alerts)
+    exp = valid(cp.explain(INCIDENT).explanation)
+    assert "Control checks that failed: outflow (P1_FT03), speed command (P2_CO_rpm)." in exp["summary"]
+    assert exp["tags"] == ["P1_FT03", "P2_CO_rpm", "P1_LIT01"]
+    assert exp["processes"] == ["P1 boiler", "P2 turbine"]
+    assert "inside their normal band do not" in exp["rule_out"]
 
 
 def test_an_injected_instruction_cannot_put_an_action_in_front_of_the_operator(

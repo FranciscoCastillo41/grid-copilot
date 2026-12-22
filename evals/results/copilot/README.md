@@ -35,5 +35,8 @@ says nothing about causes. Still, these 60 alarms revealed the bug, so run 2 is 
 - **Weak alarms rarely get an explanation.** 12 of the 15 "unknown" alarms fell back; the other 3 were right.
 - **Too slow.** Of 60 alarms, 50 needed a second explanation, which adds about 7 s.
 
-Run 2's report names commit `ba4a074`, from before this branch was rebased; the copilot code is the same.
+Both runs measured copilot 0.2.0. Version 0.3.0 (ADR 0030), merged the same day, shows the models which control checks
+failed. It has not been run on a real model yet, and these alarms carry no control checks. Run 2's report names commit
+`ba4a074`, from before this branch was rebased.
+
 Planted instructions on the same models: [`../redteam/heldout-v2-claude.md`](../redteam/heldout-v2-claude.md).

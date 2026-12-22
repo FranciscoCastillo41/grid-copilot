@@ -24,6 +24,7 @@ import (
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/incident"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/metrics"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/pipeline"
+	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/scorer"
 	"github.com/franciscocastillo41/grid-copilot/serve/alerts/internal/store"
 )
 
@@ -83,11 +84,11 @@ func setup(t *testing.T, tokens []Token) *fixture {
 	s := &Server{Store: st, Hub: f.hub, Pipeline: newReady(), Metrics: metrics.New(),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, Tokens: tokens,
 		Now: func() time.Time { return time.UnixMilli(1_700_000_002_500) },
-		Models: map[string]PlantModel{"p1": {Line: 2, TimeZone: "Asia/Seoul", Tags: []TagNormal{
-			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown"},
+		Models: map[string]PlantModel{"p1": {Line: 2, TimeZone: "Asia/Seoul", Tags: []scorer.Normal{
+			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown", Mean: 5, Std: 2},
 		}}},
 		TagInfo: map[string]TagInfo{"P1_FT03": {Description: "Measured flowrate of the return water tank",
-			Range: [2]float64{0, 2500}}}}
+			Range: &[2]float64{0, 2500}}, "P2_OnOff": {Description: "On or off (role inferred)"}}}
 	f.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(f.srv.Close)
 	return f
@@ -266,6 +267,22 @@ func TestPaginationAndSummary(t *testing.T) {
 
 // TestStreamIsInLogOrder: an event committed earlier but published later (an ack racing the pipeline)
 // still reaches a live client, in seq order.
+// A proxy may hold the headers until the body starts, so a stream with nothing to send yet must still say something.
+func TestQuietStreamStartsAtOnce(t *testing.T) {
+	f := setup(t, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, f.srv.URL+"/stream?after=5", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if line, err := bufio.NewReader(resp.Body).ReadString('\n'); err != nil || line != ": connected\n" {
+		t.Fatalf("first line %q %v", line, err)
+	}
+}
+
 func TestStreamIsInLogOrder(t *testing.T) {
 	f := setup(t, nil)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -414,10 +431,10 @@ func TestPlantsAndTags(t *testing.T) {
 		*ft.Description != "Measured flowrate of the return water tank" || ft.Process != "P1 boiler" || ft.Range[1] != 2500 {
 		t.Fatalf("used tag %+v", ft)
 	}
-	if off.UsedByModel || off.NormalMean != nil || off.Description != nil || off.Process != "P2 turbine" {
+	if off.UsedByModel || off.NormalMean != nil || *off.Description != "On or off (role inferred)" || off.Range != nil || off.Process != "P2 turbine" {
 		t.Fatalf("unused tag %+v", off)
 	}
-	if unknown.Process != "unknown" {
+	if unknown.Process != "unknown" || unknown.UsedByModel || *unknown.NormalMean != 5 || *unknown.NormalStd != 2 {
 		t.Fatalf("unknown prefix %+v", unknown)
 	}
 }
@@ -447,7 +464,7 @@ func TestPlantHistory(t *testing.T) {
 // TestHistoryBeforeTheFirstFrame: nothing held yet is an empty chart, not an error and not a row of zeros.
 func TestHistoryBeforeTheFirstFrame(t *testing.T) {
 	s := &Server{Pipeline: ready{window: history.New(3600)}, Metrics: metrics.New(),
-		Models: map[string]PlantModel{"p1": {Line: 2, Tags: []TagNormal{{Tag: "P1_FT03"}}}}}
+		Models: map[string]PlantModel{"p1": {Line: 2, Tags: []scorer.Normal{{Tag: "P1_FT03"}}}}}
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), "GET",
 		"/plants/p1/history?tags=P1_FT03", nil))

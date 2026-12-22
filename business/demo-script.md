@@ -16,7 +16,7 @@ ten minutes of the HAI testbed at 100 times real speed.
 
 **Do not present the `hai-test1` incident as a caught attack.** The committed sample model is fitted on ten minutes of
 data, so it alarms from the first second, before the staged attack begins. To show real detection, use the full model:
-`just fetch-hai`, `just ingest`, `just alerts-parity`, then `just alerts artifacts/serving/hai-21.03-alerts.json`.
+`just fetch-hai`, `just ingest`, `just checks-parity`, then `just alerts artifacts/serving/hai-21.03-checks-alerts.json`.
 
 **No model key?** Show [`explanation.v1`'s example](../contracts/fixtures/explanation/llm.json) and say it is a fixture.
 

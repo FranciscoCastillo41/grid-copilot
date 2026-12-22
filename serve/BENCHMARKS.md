@@ -10,6 +10,8 @@ model has a similar shape). Re-run on the Mac before quoting these in `business/
 | Metric | Budget | Measured | How |
 |---|---|---|---|
 | Scoring per frame (PCA + smoother, top-5 tags) | ≤ 10 ms p99 | 3.4 µs mean | `BenchmarkRawScore` |
+| Scoring per frame (20 control checks fitted on HAI 22.04, top-5 tags) ‡ | ≤ 10 ms p99 | 6.6 µs mean | `BenchmarkChecksPush`, with the exported checks in place of the fixture |
+| Saving the checks' memory (41 kB, every 30 s) ‡ | n/a | 0.22 ms | same |
 | Scoring throughput | ≥ 5,000 windows/s | ~295,000 frames/s per core | same |
 | Incident engine step | n/a | 19 ns, 0 allocs | `BenchmarkStep` |
 | Sensor → alert visible, 100 plants at 1 Hz (real time, 30 s) | ≤ 2 s p99 | p50 1.79 ms, p99 4.78 ms, max 5.02 ms | `TestLoad` (below) |
@@ -23,6 +25,8 @@ model has a similar shape). Re-run on the Mac before quoting these in `business/
 | Cold start to ready | ≤ 5 s | 18 ms to `/readyz` 200 | static binary, fixture config |
 | Graceful shutdown | ≤ 10 s | 3 ms after SIGTERM at idle | same |
 | Binary | single static | 17 MB (`CGO_ENABLED=0 -trimpath -ldflags="-s -w"`) | `file` says statically linked |
+
+‡ Added 2026-12-22 (ADR 0030) on a 4 vCPU cloud VM.
 
 † Added 2026-12-21 (ADR 0024) on a 4 vCPU Intel Xeon @ 2.10 GHz cloud VM. The load rows above predate history; repeated on
 that VM (1x, 30 s, so windows had only begun to fill):
