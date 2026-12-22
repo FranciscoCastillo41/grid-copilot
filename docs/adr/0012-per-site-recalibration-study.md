@@ -88,3 +88,14 @@ site file it can load with the same parser as `frozen.json`.
 before its rule is chosen, that the prefix at budget n holds exactly n events and none of the next, that the study
 neither reads nor writes the exam lock or report, that n = 0 *exam rule* reproduces the frozen rule's alarms, and
 that each site file validates as `Frozen`. The report lists the run id, git SHA and the gap between the two files.
+
+**Amendments** (none changes a choice, a rule or a result; each is listed so the record stays honest):
+- *2026-12-22, alarms that never end.* The false-alarm count of items 4 and 5 counts alarms that touch no attack. An
+  alarm that is always on touches every attack, so it counts as none. The "false-alarm feedback" rule takes the lowest
+  line within that budget, so for Isolation Forest it took the lowest on the grid (0.25 × anchor), which is always in
+  alarm: 52/52 caught at 0.00 false alarms a day, for 100% of normal time in alarm and an eTaPR F1 of 0.000. PCA, the
+  headline, is not affected (0.1% of normal time at the same point). A site using this feedback rule must also cap the
+  time in alarm.
+- *2026-12-22, a line that cannot be reached.* An Isolation Forest score cannot exceed 1. Its frozen line (4.0 × an
+  anchor of 0.610) and every line chosen with labels (n ≥ 1, 8.0 ×) are above that, so their 0/52 comes from the
+  tie-break to the larger `k`, not from the detector.

@@ -95,6 +95,11 @@ Report: [`evals/results/hai-22.04-layered-exam.md`](../evals/results/hai-22.04-l
 | Physics checks | 0.010 | 41/58 | 0.49 | 0 s | −0.490 [−0.599, −0.379] |
 | Slow drift | 0.000 | 2/58 | 0.00 | 224 s | −0.499 [−0.605, −0.382] |
 
+**The physics row's 0.49 false alarms a day is not a quiet detector** (added 2026-12-22): it was in alarm for about 73% of
+normal time. Alarms that long touch an attack, so they count as catches and not as false alarms. The same share is 0.04% for PCA and at
+most 1.9% for the other rows (from point precision and recall in the report, and the attack lengths in
+[`hai-checks-develop.json`](../evals/results/hai-checks-develop.json)).
+
 **PCA stays champion.** What the clean test says:
 
 - **The frozen 21.03 recipe transfers to 22.04 better than to 23.05**: PCA F1 0.499 here against 0.221 on the 23.05
