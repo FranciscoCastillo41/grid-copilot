@@ -11,6 +11,8 @@ type Incident = Schemas['Incident'];
 /** Quiet time kept before each attack and after its alarm cleared. The hours between attacks are skipped. */
 const LEAD_MS = 20_000;
 const TAIL_MS = 15_000;
+/** The labels can start a second after the command has already moved. An alarm earlier than that is not a catch. */
+const LABEL_LAG_MS = 1_000;
 /** The longest step one tick may take: a laptop that slept must not wake up three attacks later. */
 const MAX_STEP_MS = 1_000;
 /** Who judged the alarms from before the replay. The dataset's labels did, and the console says so. */
@@ -43,7 +45,9 @@ export type PlayerState = {
 export function scenesOf({ attacks, incidents }: Recording): Scene[] {
   return attacks.map((attack) => {
     const from = attack.start_ts_ms - LEAD_MS;
-    const alarm = incidents.find((i) => i.start_ts_ms >= from && i.start_ts_ms <= attack.end_ts_ms);
+    const alarm = incidents.find(
+      (i) => i.start_ts_ms >= attack.start_ts_ms - LABEL_LAG_MS && i.start_ts_ms <= attack.end_ts_ms,
+    );
     const lastEvent = Math.max(attack.end_ts_ms, ...(alarm?.events ?? []).map(({ event }) => event.ts_ms));
     return { attack, alarmAt: alarm?.opened_ts_ms ?? null, from, to: lastEvent + TAIL_MS };
   });

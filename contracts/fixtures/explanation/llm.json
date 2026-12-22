@@ -90,8 +90,8 @@
   ],
   "generator": {
     "kind": "llm",
-    "copilot_version": "0.2.0",
-    "prompt_sha256": "0d1fa88afd120591cc7ecffb0d9214c02b4cef243a5f7c51e18c4a8615f2bf66",
+    "copilot_version": "0.3.0",
+    "prompt_sha256": "a4d6b57a2f22413c85b93f2f24500c0548899feb479b0673aa8f85189c18216c",
     "models": {
       "triage": "small-model",
       "investigator": "big-model",

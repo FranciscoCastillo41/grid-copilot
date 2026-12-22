@@ -6,7 +6,9 @@ live alerts, and explains each alert to an operator in plain English. It is advi
 [![An operator works a recorded attack from the first alarm to the shift handover, mostly from the keyboard](docs/images/demo.webp)](https://franciscocastillo41.github.io/grid-copilot/)
 
 **Try it: [the operator's console replaying 12 recorded attacks](https://franciscocastillo41.github.io/grid-copilot/)**. The alarms and
-readings are real; the copilot's explanations there are examples until its model has been run on this data.
+readings are real, but the detector was built with these attacks in view: on attacks it had not seen
+it caught [34 of 52](evals/results/hai-checks.md). The copilot's explanations there are examples until its model has been run
+on this data. The clip above still shows the earlier detector's alarms.
 
 | Every instrument on the plant, against normal | A handover that writes itself |
 |---|---|
@@ -57,9 +59,9 @@ They are not covered by the Apache license; they stay under CC BY-SA 4.0, and so
 |---|---|---|
 | `ingest/tests/fixtures/hai-21.03/` | 600-second slices of `train1` and `test1` | trimmed rows only |
 | `contracts/fixtures/sensor_frame/` | `sensor_frame.v1` Parquet built from those slices | converted by `ingest/` |
-| `serve/alerts/configs/tags-hai.json` | Tag descriptions, units and ranges from the HAI technical details (table "HAI data points", upstream commit `2a814ce`) | units normalised (℃ to °C, ㎛ to µm); old 21.03 tag names mapped to the documented ones (`same_as`) |
+| `serve/alerts/configs/tags-hai.json` | Tag descriptions, units and ranges from the HAI technical details (table "HAI data points", upstream commit `2a814ce`) | units normalised (℃ to °C, ㎛ to µm); old 21.03 tag names mapped to the documented ones (`same_as`); `P2_CO_rpm` and `P2_HILout`, which the table lacks, described by their inferred role |
 | `dashboard/replay/recording.json` | Alarms, readings and attack times from the five test files, for the public replay (ADR 0023) | scored by this project's detector |
-| `docs/images/demo.webp` | One of those attacks played in the console | captions added, the wait for the alarm to clear sped up |
+| `docs/images/demo.webp` | One of those attacks played in the console, with the earlier PCA detector | captions added, the wait for the alarm to clear sped up |
 
 Each fixture folder has a `NOTICE.md` with the exact rows taken and the upstream commit; the tag dictionary names
 its source inside the file.

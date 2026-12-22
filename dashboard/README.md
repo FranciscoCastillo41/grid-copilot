@@ -23,7 +23,8 @@ The browser only talks to its own origin, under `/api`. The server in front forw
 ## Public replay
 
 `replay/` is the console with recorded attacks in it, as plain files that GitHub Pages can serve (ADR 0023). The alarms
-come from the real detector and alert service on HAI 21.03; the explanations are examples and say so. `just record-replay`
+come from the real detector and alert service on HAI 21.03, which the detector was built with, so they are not a blind
+test and the page says so. The explanations are examples and say so. `just record-replay`
 makes the recording again. The data is CC BY-SA 4.0: see [`replay/NOTICE.md`](replay/NOTICE.md).
 
 ## Test

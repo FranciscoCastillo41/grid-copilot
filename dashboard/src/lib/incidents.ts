@@ -31,7 +31,7 @@ export function processName(tag: string | null): string {
   return process ? PROCESSES[process] : 'Unknown process';
 }
 
-/** The tag furthest from normal when the incident last changed; null when its evidence has none. */
+/** The tag that stood out most, or that the worst failed check is about, when the incident last changed; null when its evidence has none. */
 export const topTag = (incident: Incident): string | null => incident.evidence?.top_tags?.[0]?.tag ?? null;
 
 /**

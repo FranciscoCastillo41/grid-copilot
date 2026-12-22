@@ -88,7 +88,7 @@ func setup(t *testing.T, tokens []Token) *fixture {
 			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown", Mean: 5, Std: 2},
 		}}},
 		TagInfo: map[string]TagInfo{"P1_FT03": {Description: "Measured flowrate of the return water tank",
-			Range: [2]float64{0, 2500}}}}
+			Range: &[2]float64{0, 2500}}, "P2_OnOff": {Description: "On or off (role inferred)"}}}
 	f.srv = httptest.NewServer(s.Handler())
 	t.Cleanup(f.srv.Close)
 	return f
@@ -431,7 +431,7 @@ func TestPlantsAndTags(t *testing.T) {
 		*ft.Description != "Measured flowrate of the return water tank" || ft.Process != "P1 boiler" || ft.Range[1] != 2500 {
 		t.Fatalf("used tag %+v", ft)
 	}
-	if off.UsedByModel || off.NormalMean != nil || off.Description != nil || off.Process != "P2 turbine" {
+	if off.UsedByModel || off.NormalMean != nil || *off.Description != "On or off (role inferred)" || off.Range != nil || off.Process != "P2 turbine" {
 		t.Fatalf("unused tag %+v", off)
 	}
 	if unknown.Process != "unknown" || unknown.UsedByModel || *unknown.NormalMean != 5 || *unknown.NormalStd != 2 {

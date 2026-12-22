@@ -6,7 +6,7 @@ session hook loads only the first 25. No part has passed its full Definition of 
 | Part | State (2026-12-22) | Evidence |
 |---|---|---|
 | 1 Data pipeline | Built; `hai-replay` open | `ingest/README.md`, ADR 0002–0005, 0008 |
-| 2 Models | **Control checks (20 expected values from the plant's documented loops) beat PCA** on 23.05: 34/52 attacks against 13, 0.63 false alarms a day against 2.22, right loop named every time. Blind to cooling and heating attacks (0 of 15). CNN, votes, graph, LSTM and the first loop model did not beat PCA | `model/README.md`, ADR 0029; 0006, 0013, 0015, 0016, 0025, 0028 |
+| 2 Models | **Control checks (20 expected values from the plant's documented loops) beat PCA** on 23.05: 34/52 attacks against 13, 0.63 false alarms a day against 2.22, right loop named every time. Blind to attacks on cooling, heating or the turbine alone (0 of 15). CNN, votes, graph, LSTM and the first loop model did not beat PCA | `model/README.md`, ADR 0029; 0006, 0013, 0015, 0016, 0025, 0028 |
 | 3 Evals | Harness and exams done; CI regression gate open | ADR 0009, 0012, table below |
 | Real machines | Wind turbines. The HAI detector does not separate faulty from healthy ones (73 datasets: alarms before 27/33 faults, on 27/40 healthy). Comparing each turbine with its siblings cuts healthy time in alarm from 39% to 3% over 4.5 years and catches 55/112 faults we added; no sign yet that it warns of real stops | `evals/results/care-v6.md`, `evals/results/hot-v2.md`, ADR 0026, 0027 |
 | 4 Serving | Go alert service built; runs the control checks and matches Python on all 11 HAI test files; `docker compose up` run on the Mac; serves recent readings for charts | `serve/PARITY.md`, `serve/BENCHMARKS.md`, ADR 0011, 0018, 0024, 0030 |
