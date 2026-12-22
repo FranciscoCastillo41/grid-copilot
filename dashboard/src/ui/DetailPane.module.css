@@ -1,0 +1,43 @@
+.view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1-5) var(--space-4) var(--space-4);
+}
+
+.titles {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font:
+    var(--type-heading-weight) var(--type-heading-size) / var(--type-heading-line) var(--font-family-display);
+}
+
+.meta {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-base-line);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-content: start;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2) var(--space-4) var(--space-6);
+  overflow-y: auto;
+}

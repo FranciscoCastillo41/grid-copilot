@@ -25,7 +25,8 @@ export function About({ player }: { player: Player }) {
         <p>
           <strong>Real:</strong> every alarm, score and reading. They come from this project’s detector and
           alert service, run on that data. It caught {player.caught} of these {player.total} attacks, and the
-          missed ones play too. Older alarms were judged by the dataset’s own labels.
+          missed ones play too. Tags outside an alarm’s top three were kept once in ten seconds. Older alarms
+          were judged by the dataset’s own labels.
         </p>
         <p>
           <strong>Not real:</strong> the copilot’s explanations. They are examples prepared for this page. The

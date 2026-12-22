@@ -77,16 +77,18 @@ function timeline(recording: Recording, from: number): Alert[] {
     });
 }
 
-/** What the service would remember at `newest`: the readings recorded around each alarm that plays. */
-function memoryOf({ plant, readings }: Recording, newest: number): Memory {
+/** What the service would remember at `newest`: the readings recorded around each attack. */
+function memoryOf({ plant, readings, sample_s }: Recording, newest: number): Memory {
   return {
     oldest: readings[0]?.start_ts_ms ?? newest,
     newest,
     line: plant.line,
     read(tag, ts) {
-      for (const { start_ts_ms, score, tags } of readings) {
+      for (const { start_ts_ms, score, tags, sampled } of readings) {
+        const second = (ts - start_ts_ms) / 1000;
         const line = tag === null ? score : tags[tag];
-        const value = line?.[(ts - start_ts_ms) / 1000];
+        // The seconds between two samples find nothing in there: they have no reading.
+        const value = line ? line[second] : sampled[tag ?? '']?.[second / sample_s];
         if (value !== undefined) return value;
       }
       return null;

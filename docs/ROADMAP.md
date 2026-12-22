@@ -8,8 +8,8 @@ READMEs describe what exists and link here for what does not.
 
 1. **Real explanations in the [public replay](https://franciscocastillo41.github.io/grid-copilot/)** (ADR 0023): replace its examples with a
    real model's once that run exists.
-2. **Rest of the dashboard** (steps 4–5 in the [dashboard spec](design/operator-dashboard.md#8-build-order)): plant diagram on the sensor
-   history (ADR 0024), with twenty trends at once inside the chart budget; times in the plant's own zone;
+2. **Rest of the dashboard** (steps 4–5 in the [dashboard spec](design/operator-dashboard.md#8-build-order)): twenty trends at
+   once inside the chart budget (07-dashboard.md; no screen draws more than four yet); times in the plant's own zone;
    shift handover; README screenshots and a 60-second recording.
 3. **Test on real machines**: [wind turbine data](#real-machine-test).
 4. **3 AM drills**: [hidden faults in the running system](#3-am-drills).

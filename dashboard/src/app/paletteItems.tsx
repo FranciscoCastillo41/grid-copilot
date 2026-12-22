@@ -1,7 +1,7 @@
 import type { PaletteItem } from '@/features/palette/CommandPalette';
 import type { components } from '@/gen/alerts-api';
 import type { SectionKey } from '@/lib/feed';
-import { alarmKey, processName, topTag } from '@/lib/incidents';
+import { alarmKey, PROCESSES, type ProcessKey, processName, topTag } from '@/lib/incidents';
 import { type Command, shortcuts } from '@/lib/shortcuts';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
 
@@ -17,6 +17,7 @@ type Options = {
   onView: (view: SectionKey) => void;
   onPlant: (plant: string) => void;
   onTag: (plant: string, tag: string) => void;
+  onDiagram: (plant: string, process: ProcessKey) => void;
   onSetName: () => void;
 };
 
@@ -29,8 +30,8 @@ const VIEWS = {
 
 /** Everything the command palette can do: every shortcut, view, active alarm, tag and plant (DESIGN.md 8.6). */
 export function paletteItems(options: Options): PaletteItem[] {
-  const { handlers, unavailable, incidents, plants, tags, onSelect, onView, onPlant, onTag, onSetName } =
-    options;
+  const { handlers, unavailable, incidents, plants, tags, onSelect, onView, onPlant, onTag } = options;
+  const { onDiagram, onSetName } = options;
   const commands = (Object.keys(shortcuts) as Command[]).filter(
     (command) => command !== 'palette' && !unavailable.has(command),
   );
@@ -73,6 +74,7 @@ export function paletteItems(options: Options): PaletteItem[] {
           group: 'Tags',
           label: `${tag} ${description ?? ''}`,
           detail: `${plant} · ${processName(tag)}`,
+          typedOnly: true,
           run: () => onTag(plant, tag),
         }),
       ),
@@ -85,6 +87,18 @@ export function paletteItems(options: Options): PaletteItem[] {
         detail: 'Show its alarms',
         run: () => onPlant(id),
       }),
+    ),
+    ...plants.flatMap(({ id }) =>
+      (Object.keys(PROCESSES) as ProcessKey[]).map(
+        (process): PaletteItem => ({
+          id: `diagram ${id}/${process}`,
+          group: 'Plants',
+          label: `${id} ${PROCESSES[process]}`,
+          detail: 'Open its diagram',
+          typedOnly: true,
+          run: () => onDiagram(id, process),
+        }),
+      ),
     ),
   ];
 }

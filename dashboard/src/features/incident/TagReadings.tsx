@@ -2,6 +2,7 @@ import type { components } from '@/gen/alerts-api';
 import { deviation } from '@/lib/describe';
 import { formatSigma, formatValue } from '@/lib/format';
 import { formatClock } from '@/lib/time';
+import { LinkButton } from '@/ui/LinkButton';
 import { ValueBar } from '@/ui/ValueBar';
 import styles from './TagReadings.module.css';
 
@@ -40,9 +41,9 @@ export function TagReadings({ readings, at, tags, onOpen }: Props) {
           return (
             <tr key={reading.tag}>
               <th scope="row">
-                <button type="button" className={styles.tag} onClick={() => onOpen(reading.tag)}>
+                <LinkButton mono onClick={() => onOpen(reading.tag)}>
                   {reading.tag}
-                </button>
+                </LinkButton>
                 <span className={styles.meaning}>{tag?.description ?? 'No description'}</span>
               </th>
               {place === null ? (

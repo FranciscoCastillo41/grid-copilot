@@ -1,13 +1,13 @@
 import { Failure } from './Failure';
 
-type Props = { error: Error };
+type Props = { error: Error; what?: 'chart' | 'diagram' };
 
-/** The chart's code could not be downloaded. */
-export function ChartFailure({ error }: Props) {
+/** The code that draws it could not be downloaded. */
+export function ChartFailure({ error, what = 'chart' }: Props) {
   // Some browsers remember a module that failed to load, and a new release may have removed it: only a new page helps.
   return (
     <Failure
-      title="The chart could not be loaded"
+      title={`The ${what} could not be loaded`}
       error={error}
       action="Reload the page"
       onRetry={() => window.location.reload()}

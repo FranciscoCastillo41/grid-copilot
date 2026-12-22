@@ -11,7 +11,16 @@ const consoleRoute = createRoute({
   path: '/',
   // The selection, the filter and the tag's window live in the URL: a link or a reload lands on the same screen. The parser turns
   // digits into numbers, so an all-digit filter comes back as text here.
-  validateSearch: ({ incident, q, view, plant, tag, span, until }: Record<string, unknown>): Search => ({
+  validateSearch: ({
+    incident,
+    q,
+    view,
+    plant,
+    tag,
+    span,
+    until,
+    diagram,
+  }: Record<string, unknown>): Search => ({
     ...(typeof incident === 'string' ? { incident } : {}),
     ...(typeof q === 'string' || typeof q === 'number' ? { q: String(q) } : {}),
     ...(isSectionKey(view) ? { view } : {}),
@@ -19,6 +28,7 @@ const consoleRoute = createRoute({
     ...(typeof tag === 'string' ? { tag } : {}),
     ...(isSpanKey(span) ? { span } : {}),
     ...(typeof until === 'number' && Number.isSafeInteger(until) && until > 0 ? { until } : {}),
+    ...(typeof diagram === 'string' ? { diagram } : {}),
   }),
   component: Console,
 });

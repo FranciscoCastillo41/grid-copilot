@@ -12,3 +12,7 @@ export function formatSigma(sigma: number): string {
   const sign = sigma < 0 ? '−' : '+';
   return size >= 100 ? `>${sign}99 σ` : `${sign}${size.toFixed(1)} σ`;
 }
+
+/** A reading with its unit; switches say on or off. */
+export const formatReading = (value: number, unit: string | null | undefined): string =>
+  unit === 'boolean' ? (value === 0 ? 'Off' : 'On') : `${formatValue(value)}${unit ? ` ${unit}` : ''}`;

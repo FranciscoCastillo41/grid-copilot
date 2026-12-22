@@ -18,10 +18,11 @@ type Options = {
   toNextNew: () => void;
   onOpen: () => void;
   onTopTag: () => void;
+  onDiagram: () => void;
   /** Moves the open tag's trend. */
   onMove: (direction: 1 | -1) => void;
   onWindow: (window: Partial<TagWindow>) => void;
-  /** Esc: closes the tag, then the alarm. */
+  /** Esc: closes what is in front: the tag, the diagram, then the alarm. */
   onClose: () => void;
   onDeselect: () => void;
   onShowAll: () => void;
@@ -31,9 +32,15 @@ type Options = {
 };
 
 /** The commands that have nothing to act on now. */
-export function unavailableCommands(incident: Options['incident'], tagOpen: boolean): ReadonlySet<Command> {
+export function unavailableCommands(
+  incident: Options['incident'],
+  tagOpen: boolean,
+  /** Whether there is a diagram to go to. */
+  diagram: boolean,
+): ReadonlySet<Command> {
   return new Set<Command>([
     ...(tagOpen ? [] : (['earlier', 'later', 'latest', 'span10m', 'span1h', 'span4h'] as const)),
+    ...(diagram ? [] : (['diagram'] as const)),
     ...(incident && topTag(incident) ? [] : (['topTag'] as const)),
     ...(incident ? [] : (['verdict', 'trend', 'copilot', 'fieldMessage', 'securityPack'] as const)),
     ...(incident?.status === 'open' ? [] : (['acknowledge'] as const)),
@@ -70,6 +77,7 @@ export function commands(options: Options): Record<Command, () => void> {
       headings.trend.current?.scrollIntoView({ block: 'start' });
     },
     topTag: options.onTopTag,
+    diagram: options.onDiagram,
     earlier: () => options.onMove(-1),
     later: () => options.onMove(1),
     latest: () => options.onWindow({ until: null }),

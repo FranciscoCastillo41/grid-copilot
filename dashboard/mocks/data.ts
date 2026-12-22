@@ -25,12 +25,13 @@ const tag = (
   process: string,
   description: string,
   unit: string,
-  mean: number,
-  std: number,
+  /** Null for a tag the detector does not use. */
+  mean: number | null,
+  std: number | null,
 ): Schemas['Tag'] => ({
   tag: name,
   process,
-  used_by_model: true,
+  used_by_model: mean !== null,
   normal_mean: mean,
   normal_std: std,
   description,
@@ -49,6 +50,20 @@ export const tags: readonly Schemas['Tag'][] = [
   tag('P2_VT01', 'P2 turbine', 'Phase lag signal of the key phasor probe', 'rad/s', 11.92, 0.07),
   tag('P2_SIT01', 'P2 turbine', 'Current turbine RPM measured by speed probe', 'RPM', 783.5, 5.2),
   tag('P3_LIT01', 'P3 water treatment', 'Water level of the upper water tank', '%', 62, 4),
+  tag('P1_FT01', 'P1 boiler', 'Measured flowrate of the return water tank', 'mmH2O', 192.8, 27.81),
+  tag('P1_FT02', 'P1 boiler', 'Measured flowrate of heating water tank', 'mmH2O', 1155, 889.7),
+  tag('P1_PIT02', 'P1 boiler', 'Water supply pressure of the heating water pump', 'bar', 0.48, 0.49),
+  tag('P1_TIT02', 'P1 boiler', 'Temperature of the heating water tank', '°C', 36.53, 1.23),
+  tag('P1_FCV01Z', 'P1 boiler', 'Current position of the FCV01 valve', '%', 56.15, 43.49),
+  tag('P1_FCV02Z', 'P1 boiler', 'Current position of the FCV02 valve', '%', 24.39, 40.23),
+  tag('P1_LCV01Z', 'P1 boiler', 'Current position of the LCV01 valve', '%', 11.75, 3.04),
+  tag('P1_PCV01Z', 'P1 boiler', 'Current position of the PCV01 valve', '%', 66.18, 23.82),
+  tag('P1_PCV02Z', 'P1 boiler', 'Current position of the PCV02 valve', '%', 11.85, 0.1),
+  tag('P1_PP01AR', 'P1 boiler', 'Running state of the main water pump PP01A', 'boolean', null, null),
+  tag('P1_PP01BR', 'P1 boiler', 'Running state of the main water pump PP01B', 'boolean', null, null),
+  tag('P1_PP02R', 'P1 boiler', 'Running state of the heating water pump PP02', 'boolean', null, null),
+  tag('P1_B3004', 'P1 boiler', 'Water level setpoint (return water tank)', 'mm', 402.6, 14.29),
+  tag('P1_FCV03D', 'P1 boiler', 'Position command for the FCV03 valve', '%', 58.17, 6.7),
 ];
 
 const reading = (name: string, sigmas: number, z = Math.abs(sigmas)): Reading => {

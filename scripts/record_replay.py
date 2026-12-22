@@ -39,6 +39,9 @@ AUTHOR = "example text, no model"
 TREND_BEFORE_MS = 10 * 60_000
 TREND_AFTER_MS = 5 * 60_000
 TREND_TAGS = 3
+# The plant diagram needs every tag, not every second: the console takes a reading up to 15 s old as current.
+SAMPLE_S = 10
+TAGS_PER_REQUEST = 16
 
 
 class WrittenAnswers:
@@ -147,23 +150,39 @@ def explain(incident_id: str, draft: dict[str, Any]) -> dict[str, Any]:
     return record.explanation
 
 
-def readings(http: httpx2.Client, incident: dict[str, Any]) -> dict[str, Any]:
-    """Second by second, what the console draws around an alarm: the score and its leading tags."""
+def leading_tags(incident: dict[str, Any]) -> list[str]:
     leading = [e["event"].get("evidence", {}).get("top_tags", [])[:TREND_TAGS] for e in incident["events"]]
-    tags = list(dict.fromkeys(t["tag"] for top in leading for t in top))
+    return list(dict.fromkeys(t["tag"] for top in leading for t in top))
+
+
+def held_readings(http: httpx2.Client, tags: list[str], span: dict[str, Any]) -> dict[str, Any]:
+    """Every second from before to after an alarm or attack, as the service remembers it."""
     query = {
         "tags": ",".join(tags),
-        "from_ts_ms": incident["start_ts_ms"] - TREND_BEFORE_MS,
-        "to_ts_ms": incident["end_ts_ms"] + TREND_AFTER_MS,
+        "from_ts_ms": span["start_ts_ms"] - TREND_BEFORE_MS,
+        "to_ts_ms": span["end_ts_ms"] + TREND_AFTER_MS,
         "max_points": 2000,
     }
     held = http.get(f"/plants/{PLANT}/history", params=query).raise_for_status().json()
     if held["step_s"] != 1 or held["start_ts_ms"] != query["from_ts_ms"]:
-        raise ValueError(f"{incident['id']}: the service does not hold every second around this alarm")
+        raise ValueError(f"{span['id']}: the service does not hold every second around it")
+    return held
+
+
+def readings(
+    http: httpx2.Client, span: dict[str, Any], leading: list[str], tags: list[str]
+) -> dict[str, Any]:
+    """The score and leading tags second by second; every tag at 4 significant digits each `SAMPLE_S`."""
+    held = held_readings(http, leading, span)
+    sampled = {}
+    for i in range(0, len(tags), TAGS_PER_REQUEST):
+        for t in held_readings(http, tags[i : i + TAGS_PER_REQUEST], span)["tags"]:
+            sampled[t["tag"]] = [v if v is None else float(f"{v:.4g}") for v in t["max"][::SAMPLE_S]]
     return {
         "start_ts_ms": held["start_ts_ms"],
         "score": held["score"]["max"],
         "tags": {t["tag"]: t["max"] for t in held["tags"]},
+        "sampled": sampled,
     }
 
 
@@ -192,12 +211,18 @@ def record(http: httpx2.Client) -> dict[str, Any]:
         explanations.append(explain(incident["id"], draft))
     if drafts:
         raise ValueError(f"drafts for alarms that did not happen: {sorted(drafts)}")
+    tags = http.get(f"/plants/{PLANT}/tags").json()["tags"]
+    names = [t["tag"] for t in tags]
+    missed = [a for a in labelled if not any(overlaps(i, a) for i in played)]
+    around = [(i, leading_tags(i)) for i in played] + [(a, []) for a in missed]
+    around.sort(key=lambda pair: pair[0]["start_ts_ms"])
     return {
         "plant": {k: plant[k] for k in ("id", "model", "line", "time_zone")},
-        "tags": http.get(f"/plants/{PLANT}/tags").json()["tags"],
+        "tags": tags,
+        "sample_s": SAMPLE_S,
         "attacks": labelled,
         "incidents": incidents,
-        "readings": [readings(http, incident) for incident in played],
+        "readings": [readings(http, span, leading, names) for span, leading in around],
         "explanations": explanations,
     }
 
