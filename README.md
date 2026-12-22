@@ -40,8 +40,8 @@ This project uses the **HAI (HIL-based Augmented ICS) security dataset** by the 
 <https://github.com/icsdataset/hai>, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 The dataset itself is not in this repository: `just fetch-hai` downloads it into the gitignored `data/raw/`.
 
-The test on real wind turbines ([ADR 0026](docs/adr/0026-real-wind-turbine-test.md)) uses **CARE to Compare** v6 by Christian Gück,
-Cyriana M. A. Roelofs and Stefan Faulstich, <https://zenodo.org/records/15846963>, also CC BY-SA 4.0. `just fetch-care` downloads it;
+The test on real wind turbines ([ADR 0026](docs/adr/0026-real-wind-turbine-test.md)) uses **CARE to Compare** v6 by Christian Gück
+and Cyriana Roelofs, <https://zenodo.org/records/15846963>, also CC BY-SA 4.0. `just fetch-care` downloads it;
 only our scores of it are committed (`evals/results/care-v6.*`).
 
 Two small samples of HAI 21.03 are committed as test fixtures, plus a recording made from its test files and a tag dictionary taken from its documentation.
