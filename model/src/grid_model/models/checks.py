@@ -117,8 +117,11 @@ def _error(check: _Bound, line: _Line, values: FloatArray, smooth_s: int) -> Flo
     for rows in _batches(check.warmup, values.shape[0]):
         x = (check.features(values, rows) - line.mean) / line.scale
         expected = check.start(values, rows) + x @ line.weights + line.intercept
-        # A command cannot be expected beyond the stops it has in training (0 % or 100 % open).
-        out[rows] = values[rows, check.target] - np.clip(expected, line.low, line.high)
+        observed = values[rows, check.target]
+        # A valve at its stop cannot follow the formula any further, so nothing is expected beyond the
+        # training range, unless the target itself went there: a new extreme is not an error by itself.
+        low, high = np.minimum(line.low, observed), np.maximum(line.high, observed)
+        out[rows] = observed - np.clip(expected, low, high)
     smooth = np.abs(causal_moving_average(out, smooth_s))
     smooth[: check.warmup + smooth_s] = 0.0
     return smooth
@@ -131,12 +134,15 @@ class CheckSet:
     config: CheckSetConfig
     tags: list[str]
     checks: list[_Bound] = field(init=False)
+    missing: list[str] = field(init=False)  # tags the checks ask for that this plant does not have
     skipped: list[str] = field(init=False)
     lines: list[_Line] = field(init=False, default_factory=lambda: [])
     limits: list[float] = field(init=False, default_factory=lambda: [])
 
     def __post_init__(self) -> None:
         self.checks, self.skipped = [], []
+        wanted = {t for c in self.config.checks for t in (c.target, *c.inputs)}
+        self.missing = sorted(wanted - set(self.tags))
         for c in self.config.checks:
             inputs = [self.tags.index(t) for t in c.inputs if t in self.tags]
             if c.target in self.tags and inputs:
@@ -198,8 +204,14 @@ class CheckSet:
     def describe(self) -> dict[str, object]:
         return {
             "checks": [
-                {**c.config.model_dump(), "largest_normal_error": limit, "weights": int(line.weights.size)}
+                {
+                    **c.config.model_dump(),
+                    "inputs": [self.tags[i] for i in c.inputs],
+                    "largest_normal_error": limit,
+                    "weights": int(line.weights.size),
+                }
                 for c, line, limit in zip(self.checks, self.lines, self.limits, strict=True)
             ],
             "skipped": self.skipped,
+            "missing_tags": self.missing,
         }

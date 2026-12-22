@@ -1,6 +1,6 @@
 # ADR 0029: which control loops each attack tampered with, in time order, from the attack tables of the HAI technical
 # manual (icsdataset/hai, hai_dataset_technical_details.pdf). P2-TC attacks change the turbine's trip limits and show as P2-SC.
-# Where the 22.04 table's scenario and point disagree (A302 to A305), the scenario's loop is used.
+# Where the 22.04 table's scenario and point disagree (A301 to A305), the scenario's loop is used.
 "21.03":
   - [P1-PC]  # 1
   - [P1-FC]  # 2
@@ -110,4 +110,4 @@
   - [P2-SC, P1-CC]  # A421
   - [P1-PC, P2-SC]  # A422
   - [P1-FC, P2-SC]  # A423
-  - [P1-FC]  # A424
+  - [P1-FC, P1-CC]  # A424

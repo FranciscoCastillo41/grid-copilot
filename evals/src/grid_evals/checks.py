@@ -47,6 +47,9 @@ class Release(_Strict):
     test: list[str] = Field(min_length=1)
     pca: Path
     renames: dict[str, str] = Field(default_factory=dict, description="Tag in this release -> name in checks")
+    absent: list[str] = Field(
+        default_factory=list, description="Tags the checks ask for that this release does not record"
+    )
 
 
 class Goals(_Strict):
@@ -94,6 +97,7 @@ class EventRow(_Strict):
     delay_s: int | None
     named: str | None
     check: str | None
+    by_hold_only: bool  # caught only because an alarm from before the attack was still on
 
 
 class Naming(_Strict):
@@ -129,12 +133,16 @@ def score_release(config: CheckSetConfig, release: Release, splits: list[str]) -
     tags: list[str] = []
     for name in release.train:
         split = load_split(root, name, release.version, labels=False)
+        if tags and split.tags != tags:
+            raise ValueError(f"{name}: tags differ from {release.train[0]}")
         tags = split.tags
         normal += [NormalFile(name, seg.values) for seg in split.segments]
     missing = [t for t in release.renames if t not in tags]
     if missing:
         raise ValueError(f"HAI {release.version} has no tag {missing}")
     checks = CheckSet(config, [release.renames.get(t, t) for t in tags])
+    if checks.missing != sorted(release.absent):
+        raise ValueError(f"HAI {release.version} lacks {checks.missing}, the plan says {release.absent}")
     checks.fit(normal)
     log.info("HAI %s: %d checks, skipped %s", release.version, len(checks.names), checks.skipped)
     ratios: list[FloatArray] = []
@@ -178,7 +186,7 @@ def choose(piles: list[Scored], plan: ChecksPlan) -> tuple[float, int, list[dict
     return best["line"], int(best["hold_s"]), rows
 
 
-def event_rows(scored: Scored, alarms: list[BoolArray], pca: list[BoolArray]) -> list[EventRow]:
+def event_rows(scored: Scored, alarms: list[BoolArray], pca: list[BoolArray], line: float) -> list[EventRow]:
     rows: list[EventRow] = []
     for track, ratio, mask, other in zip(scored.tracks, scored.ratios, alarms, pca, strict=True):
         if track.labels is None:
@@ -200,6 +208,7 @@ def event_rows(scored: Scored, alarms: list[BoolArray], pca: list[BoolArray]) ->
                     delay_s=int(events.delay_s[i]) if caught else None,
                     named=None if top is None else scored.checks.loops[top],
                     check=None if top is None else scored.checks.names[top],
+                    by_hold_only=caught and not bool((ratio[first : last + 1] > line).any()),
                 )
             )
     return rows
@@ -230,13 +239,28 @@ class ReleaseResult(_Strict):
     fitted: dict[str, object]
 
 
-def evaluate(scored: Scored, line: float, hold_s: int, plan: ChecksPlan) -> ReleaseResult:
+def all_alarms(
+    scored: Scored, line: float, hold_s: int, plan: ChecksPlan
+) -> tuple[list[BoolArray], list[BoolArray]]:
+    """Per track, the checks' alarms and PCA's by its own frozen rule. Needs no labels."""
     rule = Frozen.model_validate_json(resolve(plan.pca_frozen).read_text()).choices[PCA].rule
     pca = [alarm(rule, t, scored.fitted.anchors) for t in scored.tracks]
-    ours = check_alarms(scored.ratios, line, hold_s)
-    n = plan.bootstrap_resamples
-    rows = event_rows(scored, ours, pca)
-    loops = yaml.safe_load(resolve(plan.attack_loops).read_text()).get(scored.release.version)
+    return check_alarms(scored.ratios, line, hold_s), pca
+
+
+def load_loops(plan: ChecksPlan, version: str) -> list[list[str]] | None:
+    return yaml.safe_load(resolve(plan.attack_loops).read_text()).get(version)
+
+
+def evaluate(
+    scored: Scored,
+    line: float,
+    alarms: tuple[list[BoolArray], list[BoolArray]],
+    loops: list[list[str]] | None,
+    n: int,
+) -> ReleaseResult:
+    ours, pca = alarms
+    rows = event_rows(scored, ours, pca, line)
     return ReleaseResult(
         version=scored.release.version,
         checks=summarise(scored.tracks, ours, [r.max(axis=1) for r in scored.ratios], n),
@@ -276,6 +300,8 @@ def _table(result: ReleaseResult) -> list[str]:
         "",
         f"Paired difference in eTaPR F1: {f1.value:+.3f} [{f1.lo:+.3f}, {f1.hi:+.3f}].",
     ]
+    held_only = sum(e.by_hold_only for e in result.events)
+    lines += ["", f"Caught only by an alarm still held from before the attack: {held_only}."]
     if result.naming:
         n = result.naming
         lines += [
@@ -321,7 +347,16 @@ def run_checks_develop(plan: ChecksPlan, out_root: Path, started: datetime | Non
         hold_s=hold_s,
     )
     resolve(plan.frozen).write_text(frozen.model_dump_json(indent=2) + "\n")
-    results = [evaluate(p, line, hold_s, plan) for p in piles]
+    results = [
+        evaluate(
+            p,
+            line,
+            all_alarms(p, line, hold_s, plan),
+            load_loops(plan, p.release.version),
+            plan.bootstrap_resamples,
+        )
+        for p in piles
+    ]
     report: dict[str, object] = {
         "run_id": run.run_id,
         "kind": "development (tuned on these attacks)",
@@ -360,12 +395,25 @@ def run_checks_exam(
         raise RuntimeError("commit first: the exam runs once and must record the code it ran")
     release = plan.develop[0] if rehearse else plan.exam
     scored = score_release(load_checks(resolve(plan.checks)), release, release.test)
+    # Everything that needs no labels is done and saved first, so a crash after the lock loses no evidence.
+    alarms = all_alarms(scored, frozen.line, frozen.hold_s, plan)
+    loops = load_loops(plan, release.version)
+    saved = {
+        f"{kind}_{i}": value
+        for i, columns in enumerate(zip(scored.ratios, *alarms, strict=True))
+        for kind, value in zip(("ratios", "checks", "pca"), columns, strict=True)
+    }
+    np.savez_compressed(run.out / "alarms.npz", allow_pickle=False, **saved)
     if not rehearse:
-        read_at = datetime.now(UTC).isoformat()
-        lock.write_text(
-            json.dumps({"run_id": run.run_id, "labels_read_at": read_at, **run.git}, indent=2) + "\n"
-        )
-    result = evaluate(with_labels(scored), frozen.line, frozen.hold_s, plan)
+        opened = {
+            "run_id": run.run_id,
+            "labels_read_at": datetime.now(UTC).isoformat(),
+            "alarms_sha256": file_sha256(run.out / "alarms.npz"),
+            **run.git,
+        }
+        with lock.open("x") as f:
+            f.write(json.dumps(opened, indent=2) + "\n")
+    result = evaluate(with_labels(scored), frozen.line, alarms, loops, plan.bootstrap_resamples)
     goals = goals_met(result, plan.goals)
     report: dict[str, object] = {
         "run_id": run.run_id,
@@ -401,5 +449,7 @@ def run_checks_naming(plan: ChecksPlan) -> Naming:
     """Score the loops the exam already named, once the manual's attack list is written down."""
     report = json.loads((resolve(plan.results_dir) / f"{plan.name}.json").read_text())
     rows = [EventRow.model_validate(e) for e in report["result"]["events"]]
-    loops = yaml.safe_load(resolve(plan.attack_loops).read_text())[plan.exam.version]
+    loops = load_loops(plan, plan.exam.version)
+    if loops is None:
+        raise ValueError(f"{plan.attack_loops} has no list for HAI {plan.exam.version}")
     return naming(rows, loops)

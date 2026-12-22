@@ -121,10 +121,20 @@ def test_a_valve_travelling_further_in_one_file_is_not_an_error() -> None:
     assert checks.limits[0] < 1.0
 
 
+def test_a_reading_beyond_its_training_range_is_not_an_error_by_itself(fitted: CheckSet) -> None:
+    """Command and position both go further than on any training day, and still agree."""
+    values = tank(1000, 5)
+    climb = np.linspace(0.0, 60.0, 1000)  # slow, so only the range is unusual
+    for tag in ("command", "position"):
+        values[:, TAGS.index(tag)] += climb
+    assert fitted.ratios(values)[:, 1].max() < 1.5
+
+
 def test_a_check_without_its_tags_is_skipped() -> None:
     checks = CheckSet(config(), ["setpoint", "level", "command"])
     assert checks.names == ["command"]
     assert checks.skipped == ["position"]
+    assert checks.missing == ["constant", "position"]
     with pytest.raises(ValueError, match="no check"):
         CheckSet(config(), ["setpoint"])
 

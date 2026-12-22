@@ -33,6 +33,7 @@ def _row(*, caught: bool, named: str | None) -> EventRow:
         delay_s=0 if caught else None,
         named=named,
         check=None,
+        by_hold_only=False,
     )
 
 
@@ -134,6 +135,8 @@ def test_develop_then_exam_once(plan: ChecksPlan, tmp_path: Path, monkeypatch: p
     report = json.loads((out / "report.json").read_text())
     assert report["result"]["naming"] is None
     assert len(report["result"]["events"]) == 3
+    saved = np.load(out / "alarms.npz")
+    assert saved["checks_0"].shape == saved["pca_0"].shape == (1400,)
     assert report["goals"]["caught at least 2"]
     with pytest.raises(RuntimeError, match="spent"):
         run_checks_exam(plan, tmp_path / "runs", rehearse=False)
@@ -154,4 +157,10 @@ def test_exam_refuses_checks_changed_after_freezing(plan: ChecksPlan, tmp_path: 
 def test_a_rename_that_matches_nothing_is_refused(plan: ChecksPlan, tmp_path: Path) -> None:
     release = plan.develop[0].model_copy(update={"renames": {"NOT_A_TAG": "P1_A"}})
     with pytest.raises(ValueError, match="NOT_A_TAG"):
+        run_checks_develop(plan.model_copy(update={"develop": [release]}), tmp_path / "runs")
+
+
+def test_a_missing_tag_the_plan_does_not_name_is_refused(plan: ChecksPlan, tmp_path: Path) -> None:
+    release = plan.develop[0].model_copy(update={"absent": ["P1_A"]})
+    with pytest.raises(ValueError, match="the plan says"):
         run_checks_develop(plan.model_copy(update={"develop": [release]}), tmp_path / "runs")
