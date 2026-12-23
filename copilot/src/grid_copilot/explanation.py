@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 SCHEMA = "explanation.v1"
+TRIAGE_REASON_MAX = 300
 
 Process = Literal["P1 boiler", "P2 turbine", "P3 water treatment", "P4 HIL power simulation", "unknown"]
 CauseClass = Literal["sensor_fault", "process_upset", "possible_cyberattack", "unknown"]
@@ -54,7 +55,7 @@ class Draft(_Strict):
     evidence: list[Evidence] = Field(min_length=1, max_length=8)
     cause: Cause
     priority: Level
-    checks: list[str] = Field(min_length=1, max_length=5)
+    checks: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(min_length=1, max_length=5)
     rule_out: str = Field(min_length=1, max_length=400)
 
     @field_validator("summary")
@@ -71,20 +72,20 @@ class Draft(_Strict):
             raise ValueError("items must be unique")
         return v
 
-    @field_validator("checks")
-    @classmethod
-    def _check_length(cls, v: list[str]) -> list[str]:
-        if any(not 1 <= len(c) <= 200 for c in v):
-            raise ValueError("each check is 1 to 200 characters")
-        return v
-
 
 class Triage(_Strict):
     """What the triage model writes."""
 
     cause_class: CauseClass
     priority: Level
-    reason: str = Field(min_length=1, max_length=300)
+    reason: str = Field(min_length=1, max_length=TRIAGE_REASON_MAX)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _clip(cls, v: object) -> object:
+        """The reason is a note for the next model, never shown to an operator, so a long one is cut short
+        instead of costing the alarm its explanation."""
+        return v[:TRIAGE_REASON_MAX] if isinstance(v, str) else v
 
 
 class PlannedCall(_Strict):
@@ -135,22 +136,22 @@ class Explanation(Draft):
         return {k: body[k] for k in head} | {k: v for k, v in body.items() if k not in head}
 
 
-# Keywords some structured-output engines reject (Anthropic's among them); the full model is still validated
-# on the client with pydantic after every call.
+# Keywords some structured-output engines reject (Anthropic's among them), with the words that tell the model
+# the limit instead; the full model is still validated on the client with pydantic after every call.
 _UNSUPPORTED = {
-    "minLength",
-    "maxLength",
-    "minItems",
-    "maxItems",
-    "pattern",
-    "uniqueItems",
-    "minimum",
-    "maximum",
+    "minLength": "at least {} characters",
+    "maxLength": "at most {} characters",
+    "minItems": "at least {} items",
+    "maxItems": "at most {} items",
+    "pattern": "matches {}",
+    "uniqueItems": "no repeats",
+    "minimum": "at least {}",
+    "maximum": "at most {}",
 }
 
 
 def wire_schema(model: type[BaseModel]) -> dict[str, Any]:
-    """The JSON Schema sent to the model: every property required, no extra keys, no length constraints."""
+    """The JSON Schema sent to the model: every property required, no extra keys, limits in words."""
 
     def strip(node: Any) -> Any:
         if isinstance(node, dict):
@@ -159,6 +160,11 @@ def wire_schema(model: type[BaseModel]) -> dict[str, Any]:
                 if k in _UNSUPPORTED or k in {"title", "default"}:
                     continue
                 out[str(k)] = strip(v)  # pyright: ignore[reportUnknownArgumentType]
+            limits = [words.format(node[k]) for k, words in _UNSUPPORTED.items() if k in node]  # pyright: ignore[reportUnknownArgumentType]
+            if limits:
+                out["description"] = " ".join(
+                    filter(None, [out.get("description"), f"Limits: {', '.join(limits)}."])
+                )
             if out.get("type") == "object" and "properties" in out:
                 out["required"] = sorted(out["properties"])
                 out["additionalProperties"] = False
