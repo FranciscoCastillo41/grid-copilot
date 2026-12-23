@@ -17,6 +17,16 @@ dest="data/raw/hai-kaggle/$dir"
 sums="$PWD/scripts/hai-22.04.sha256"
 mkdir -p "$dest"
 
+# macOS ships shasum, most Linux images sha256sum. Checked first: without one, nothing below can be verified.
+if type -P shasum >/dev/null; then
+  sha256=(shasum -a 256)
+elif type -P sha256sum >/dev/null; then
+  sha256=(sha256sum)
+else
+  echo "need shasum or sha256sum on PATH to verify the files" >&2
+  exit 1
+fi
+
 have_cli=false
 if type -P kaggle >/dev/null; then have_cli=true; fi
 
@@ -41,10 +51,10 @@ while read -r _ file <&3; do
   [ -f "$dest/$file" ] || { echo "Kaggle did not deliver $dir/$file; check the file list at https://www.kaggle.com/datasets/$dataset" >&2; exit 1; }
 done 3< "$sums"
 
-bad=$(cd "$dest" && shasum -a 256 -c "$sums" 2>/dev/null | grep -v ': OK$' || true)
-if [ -n "$bad" ]; then
+# The checker's own exit status decides, not its output: no output must never read as "all files verified".
+if ! report=$(cd "$dest" && "${sha256[@]}" -c "$sums" 2>&1); then
   echo "these files differ from upstream (an interrupted download, or a different mirror). Delete them and re-run:" >&2
-  echo "$bad" >&2
+  grep -v ': OK$' <<<"$report" >&2 || true
   exit 1
 fi
 echo "HAI 22.04 is in $dest (all 10 files verified against upstream LFS SHA-256)"

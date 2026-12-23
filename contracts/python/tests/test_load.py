@@ -255,3 +255,29 @@ def test_refuses_naive_timestamps(golden_copy: Path) -> None:
     _rewrite_features(split, features.with_columns(pl.col("timestamp").dt.replace_time_zone(None)))
     with pytest.raises(ContractError, match="wrong type"):
         open_split(split, DATASET_VERSION).features()
+
+
+def test_refuses_a_row_count_the_manifest_does_not_state(golden_copy: Path) -> None:
+    split = golden_copy / "train1"
+    _rewrite_features(split, _golden_features(split).head(N_ROWS - 1))
+    with pytest.raises(ContractError, match="599 feature rows, manifest says 600"):
+        open_split(split, DATASET_VERSION).features()
+
+
+# --- refusals: label contents ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("attack", "message"),
+    [
+        (pl.lit(2, pl.Int8), r"label attack has values \[2\], expected 0/1"),
+        (pl.col("attack").cast(pl.Int64), "label columns with the wrong type"),
+    ],
+)
+def test_refuses_bad_label_values_and_types(golden_copy: Path, attack: pl.Expr, message: str) -> None:
+    split = golden_copy / "test1"
+    path = split / "labels" / "part-00000.parquet"
+    pl.read_parquet(path).with_columns(attack.alias("attack")).write_parquet(path)
+    _rehash(split)
+    with pytest.raises(ContractError, match=message):
+        open_split(split, DATASET_VERSION).labels()
