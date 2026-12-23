@@ -26,7 +26,7 @@ release is used only as the optimistic case, because the detector's rules were t
 | Operator minutes per alert, with the explanation | 10 | 5 | 2 | Assumption, not measured. Cautious means the explanation saves no time |
 | Chance per plant and year of an attack that manipulates the process | 0.0% | 0.1% | 1.0% | Assumption: no public base rate exists |
 | Platform team size against the staffing plan | 1.25 | 1 | 0.50 | Assumption |
-| Language-model cost per explained alert | $0.052 | $0.022 | $0.0055 | Estimates, not measured: the run-cost model (cautious), then scripted runs of the Claude and DeepSeek configurations. To be updated by hand after the first `just eval-copilot` run |
+| Language-model cost per alert | $0.052 | $0.031 | $0.0055 | Base: measured, mean per alarm on Claude (`copilot-anthropic-20261222T223002Z`). Cautious: the same run's cost per alarm that got an explanation. Good: an estimate from scripted runs of the DeepSeek configuration |
 
 ## Fixed inputs
 
@@ -91,13 +91,14 @@ already taken.
 
 ## Is the language model worth it?
 
-Probably: it pays for itself if it saves 1.2 seconds of operator time per alert. Neither the time saved nor the
-quality has been measured yet, and a wrong explanation costs trust. Code checks that every number has a source, which
+Probably: it pays for itself if it saves 1.6 seconds of operator time per alert. The time saved has
+not been measured. In the first real-model run, 24 of 60 test alarms got no explanation and 8 of the 36 explained had the wrong
+cause (`copilot-anthropic-20261222T223002Z`), and a wrong explanation costs trust. Code checks that every number has a source, which
 does not prove the diagnosis is right.
 
 ## What would change this
 
-- The first `just eval-copilot` run on a real model: put its cost per incident in `inputs.py` and add its quality scores.
+- A better copilot run: put its cost per alarm in `inputs.py` and its results in the templates.
 - A better detector: replace the eval report and run `just business`. CI fails until the documents match,
   and the command refuses to run if the result changes the story, so that a person rewrites the words.
 - Substations are left out: the detector has not been tested on substation data.

@@ -2,7 +2,7 @@
 # Business case: Grid Monitoring Copilot
 
 **Not ready to buy, worth a pilot.** On today's evidence a 30-plant fleet would lose about
-$315k a year and a single plant about $156k. The fleet covers its
+$316k a year and a single plant about $156k. The fleet covers its
 yearly cost if the detector catches about 46% of events instead of 37%. A 90-day pilot can show whether real plants get there.
 
 ## 1. The problem
@@ -34,7 +34,7 @@ Tested on HAI, a public dataset from a power-plant testbed with staged attacks. 
 The exams are later versions of the testbed, each scored once with the rules already fixed. We plan on the two
 exams together: 41 of 110 caught (37%) and 2.1 false alarms a day.
 A catch means an alarm at any
-point during the attack; stricter scores are in the [appendix](appendix.md#stricter-detector-scores). Explanation quality is **not measured yet**: the test set of incidents is built, the first real-model run is pending.
+point during the attack; stricter scores are in the [appendix](appendix.md#stricter-detector-scores). Explanations are **not ready for operators**: on 60 made-up alarms with known causes, the copilot explained 36, got 28 of those causes right, and showed the raw alert for the other 24 (run `copilot-anthropic-20261222T223002Z`).
 
 ## 4. What it costs to run
 
@@ -44,11 +44,11 @@ point during the attack; stricter scores are in the [appendix](appendix.md#stric
 | Yearly security audit | $15k | $50k |
 | Industrial PC at each plant | $1.7k | $51k |
 | Cloud servers and storage | $7.1k | $7.9k |
-| Language model | $84 | $2.5k |
+| Language model | $118 | $3.5k |
 | **Total run cost** | $179k | $1.01M |
 
 That is $15k a month for one plant and $84k for the fleet. People are most of it. The
-language model costs about 2.2 cents per alert (an estimate), or $209 a month for the fleet.
+language model costs about 3.1 cents per alert (measured on 60 test alarms), or $295 a month for the fleet.
 
 ## 5. What it is worth
 
@@ -60,7 +60,7 @@ language model costs about 2.2 cents per alert (an estimate), or $209 a month fo
 | Value: attack losses avoided | $0 | $31k | $701k |
 | Cost: running the system | $1.24M | $1.01M | $557k |
 | Cost: operators handling its alerts | $2.22M | $653k | $27k |
-| **Net per year** | **−$3.20M** | **−$315k** | **$12.0M** |
+| **Net per year** | **−$3.20M** | **−$316k** | **$12.0M** |
 | Return on cost | −93% | −19% | over 10× |
 | Payback of onboarding | never | never | under 1 month |
 
@@ -69,7 +69,7 @@ Cautious and optimistic set every input to its worst or best value at once, so t
 **Operator time is a cost here, not a saving.** The system creates the alerts, about 10 per
 plant per day, and someone has to handle them. The explanation makes that cheaper: if it cuts handling from
 10 to 5 minutes (an assumption), it saves 317 operator hours per
-plant per year, worth $22k, for $84 of language-model use.
+plant per year, worth $22k, for $118 of language-model use.
 
 ## 6. What decides the return
 
@@ -98,7 +98,7 @@ Any one of these, with the rest unchanged, lets the fleet cover its yearly cost:
 - **The avoidable share of outage cost (10%) is an assumption**, as is catching a failure early enough to act. Plants with good monitoring have less left to gain.
 - **Fewer false alarms have so far meant fewer catches.** Tuning the alarm line to the 23.05 site cut false alarms from
   2.2 to 1.3 a day but catches from 13 to 8 of 52 (run `hai-23.05-recal-20261220T012743Z`). At that
-  setting the fleet would lose about $848k a year. The detector itself has to improve.
+  setting the fleet would lose about $849k a year. The detector itself has to improve.
 - It does not by itself meet NERC CIP-015, the US rule on monitoring control *networks*; this watches sensor values.
 
 ## 8. Next step: a 90-day pilot at one plant
@@ -114,7 +114,7 @@ fixed alarm setting:
 | Past failures caught early enough to act | 50% or more, of at least 20 | Replay stored data against outage logs, from several plants if one has too few; the plant sets the lead time first |
 | Outage cost a perfect warning would have avoided | 8% or more | Engineers review the same outage logs |
 
-Exactly at those four limits the fleet nets about $195k a year. Bringing 30 plants live costs about
+Exactly at those four limits the fleet nets about $194k a year. Bringing 30 plants live costs about
 $439k once, so payback would be 27 months. The last target is the one that matters most: below about 7%,
 the fleet loses money even if the other three are met.
 
