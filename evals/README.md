@@ -29,16 +29,20 @@ uv run evals copilot-redteam-corpus           # rebuild evals/golden/copilot-red
 
 `evals exam` refuses:
 
-- a dirty tree;
+- a dirty tree, or one whose state git cannot tell;
+- a plan, frozen file or detector config that is not committed as it stands;
 - a frozen file whose parameters do not hash to the value in the plan;
 - configs whose hyperparameters differ from the reference configs, or from the hashes in the frozen file (files frozen
   before 2026-12-22 hold none);
 - a release whose exam labels were already read, under any plan name. A lock is written to `evals/results/` before the
   labels are read. Only a plan marked `post_exam: true` may read them again, and its report says it is not a clean test.
 
+`checks-exam` and `hot-exam` also refuse such a tree and an uncommitted plan or frozen file, and `checks-exam` a spent
+release. `--rehearse` runs on development data, so it neither checks nor writes a lock.
+
 Commit the exam's report and its lock together, and add the release to `RELEASES_READ` in `grid_model.data`. Until then
-`grid-model train`, validation, seed studies and recalibration refuse to touch its test files. HAI 20.07 is the one
-release still waiting.
+`grid-model train`, validation, seed studies, recalibration and the control checks (development, rehearsal and
+`checks-export --reference`) refuse to touch its test files. HAI 20.07 is the one release still waiting.
 
 ## What is here
 
@@ -70,6 +74,6 @@ release still waiting.
   its 0 caught and 0 false alarms come from a tie-break, not from the detector.
 - **`config_hash` in reports made before 2026-12-22 includes the absolute path of the checkout,** so the same config has
   another hash on another machine. Compare their `plan`, seed and `model` fields instead.
-- The control checks (ADR 0029) and the turbine tests have their own locks, one per plan name.
+- The turbine tests (ADR 0026 and 0027) have one lock per plan name, so a renamed plan could read their data again.
 - No `eval_report.v1` contract, ablations or CI regression gate yet; see [`docs/ROADMAP.md`](../docs/ROADMAP.md).
 - 23.05 label files carry no per-process columns, so the exam has no per-process breakdown.

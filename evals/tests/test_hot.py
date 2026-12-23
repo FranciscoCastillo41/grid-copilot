@@ -11,8 +11,11 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pytest
+from pydantic import ValidationError
+from typer.testing import CliRunner
 
 from grid_evals import hot, pipeline
+from grid_evals.cli import app
 from grid_evals.hot import Stop
 from grid_evals.hot_data import (
     RUNNING,
@@ -361,8 +364,11 @@ def test_a_rehearsal_reads_development_turbines_and_leaves_no_lock(exam: Exam) -
     assert not exam.lock.exists()
 
 
-def test_the_exam_refuses_a_dirty_tree(exam: Exam, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(pipeline, "git_state", lambda: {"git_sha": "s", "git_dirty": True})
+@pytest.mark.parametrize("dirty", [True, None])  # None: git could not be read
+def test_the_exam_refuses_a_dirty_or_unknown_tree(
+    exam: Exam, monkeypatch: pytest.MonkeyPatch, dirty: bool | None
+) -> None:
+    monkeypatch.setattr(pipeline, "git_state", lambda: {"git_sha": "s", "git_dirty": dirty})
     with pytest.raises(RuntimeError, match="commit first"):
         exam.run()
     assert not exam.read
@@ -374,6 +380,21 @@ def test_the_exam_refuses_a_frozen_file_that_is_not_committed(exam: Exam) -> Non
     with pytest.raises(RuntimeError, match=r"commit frozen\.json first"):
         exam.run()
     assert not exam.read
+
+
+@pytest.mark.parametrize("command", ["exam", "checks-exam", "hot-exam"])
+def test_every_exam_command_refuses_a_plan_that_is_not_committed(
+    exam: Exam, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    folder = exam.plan.results_dir
+    (folder / "plan.yaml").write_text("name: x\n")
+    monkeypatch.chdir(folder)  # `just` passes the plan relative to the working directory
+    result = CliRunner().invoke(app, [command, "plan.yaml"])
+    assert str(result.exception) == "commit plan.yaml first"
+    _git(folder, "add", "plan.yaml")
+    _git(folder, "commit", "-m", "plan")
+    # Committed, it gets as far as being read, and this one is not a whole plan.
+    assert isinstance(CliRunner().invoke(app, [command, "plan.yaml"]).exception, ValidationError)
 
 
 def stamp_text(when: datetime) -> str:

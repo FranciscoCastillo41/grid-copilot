@@ -39,8 +39,9 @@ def _stop(*_: object) -> None:
 
 @pytest.fixture(autouse=True)
 def clean_tree(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An exam refuses a dirty tree, and the tree is dirty while someone edits this file."""
+    """An exam refuses a dirty tree and files outside git; the tree is dirty while someone edits this file."""
     monkeypatch.setattr(pipeline_module, "git_state", lambda: {"git_sha": "0" * 40, "git_dirty": False})
+    monkeypatch.setattr(pipeline_module, "check_committed", synthetic.all_committed)
 
 
 def _plan(root: Path, cfg: dict[str, Path]) -> ValidationPlan:
@@ -242,14 +243,35 @@ def test_the_exam_locks_before_it_reads_labels(
         run_exam(plan, tmp_path / "exam", started=T)
 
 
-def test_the_exam_refuses_a_dirty_tree(
-    tmp_path: Path, validation_run: tuple[Path, Path, dict[str, Path]], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("dirty", [True, None])  # None: git could not be read
+def test_the_exam_refuses_a_dirty_or_unknown_tree(
+    tmp_path: Path,
+    validation_run: tuple[Path, Path, dict[str, Path]],
+    monkeypatch: pytest.MonkeyPatch,
+    dirty: bool | None,
 ) -> None:
     out, root, cfg = validation_run
-    monkeypatch.setattr(pipeline_module, "git_state", lambda: {"git_sha": "0" * 40, "git_dirty": True})
+    monkeypatch.setattr(pipeline_module, "git_state", lambda: {"git_sha": "0" * 40, "git_dirty": dirty})
     with pytest.raises(RuntimeError, match="commit first"):
         run_exam(_exam_plan(out, root, cfg, tmp_path), tmp_path / "exam", started=T)
     assert not (tmp_path / "results").exists()
+
+
+def test_the_exam_wants_its_frozen_file_and_configs_committed(
+    tmp_path: Path, validation_run: tuple[Path, Path, dict[str, Path]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out, root, cfg = validation_run
+    asked: list[Path] = []
+
+    def refuse(paths: list[Path]) -> None:
+        asked.extend(paths)
+        raise StopRunError
+
+    monkeypatch.setattr(pipeline_module, "check_committed", refuse)
+    with pytest.raises(StopRunError):
+        run_exam(_exam_plan(out, root, cfg, tmp_path), tmp_path / "exam", started=T)
+    assert set(asked) == {out / "frozen.json", *cfg.values()}
+    assert not (tmp_path / "exam").exists()
 
 
 def test_the_exam_needs_a_champion(

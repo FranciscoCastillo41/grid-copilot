@@ -29,6 +29,7 @@ LAYERS = ["pca", "subsystem", "physics", "drift"]
 def clean_tree(monkeypatch: pytest.MonkeyPatch) -> None:
     """An exam refuses a dirty tree, and the tree is dirty while someone edits this file."""
     monkeypatch.setattr(pipeline_module, "git_state", lambda: {"git_sha": "0" * 40, "git_dirty": False})
+    monkeypatch.setattr(pipeline_module, "check_committed", synthetic.all_committed)
 
 
 def _track(labels: list[int], **scores: Sequence[float]) -> Track:

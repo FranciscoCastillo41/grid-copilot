@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
@@ -49,7 +48,7 @@ from grid_evals.hot_models import (
     static_arms,
     temperatures,
 )
-from grid_evals.pipeline import Run
+from grid_evals.pipeline import Run, check_committed
 from grid_evals.plan import resolve
 
 log = logging.getLogger(__name__)
@@ -468,17 +467,6 @@ def tally(rows: list[tuple[int, int, float]], shape: tuple[int, int]) -> tuple[F
     return top, bottom
 
 
-def check_committed(paths: list[Path]) -> None:
-    """These files must be in git as they stand: `git_dirty` alone does not notice an untracked one."""
-    for path in paths:
-        tracked = subprocess.run(
-            ["git", "ls-files", "--error-unmatch", str(path)], cwd=path.parent, capture_output=True
-        )
-        changed = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", str(path)], cwd=path.parent)
-        if tracked.returncode or changed.returncode:
-            raise RuntimeError(f"commit {path.name} first")
-
-
 def run_hot_exam(plan: HotPlan, out_root: Path, rehearse: bool, started: datetime | None = None) -> Path:
     """`rehearse`: the same path on the development turbines, written to the run folder only."""
     results = resolve(plan.results_dir)
@@ -488,7 +476,7 @@ def run_hot_exam(plan: HotPlan, out_root: Path, rehearse: bool, started: datetim
     check_committed([resolve(plan.frozen)])
     frozen = HotFrozen.model_validate_json(resolve(plan.frozen).read_text())
     run = Run.start(f"{plan.name}-rehearsal" if rehearse else plan.name, out_root, started)
-    if run.git["git_dirty"]:
+    if run.git["git_dirty"] is not False:  # None: git could not be read
         raise RuntimeError("commit first: the exam runs once and must record the code it ran")
     names = plan.development if rehearse else plan.heldout
     if not rehearse:

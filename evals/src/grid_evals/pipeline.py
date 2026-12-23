@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -285,6 +286,17 @@ def run_validation(plan: ValidationPlan, out_root: Path, started: datetime | Non
     return run.out
 
 
+def check_committed(paths: list[Path]) -> None:
+    """These files must be in git as they stand: `git_dirty` alone does not notice an untracked one."""
+    for path in paths:
+        tracked = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", str(path)], cwd=path.parent, capture_output=True
+        )
+        changed = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", str(path)], cwd=path.parent)
+        if tracked.returncode or changed.returncode:
+            raise RuntimeError(f"commit {path.name} first")
+
+
 def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) -> Path:
     frozen_path = resolve(plan.frozen)
     frozen = Frozen.model_validate_json(frozen_path.read_text())
@@ -304,8 +316,10 @@ def run_exam(plan: ExamPlan, out_root: Path, started: datetime | None = None) ->
             raise RuntimeError(f"{lock} exists: exam labels were already read. The exam is spent.")
     check_same_hyperparameters(plan.detectors, plan.reference_detectors)
     check_frozen_hyperparameters(plan.detectors, frozen)
+    configs = {*plan.detectors.values(), *plan.reference_detectors.values()}
+    check_committed([frozen_path, *(resolve(p) for p in sorted(configs))])
     run = Run.start(plan.name, out_root, started)
-    if run.git["git_dirty"]:
+    if run.git["git_dirty"] is not False:  # None: git could not be read
         raise RuntimeError("commit first: the exam runs once and must record the code it ran")
 
     # 1. New version's train data only: retrain, label-free anchors.
