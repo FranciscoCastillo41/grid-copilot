@@ -1,6 +1,6 @@
 # Status
 
-Where things stand. What is next, and every open item, is in [`ROADMAP.md`](ROADMAP.md). Keep this under 25 lines: the
+Parked on 2026-12-23, in a working state. What is next, and every open item, is in [`ROADMAP.md`](ROADMAP.md). Keep this under 25 lines: the
 session hook loads only the first 25. No part has passed its full Definition of Done yet (`/phase-gate`).
 
 | Part | State (2026-12-22) | Evidence |
