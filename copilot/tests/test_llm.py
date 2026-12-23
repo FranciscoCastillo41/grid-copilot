@@ -293,7 +293,30 @@ def test_credentials_that_fail_while_running_are_an_llm_error(monkeypatch: pytes
             llm.complete("s", "u", SCHEMA, 5)
 
 
-@pytest.mark.parametrize("text", ['```json\n{"a": 1}\n```', '```\n{"a": 1}```\n', '{"a": 1}'])
-def test_object_mode_takes_the_answer_out_of_a_code_fence(text: str) -> None:
-    out = _openai(lambda _: _chat(text), json_mode="object").complete("s", "u", SCHEMA, 5)
+@pytest.mark.parametrize("json_mode", ["object", "schema"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        '```json\n{"a": 1}\n```',
+        '```\n{"a": 1}```\n',
+        '{"a": 1}',
+        '<think>\nIs it {"a": 2}?\n</think>\n\n{"a": 1}',
+        '<think></think>```json\n{"a": 1}\n```',
+    ],
+)
+def test_the_answer_is_taken_out_of_a_code_fence_and_after_the_reasoning(text: str, json_mode: str) -> None:
+    out = _openai(lambda _: _chat(text), json_mode=json_mode).complete("s", "u", SCHEMA, 5)
     assert out.text == '{"a": 1}'
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'Here it is: {"a": 1}',
+        'Here it is:\n```json\n{"a": 1}\n```',
+        '<think>never closed {"a": 1}',
+        '{"a": "<think>x</think>"}',
+    ],
+)
+def test_any_other_wrapping_is_left_for_the_validator_to_refuse(text: str) -> None:
+    assert _openai(lambda _: _chat(text)).complete("s", "u", SCHEMA, 5).text == text

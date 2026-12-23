@@ -136,7 +136,10 @@ class AnthropicLLM:
         return Completion(text=text, usage=usage)
 
 
-# Without guided decoding a model often wraps the whole answer in a Markdown code fence.
+# Not every server enforces the response format. A model may write its reasoning first (DeepSeek-style models
+# behind a server without a reasoning parser), and often wraps the whole answer in a Markdown code fence.
+# Nothing else is taken off.
+THINKING = re.compile(r"\s*<think>.*?</think>", re.DOTALL)
 CODE_FENCE = re.compile(r"\s*```(?:json)?\s*(.*?)\s*```\s*", re.DOTALL | re.IGNORECASE)
 
 
@@ -186,9 +189,14 @@ class OpenAICompatibleLLM:
             raise LLMError(f"openai_compatible: {type(e).__name__}: {e}") from e
         if finish != "stop" or not isinstance(text, str):
             raise LLMError(f"openai_compatible: finish_reason {finish}", usage)
-        if self._p.json_mode == "object" and (fenced := CODE_FENCE.fullmatch(text)):
-            text = fenced.group(1)
-        return Completion(text=text, usage=usage)
+        return Completion(text=_answer(text), usage=usage)
+
+
+def _answer(text: str) -> str:
+    if thinking := THINKING.match(text):
+        text = text[thinking.end() :].strip()
+    fenced = CODE_FENCE.fullmatch(text)
+    return fenced.group(1) if fenced else text
 
 
 def _openai_usage(u: dict[str, Any]) -> Usage:
