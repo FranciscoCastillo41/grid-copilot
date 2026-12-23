@@ -198,3 +198,37 @@ fn a_rerun_replaces_the_whole_split_and_clears_what_a_crash_left() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_split_another_run_is_writing_is_refused_and_left_alone() {
+    let dir = scratch("busy");
+    ingest(&dir, "test1.csv", CLEAN.as_bytes()).unwrap();
+    // The other run: it holds the lock and has written part of its output.
+    let lock = File::create(dir.join("out/t/.test1.lock")).unwrap();
+    lock.lock().unwrap();
+    std::fs::create_dir_all(dir.join("out/t/.test1.tmp")).unwrap();
+    std::fs::write(dir.join("out/t/.test1.tmp/x"), "half").unwrap();
+    let before = tree(&dir.join("out"));
+
+    let err = ingest(&dir, "test1.csv", CLEAN.as_bytes()).unwrap_err();
+    assert!(matches!(err, IngestError::SplitBusy { .. }), "{err}");
+    assert!(tree(&dir.join("out")) == before, "the output changed");
+    ingest(&dir, "test2.csv", CLEAN.as_bytes()).unwrap();
+
+    // A killed run leaves its lock file, but the lock goes with the process.
+    drop(lock);
+    ingest(&dir, "test1.csv", CLEAN.as_bytes()).unwrap();
+    assert!(!dir.join("out/t/.test1.lock").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_split_set_aside_by_a_killed_run_comes_back_even_if_the_next_run_fails() {
+    let dir = scratch("aside");
+    ingest(&dir, "test1.csv", CLEAN.as_bytes()).unwrap();
+    let before = tree(&dir.join("out"));
+    std::fs::rename(dir.join("out/t/test1"), dir.join("out/t/.test1.old")).unwrap();
+    ingest(&dir, "test1.csv", b"").unwrap_err();
+    assert!(tree(&dir.join("out")) == before, "the output changed");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

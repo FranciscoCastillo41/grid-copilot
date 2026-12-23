@@ -43,7 +43,9 @@ data/processed/hai/21.03/
 Labels never share a file with features, so a model cannot read them by accident.
 
 A split is written to `.<split>.tmp` beside its final place and renamed in once its manifest is written, so a run that
-fails keeps the previous output, and a run that is killed leaves at most a dot directory that the next run clears.
+fails keeps the previous output, and a run that is killed leaves only dot names that the next run clears; if it was
+killed while swapping the two, the next run first puts the previous output back. A run locks each split it writes
+(`.<split>.lock`), so a second run on the same split stops with an error instead of mixing the two outputs.
 A file whose every row is dropped (for example a time format it cannot read) is an error, not an empty split.
 
 ## Test and check

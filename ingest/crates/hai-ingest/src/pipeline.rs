@@ -1,7 +1,8 @@
 //! Composes read → validate → write for one input file.
 
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io::{BufReader, BufWriter, Read, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use flate2::read::MultiGzDecoder;
@@ -79,8 +80,13 @@ pub fn check_safe_name(name: &str) -> Result<(), IngestError> {
 
 /// A directory `<version>/.<name>.tmp` that becomes `<version>/<name>` on [`Staged::commit`] and is deleted
 /// if it is dropped before that. Split names never start with a dot, so nothing half-written can pass for a
-/// split: a killed run leaves at most a dot directory, which the next run of that split clears.
+/// split: a killed run leaves only dot names, which the next run of that split clears.
+///
+/// It holds `.<name>.lock` from creation until it is dropped, so two runs never share a staging directory.
 struct Staged {
+    lock_path: PathBuf,
+    /// Closing the file releases the lock.
+    _lock: File,
     tmp: PathBuf,
     old: PathBuf,
     target: PathBuf,
@@ -88,11 +94,25 @@ struct Staged {
 
 impl Staged {
     fn create(version_dir: &Path, name: &str) -> Result<Self, IngestError> {
+        std::fs::create_dir_all(version_dir).map_err(IngestError::io(version_dir))?;
+        let lock_path = version_dir.join(format!(".{name}.lock"));
+        // Before anything else exists to be dropped: a refused run must not clean up after the other one.
+        let Some(lock) = try_lock(&lock_path)? else {
+            return Err(IngestError::SplitBusy {
+                path: version_dir.join(name),
+            });
+        };
         let staged = Self {
+            lock_path,
+            _lock: lock,
             tmp: version_dir.join(format!(".{name}.tmp")),
             old: version_dir.join(format!(".{name}.old")),
             target: version_dir.join(name),
         };
+        // A run killed between the two renames of `commit` left the split only under its old name.
+        if !staged.target.exists() && staged.old.exists() {
+            std::fs::rename(&staged.old, &staged.target).map_err(IngestError::io(&staged.old))?;
+        }
         remove_dir_if_exists(&staged.tmp)?;
         std::fs::create_dir_all(&staged.tmp).map_err(IngestError::io(&staged.tmp))?;
         Ok(staged)
@@ -124,6 +144,31 @@ impl Drop for Staged {
         if let Err(e) = remove_dir_if_exists(&self.tmp) {
             warn!(error = %e, "could not remove a temporary directory");
         }
+        // Still locked here: the fields, and with them the lock, are dropped after this body.
+        if let Err(e) = std::fs::remove_file(&self.lock_path) {
+            warn!(error = %e, "could not remove a lock file");
+        }
+    }
+}
+
+/// The locked file at `path`, or `None` if another run holds it.
+fn try_lock(path: &Path) -> Result<Option<File>, IngestError> {
+    let file = File::create(path).map_err(IngestError::io(path))?;
+    match file.try_lock() {
+        Ok(()) => Ok(is_file_at(&file, path)?.then_some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(IngestError::io(path)(e)),
+    }
+}
+
+/// False if `path` was deleted or replaced after `file` was opened. The run that held the lock deletes the
+/// file as it finishes, and a lock on a deleted file keeps nobody out.
+fn is_file_at(file: &File, path: &Path) -> Result<bool, IngestError> {
+    let ours = file.metadata().map_err(IngestError::io(path))?;
+    match std::fs::metadata(path) {
+        Ok(now) => Ok((now.dev(), now.ino()) == (ours.dev(), ours.ino())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(IngestError::io(path)(e)),
     }
 }
 
@@ -468,6 +513,18 @@ mod tests {
     fn label_files_are_recognised() {
         assert!(is_label_file(Path::new("x/label-test1.csv")));
         assert!(!is_label_file(Path::new("x/hai-test1.csv")));
+    }
+
+    #[test]
+    fn a_lock_file_deleted_or_replaced_since_it_was_opened_is_noticed() {
+        let path = std::env::temp_dir().join(format!("hai-lock-{}", std::process::id()));
+        let file = File::create(&path).unwrap();
+        assert!(is_file_at(&file, &path).unwrap());
+        std::fs::remove_file(&path).unwrap();
+        assert!(!is_file_at(&file, &path).unwrap());
+        File::create(&path).unwrap();
+        assert!(!is_file_at(&file, &path).unwrap());
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

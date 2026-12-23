@@ -67,6 +67,12 @@ pub enum IngestError {
     /// An output path would escape the output root (bad dataset version or split name).
     #[error("unsafe output name {0:?}: use letters, digits, '.', '-' or '_' only")]
     UnsafeName(String),
+    /// Another run holds the lock on this split.
+    #[error("another run is writing {path}; try again when it has finished")]
+    SplitBusy {
+        /// The split's output directory.
+        path: PathBuf,
+    },
     /// Building an Arrow array or batch failed (a bug, not bad data).
     #[error("Arrow error: {0}")]
     Arrow(#[from] arrow_schema::ArrowError),
