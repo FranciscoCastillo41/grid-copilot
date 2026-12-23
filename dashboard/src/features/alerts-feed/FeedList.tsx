@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { type RefObject, useCallback, useLayoutEffect, useRef } from 'react';
 import type { components } from '@/gen/alerts-api';
 import { type FeedRow, rowIncident } from '@/lib/feed';
+import type { Silence } from '@/lib/freshness';
 import { topTag } from '@/lib/incidents';
 import { heightOf, scrollShift } from '@/lib/scroll';
 import type { PlantTime } from '@/lib/time';
@@ -19,8 +20,8 @@ type Props = {
   times: (plant: string) => PlantTime;
   /** There are more than the list holds, so its count is a minimum. */
   more: boolean;
-  /** Whether what is known about a plant's alarms may be out of date. */
-  isStale: (plant: string) => boolean;
+  /** Why what is known about a plant's alarms may be out of date; null while it is not. */
+  silenceOf: (plant: string) => Silence | null;
   tags: ReadonlyMap<string, ReadonlyMap<string, Tag>>;
   onSelect: (id: string) => void;
   onToggleGroup: (group: Extract<FeedRow, { type: 'group' }>) => void;
@@ -48,7 +49,7 @@ export function FeedList({
   clocks,
   times,
   more,
-  isStale,
+  silenceOf,
   tags,
   onSelect,
   onToggleGroup,
@@ -134,7 +135,7 @@ export function FeedList({
                     description={
                       tags.get(row.incident.plant)?.get(topTag(row.incident) ?? '')?.description ?? null
                     }
-                    stale={isStale(row.incident.plant)}
+                    silence={silenceOf(row.incident.plant)}
                     now={clocks.get(row.incident.plant) ?? null}
                     time={times(row.incident.plant)}
                     selected={row.incident.id === selected}

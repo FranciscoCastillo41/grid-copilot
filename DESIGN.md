@@ -274,7 +274,7 @@ everywhere an alarm appears; nothing else may draw alarm colour.
 
 Height `density.row.feed`, padding `space.2`. Severity bar (`stroke.bar`) in the alarm colour while unacknowledged;
 glyph; then two lines. Line one: top tag in mono plus what it measures (`text.primary`, truncated, full text in the
-incident) and the relative time (`text.tertiary`, right-aligned; the time it opened when the plant's data is stale or the stream is down). Line two: the stale glyph if either stopped, plant, process and duration ("94 s",
+incident) and the relative time (`text.tertiary`, right-aligned; the time it opened when the plant's data is stale or the stream is down, with the date only when that was another day or the plant's data is stale). Line two: the stale glyph if either stopped, plant, process and duration ("94 s",
 tabular, once it has ended) in `text.secondary`. The state is not repeated in words on every row: the section heading,
 weight, bar and glyph show it, and screen readers hear it. Hover `bg.hover`; selected
 `bg.selected` plus a `stroke.bar` `accent` bar on the inside edge (selection is never colour alone either).
@@ -286,6 +286,7 @@ stays put, and a button says how many alarms are above.
 **Burst group row** (more than 10 alarms in 10 minutes, `docs/design/operator-dashboard.md` 3.2): same height and
 anatomy; the glyph is the highest priority inside, the title "Boiler: 6 alarms", line two the plant and a count per
 priority. It opens in place. Acknowledging acts on one alarm at a time; there is no bulk acknowledge.
+The panel header counts the burst. While the stream is down it does not, but the groups stay.
 
 ### 8.3 Incident panel
 

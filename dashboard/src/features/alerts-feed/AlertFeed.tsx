@@ -132,7 +132,7 @@ export function AlertFeed({
           clocks={feed.clocks}
           times={feed.times}
           more={feed.moreResolved}
-          isStale={(id) => silenceOf(id, feed, stream) !== null}
+          silenceOf={(id) => silenceOf(id, feed, stream)}
           tags={feed.tags}
           onSelect={onSelect}
           onToggleGroup={onToggleGroup}

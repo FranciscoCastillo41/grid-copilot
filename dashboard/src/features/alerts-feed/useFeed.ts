@@ -1,8 +1,9 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { usePendingActions, withPending } from '@/api/actions';
 import { activeIncidentsQuery, resolvedQuery } from '@/api/incidents';
 import { plantsQuery, tagsQuery } from '@/api/plants';
+import { streamQuery } from '@/api/stream';
 import type { components } from '@/gen/alerts-api';
 import { buildFeed, isBurst, matchesFilter, recentCount, type SectionKey } from '@/lib/feed';
 import { plantFreshness } from '@/lib/freshness';
@@ -58,7 +59,13 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
     return (plant: string) => timeIn(zones.get(plant) ?? null);
   }, [plants.data]);
   const recent = useMemo(() => recentCount(incidents ?? [], clocks), [incidents, clocks]);
-  const burst = isBurst(recent);
+  const { data: stream } = useQuery(streamQuery);
+  const down = stream?.kind === 'down';
+  // The plants' clocks go on while the stream is down and the list stands still. A burst would seem to pass, and its
+  // groups fall apart under the operator, so they stay until alarms arrive again.
+  const [grouped, setGrouped] = useState(false);
+  const burst = isBurst(recent) || (down && grouped);
+  if (burst !== grouped) setGrouped(burst);
   const shown = useMemo(() => {
     const words = filter.trim();
     return ((view === 'resolved' ? resolved.data?.incidents : incidents) ?? []).filter(
@@ -91,6 +98,7 @@ export function useFeed({ view, plant, filter, selected, expanded }: Options) {
     tags,
     rows,
     hiddenNew: countNew(incidents ?? []) - countNew(shown),
-    burst: burst ? recent : null,
+    /** How many alarms the burst has; null without one, and while nobody can know. */
+    burst: burst && !down ? recent : null,
   };
 }
