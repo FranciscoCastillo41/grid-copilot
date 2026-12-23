@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { usePendingActions, withPending } from '@/api/actions';
 import { incidentQuery } from '@/api/incidents';
+import { streamQuery } from '@/api/stream';
 import { AlertFeed } from '@/features/alerts-feed/AlertFeed';
 import { useFeed } from '@/features/alerts-feed/useFeed';
 import { CommandPalette } from '@/features/palette/CommandPalette';
@@ -28,6 +29,12 @@ import { usePopup } from './usePopup';
 import { useRecord } from './useRecord';
 import { useSelection } from './useSelection';
 
+/** What the browser tab says: it is often all of the console that shows. */
+function tabTitle(newCount: number | undefined, stale: boolean): string {
+  if (newCount === undefined) return 'Alarms: not loaded';
+  return `${stale ? 'STALE ' : ''}${newCount > 0 ? `(${newCount}) ` : ''}Alarms`;
+}
+
 /** The operator's screen: alarms on the left, always; the selected one in the middle. */
 export function Console() {
   const place = usePlace();
@@ -48,6 +55,7 @@ export function Console() {
   const headings = { incident: heading, trend, copilot };
   const feed = useFeed({ view, plant, filter, selected, expanded });
   const { rows, incidents, plants, stalePlants, tags } = feed;
+  const { data: stream } = useQuery(streamQuery);
   const pending = usePendingActions();
   // Resolved incidents, and any the list has not brought yet, are known from their own address only.
   const own = useQuery({ ...incidentQuery(selected ?? ''), enabled: selected !== null });
@@ -125,9 +133,7 @@ export function Console() {
 
   return (
     <div className={`${styles.console} ${folded ? '' : styles.unfolded}`}>
-      <title>
-        {newCount === undefined ? 'Alarms: not loaded' : newCount > 0 ? `(${newCount}) Alarms` : 'Alarms'}
-      </title>
+      <title>{tabTitle(newCount, stream?.kind === 'down')}</title>
       <Nav
         plants={plants}
         stalePlants={stalePlants}

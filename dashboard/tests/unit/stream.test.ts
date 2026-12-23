@@ -1,5 +1,6 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { renderHook } from '@testing-library/react';
+import { http } from 'msw/http';
 import { setupServer } from 'msw/node';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +36,38 @@ it('brings in what somebody else does to an incident', async () => {
   await vi.waitFor(() => expect(client.getQueryData<StreamState>(keys.stream)?.kind).toBe('live'));
   await fetch(`/api/incidents/${alarm.id}/ack`, { method: 'POST', body: '{"operator":"Dana"}' });
   await vi.waitFor(() => expect(statusOf(client)).toBe('acknowledged'));
+  connection.abort();
+  await following;
+});
+
+it('stays live when an alarm is left while the history the stream also waits for is loading', async () => {
+  const client = createQueryClient();
+  const connection = new AbortController();
+  const following = followStream(client, connection.signal);
+  const state = () => client.getQueryData<StreamState>(keys.stream)?.kind;
+  await vi.waitFor(() => expect(state()).toBe('live'));
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  let asked = 0;
+  server.use(
+    http.get(`*/incidents/${alarm.id}`, () => {
+      asked += 1;
+      return held;
+    }),
+  );
+  const leave = new QueryObserver(client, incidentQuery(alarm.id)).subscribe(() => {});
+  await vi.waitFor(() => expect(asked).toBe(1));
+  const read = vi.spyOn(client, 'fetchQuery');
+  await fetch(`/api/incidents/${alarm.id}/ack`, { method: 'POST', body: '{"operator":"Dana"}' });
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
+  const states: (string | undefined)[] = [];
+  client.getQueryCache().subscribe(() => states.push(state()));
+  leave();
+  answer();
+  await vi.waitFor(() => expect(statusOf(client)).toBe('acknowledged'));
+  expect(new Set(states)).toEqual(new Set(['live']));
   connection.abort();
   await following;
 });

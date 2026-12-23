@@ -1,7 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw/http';
 import { describe, expect, it } from 'vitest';
 import { putActive } from '@/api/incidents';
-import { shift } from '../../mocks/data';
+import { plant, shift } from '../../mocks/data';
 import { PLANTS_ANSWER } from '../../mocks/handlers';
 import { open } from './openConsole';
 
@@ -21,7 +22,10 @@ describe('whose time is on screen', () => {
   });
 
   it('a row with a time instead of an age says whose, one with an age does not', async () => {
-    open('stale');
+    const { server } = open('shift');
+    const silent = plant('hai-02', { last_frame_age_s: 184 });
+    // The stream goes on: only the plant that sends nothing has no ages.
+    server.use(http.get('*/plants', () => HttpResponse.json({ plants: [plant('hai-01'), silent] })));
     expect(await screen.findByRole('button', { name: /P2_VT01.*hai-02.*Berlin time/ })).toBeVisible();
     expect(await screen.findByRole('button', { name: /P1_FT03.*New/ })).not.toHaveTextContent('Seoul time');
   });

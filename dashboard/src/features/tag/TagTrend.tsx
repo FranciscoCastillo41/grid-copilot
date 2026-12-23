@@ -30,11 +30,10 @@ export function TagTrend({ plant, tag, known, clock, data, window, alarms, onWin
   const [enabled, setEnabled] = useState(false);
   useEffect(() => whenIdle(() => setEnabled(true)), []);
   const readings = useQuery({
-    ...tagHistoryQuery(plant, tag, window, clock),
+    ...tagHistoryQuery(plant, tag, window, clock, data === 'ended'),
     enabled,
     // Another stretch of time replaces what is drawn once it is there.
     placeholderData: (last) => last,
-    ...(data === 'ended' ? { refetchInterval: false } : {}),
   });
   const { oldest_ts_ms: oldest = null, newest_ts_ms = null } = readings.data?.history ?? {};
   // A window in the past stops asking once it is complete, while the plant goes on.

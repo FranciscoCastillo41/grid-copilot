@@ -20,6 +20,8 @@ type Props = {
   tags: ReadonlyMap<string, Schemas['Tag']> | undefined;
   /** The plant's own time, or null while unknown or frozen: nothing may be counted from it then. */
   now: number | null;
+  /** The plant's last frame, once no more will come. */
+  endedAt: number | null;
   /** Said above everything else when what follows may be out of date. */
   warning: ReactNode;
   headingRef: Ref<HTMLHeadingElement>;
@@ -44,7 +46,8 @@ const states = (incident: Schemas['Incident']) =>
 /** One incident: what happened, where, and what has been done about it (DESIGN.md 8.3). */
 export function IncidentPanel(props: Props) {
   const time = usePlantTime();
-  const { incident, tags, now, warning, headingRef, trendRef, actions, onOpenTag, onOpenDiagram } = props;
+  const { incident, tags, now, endedAt, warning, actions, headingRef, trendRef } = props;
+  const { onOpenTag, onOpenDiagram } = props;
   const tag = topTag(incident);
   const readings = incident.evidence?.top_tags ?? [];
   const checks = incident.evidence?.checks ?? [];
@@ -98,7 +101,7 @@ export function IncidentPanel(props: Props) {
             Trend
           </h3>
           <PaneBoundary name="The trend">
-            <Trend incident={incident} tags={tags} />
+            <Trend incident={incident} tags={tags} endedAt={endedAt} />
           </PaneBoundary>
         </section>
         <section>

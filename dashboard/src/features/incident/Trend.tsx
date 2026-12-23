@@ -14,6 +14,8 @@ type Schemas = components['schemas'];
 type Props = {
   incident: Schemas['Incident'];
   tags: ReadonlyMap<string, Schemas['Tag']> | undefined;
+  /** The plant's last frame, once no more will come. */
+  endedAt: number | null;
 };
 
 // The chart library loads with the first trend, not with the console. A query, so a failure stays inside this section.
@@ -24,12 +26,12 @@ const chartQuery = queryOptions({
 });
 
 /** What the score and the top tags did before, during and after the alarm (DESIGN.md 8.3, 8.4). */
-export function Trend({ incident, tags }: Props) {
+export function Trend({ incident, tags, endedAt }: Props) {
   const time = usePlantTime();
   // Asks and draws only after the alarm itself is on screen: moving through the feed must stay instant.
   const [enabled, setEnabled] = useState(false);
   useEffect(() => whenIdle(() => setEnabled(true)), []);
-  const readings = useQuery({ ...historyQuery(incident), enabled });
+  const readings = useQuery({ ...historyQuery(incident, endedAt), enabled });
   const chart = useQuery({ ...chartQuery, enabled });
   const history = readings.data;
   if (!history && readings.error) {
