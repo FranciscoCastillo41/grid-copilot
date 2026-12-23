@@ -9,9 +9,9 @@ accuracy with a 95% bootstrap interval, fallback rate, cost and time per inciden
 with a written rubric; `copilot-calibrate` re-judges a run's stored explanations against human labels.
 
 Gate (regression): schema, grounding and advisory-only must all be 100%, at least one incident explained by
-the models, and fallbacks at most FALLBACK_CEILING of incidents. The answers must also be worth reading: the
-lower end of the cause accuracy interval above the best constant answer, and processes, key tags and the
-escalation of attacks right in at least NAMED_FLOOR of the incidents that call for them.
+the models, and fallbacks at most FALLBACK_CEILING of incidents. The answers must also be worth reading: cause
+accuracy at least CAUSE_FLOOR and the lower end of its interval above the best constant answer, and processes,
+key tags and the escalation of attacks right in at least NAMED_FLOOR of the incidents that call for them.
 """
 
 from __future__ import annotations
@@ -48,6 +48,8 @@ LATENCY_BUDGET_P90_MS = 15_000
 FALLBACK_CEILING = 0.10
 # As many incidents may miss a process, a tag or an escalation as may fall back.
 NAMED_FLOOR = 0.90
+# The best constant answer is right in a third of the golden set: beating it alone would pass poor diagnosis.
+CAUSE_FLOOR = 0.80
 LABELS_PER_CLASS = 5
 
 
@@ -268,6 +270,7 @@ def summarise(results: list[CaseResult]) -> dict[str, Any]:
         "explained_any": bool(explained),
         "fallback_within_ceiling": fallback_rate is not None and fallback_rate <= FALLBACK_CEILING,
         "cause_beats_constant": accuracy is not None and accuracy["lo"] > constant_rate,
+        "cause_above_floor": accuracy is not None and accuracy["value"] >= CAUSE_FLOOR,
         "processes_named": _at_least(processes_named, NAMED_FLOOR),
         "key_tags_named": _at_least(key_tags_named, NAMED_FLOOR),
         "cyber_escalated": _at_least(cyber_escalated, NAMED_FLOOR),
@@ -531,7 +534,8 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         f"{' (dirty)' if report['git_dirty'] else ''}.",
         "",
         f"**Gate: {'PASS' if s['gate_passed'] else 'FAIL'}** (schema, grounding, advisory-only all 100%; "
-        f"fallbacks at most {FALLBACK_CEILING:.0%}; cause accuracy interval above the best constant answer; "
+        f"fallbacks at most {FALLBACK_CEILING:.0%}; cause accuracy at least {CAUSE_FLOOR:.0%} and its "
+        "interval above the best constant answer; "
         f"processes, key tags and escalations at least {NAMED_FLOOR:.0%}): "
         + ", ".join(f"{k} {'ok' if v else 'FAILED'}" for k, v in s["gate"].items()),
         "",

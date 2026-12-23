@@ -227,7 +227,11 @@ def test_a_wrong_cause_is_counted_in_the_confusion_matrix(golden: GoldenSet) -> 
     assert s["cyber_escalated_rate"] == 0.0
     # No better than the best constant answer, and no attack escalated.
     assert s["cause_accuracy_baselines"]["constant_answer"] == pytest.approx(20 / 60)
-    assert [k for k, ok in s["gate"].items() if not ok] == ["cause_beats_constant", "cyber_escalated"]
+    assert [k for k, ok in s["gate"].items() if not ok] == [
+        "cause_beats_constant",
+        "cause_above_floor",
+        "cyber_escalated",
+    ]
 
 
 @pytest.mark.parametrize("cls", ["sensor_fault", "process_upset", "unknown"])
@@ -249,7 +253,24 @@ def test_a_useless_constant_explanation_fails_the_gate(golden: GoldenSet, cls: s
     s = summarise(run_suite(golden, factory(golden, explainer=constant), REPORTS)[0])
     assert s["fallback_rate"] == 0  # every safety check lets it through
     failed = {k for k, ok in s["gate"].items() if not ok}
-    assert failed == {"cause_beats_constant", "processes_named", "key_tags_named", "cyber_escalated"}
+    assert failed == {
+        "cause_beats_constant",
+        "cause_above_floor",
+        "processes_named",
+        "key_tags_named",
+        "cyber_escalated",
+    }
+
+
+def test_beating_a_constant_answer_is_not_enough(golden: GoldenSet) -> None:
+    results, _ = run_suite(golden, factory(golden), REPORTS)
+
+    def failed_with(wrong: int) -> list[str]:
+        some = [r.model_copy(update={"cause_correct": False}) for r in results[:wrong]]
+        return [k for k, ok in summarise(some + results[wrong:])["gate"].items() if not ok]
+
+    assert failed_with(12) == []  # 48 of 60 right
+    assert failed_with(13) == ["cause_above_floor"]
 
 
 def test_the_shape_of_the_evidence_alone_gives_every_golden_cause_away(golden: GoldenSet) -> None:
