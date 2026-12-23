@@ -48,6 +48,14 @@ def test_wire_schemas_are_closed_and_fully_required(model: type[Draft | Triage |
             assert node["required"] == sorted(node["properties"])
 
 
+def test_wire_schemas_say_the_limits_the_answer_is_checked_against() -> None:
+    draft = wire_schema(Draft)["properties"]
+    assert "at most 600 characters" in draft["summary"]["description"]
+    assert "at most 5 items" in draft["checks"]["description"]
+    assert "at most 200 characters" in draft["checks"]["items"]["description"]
+    assert "at most 300 characters" in wire_schema(Triage)["properties"]["reason"]["description"]
+
+
 def _profile(**kw: Any) -> ModelProfile:
     base: dict[str, Any] = {
         "provider": "openai_compatible",

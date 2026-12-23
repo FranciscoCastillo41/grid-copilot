@@ -149,13 +149,14 @@ def ranges(evidence: Evidence) -> dict[str, Range]:
             "Assumption",
         ),
         "llm_per_alert": Range(
-            "Language-model cost per explained alert",
+            "Language-model cost per alert",
             "usd_small",
             0.052,
-            0.022,
+            0.031,
             0.0055,
-            "Estimates, not measured: the run-cost model (cautious), then scripted runs of the Claude and "
-            "DeepSeek configurations. To be updated by hand after the first `just eval-copilot` run",
+            "Base: measured, mean per alarm on Claude (`copilot-anthropic-20261222T223002Z`). Cautious: the "
+            "same run's cost per alarm that got an explanation. Good: an estimate from scripted runs of the "
+            "DeepSeek configuration",
         ),
     }
 

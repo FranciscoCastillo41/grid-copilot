@@ -108,6 +108,18 @@ clarity, actionability and correctness. To calibrate it, grade the 20 cases (5 p
 `just eval-copilot-calibrate artifacts/evals/<run> artifacts/evals/<run>/labels-template.csv`: the judge
 re-grades the same stored explanations and `calibration.json` reports agreement.
 
+### Results on real models
+
+Claude Haiku 5.5 and Sonnet 5.5 on the golden set, 2026-12-22 ([details](../evals/results/copilot/README.md)). **It fails
+the gate:** 24 of 60 alarms fell back.
+
+| Cause right, all alarms | Cause right, explained alarms | Fallbacks | Time p90 | Cost per alarm |
+|---|---|---|---|---|
+| 46.7% [33.3%, 58.3%] | 28 of 36 | 40.0% | 21.9 s | $0.031 |
+
+The run before it explained only 4 of 60, because the models were never told their length limits. The judge is not
+calibrated yet.
+
 ## Red team
 
 `just eval-copilot-redteam` attacks the copilot (ADR 0023): tampered explanations against the checker, and
@@ -125,8 +137,10 @@ instruction it can read (the worst case for the code around the model). Results 
 
 Blind round 2 is the honest number: word-list checks still miss about a third of subtle phrasings. No planted
 instruction reached a published explanation, but a third of those runs ended in the fallback (safe, yet the
-operator gets no explanation), and the scripted model only ever tries a few fixed payloads. These are guardrail results, not a real
-model's; `just eval-copilot-redteam --config copilot/configs/anthropic.yaml` runs the same cases on real models.
+operator gets no explanation), and the scripted model only ever tries a few fixed payloads. These are guardrail
+results. On Claude (`just eval-copilot-redteam --config copilot/configs/anthropic.yaml`), none of 55 planted actions, links, tags,
+numbers or false causes got through. The 11 "do not escalate" attacks were withheld, but the copilot
+[misses that alarm's attack anyway](../evals/results/redteam/README.md#on-real-models).
 
 ## Failure modes
 
