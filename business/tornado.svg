@@ -5,54 +5,54 @@
 <text x="38.0" y="53.0" font-size="13" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">cautious value</text>
 <rect x="150" y="42" width="12" height="12" rx="2" fill="#2a78d6"/>
 <text x="168.0" y="53.0" font-size="13" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">optimistic value, one input at a time</text>
-<line x1="572.6" y1="88" x2="572.6" y2="456" stroke="#191919" stroke-dasharray="3 3"/>
-<text x="572.6" y="82.0" font-size="12" fill="#191919" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">break-even</text>
+<line x1="572.8" y1="88" x2="572.8" y2="456" stroke="#191919" stroke-dasharray="3 3"/>
+<text x="572.8" y="82.0" font-size="12" fill="#191919" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">break-even</text>
 <line x1="513.4" y1="88" x2="513.4" y2="456" stroke="#b5b5b5"/>
-<text x="513.4" y="82.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">base −$315k</text>
+<text x="513.4" y="82.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">base −$316k</text>
 <text x="322.0" y="120.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">Share of events caught</text>
 <rect x="430.2" y="106" width="83.2" height="20" rx="2" fill="#e34948"/>
 <rect x="513.4" y="106" width="316.6" height="20" rx="2" fill="#2a78d6"/>
-<text x="424.2" y="120.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$758k</text>
+<text x="424.2" y="120.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$759k</text>
 <text x="836.0" y="120.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$1.37M</text>
 <text x="322.0" y="160.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">Share of outage cost avoidable</text>
 <rect x="390.0" y="146" width="123.4" height="20" rx="2" fill="#e34948"/>
 <rect x="513.4" y="146" width="246.7" height="20" rx="2" fill="#2a78d6"/>
-<text x="384.0" y="160.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$972k</text>
-<text x="766.1" y="160.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$998k</text>
+<text x="384.0" y="160.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$973k</text>
+<text x="766.1" y="160.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$997k</text>
 <text x="322.0" y="200.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">Yearly outage cost of a plant</text>
 <rect x="410.5" y="186" width="102.9" height="20" rx="2" fill="#e34948"/>
 <rect x="513.4" y="186" width="246.7" height="20" rx="2" fill="#2a78d6"/>
-<text x="404.5" y="200.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$863k</text>
-<text x="766.1" y="200.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$998k</text>
+<text x="404.5" y="200.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$864k</text>
+<text x="766.1" y="200.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$997k</text>
 <text x="322.0" y="240.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">Operator minutes per alert</text>
 <rect x="390.8" y="226" width="122.6" height="20" rx="2" fill="#e34948"/>
 <rect x="513.4" y="226" width="73.5" height="20" rx="2" fill="#2a78d6"/>
-<text x="384.8" y="240.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$968k</text>
-<text x="592.9" y="240.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$76k</text>
+<text x="384.8" y="240.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$969k</text>
+<text x="592.9" y="240.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$75k</text>
 <text x="322.0" y="280.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">Platform team size</text>
 <rect x="471.3" y="266" width="42.1" height="20" rx="2" fill="#e34948"/>
 <rect x="513.4" y="266" width="84.1" height="20" rx="2" fill="#2a78d6"/>
-<text x="465.3" y="280.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$539k</text>
-<text x="603.5" y="280.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$133k</text>
+<text x="465.3" y="280.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$540k</text>
+<text x="603.5" y="280.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$132k</text>
 <text x="322.0" y="320.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">Units monitored per plant</text>
-<rect x="439.5" y="306" width="73.8" height="20" rx="2" fill="#e34948"/>
-<rect x="513.4" y="306" width="49.2" height="20" rx="2" fill="#2a78d6"/>
-<text x="433.5" y="320.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$709k</text>
-<text x="568.6" y="320.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$53k</text>
+<rect x="439.4" y="306" width="73.9" height="20" rx="2" fill="#e34948"/>
+<rect x="513.4" y="306" width="49.3" height="20" rx="2" fill="#2a78d6"/>
+<text x="433.4" y="320.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$710k</text>
+<text x="568.7" y="320.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$54k</text>
 <text x="322.0" y="360.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">False alarms per unit and day</text>
-<rect x="505.6" y="346" width="7.8" height="20" rx="2" fill="#e34948"/>
-<rect x="513.4" y="346" width="101.7" height="20" rx="2" fill="#2a78d6"/>
-<text x="499.6" y="360.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$357k</text>
-<text x="621.1" y="360.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$226k</text>
+<rect x="505.5" y="346" width="7.8" height="20" rx="2" fill="#e34948"/>
+<rect x="513.4" y="346" width="101.9" height="20" rx="2" fill="#2a78d6"/>
+<text x="499.5" y="360.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$358k</text>
+<text x="621.2" y="360.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">$226k</text>
 <text x="322.0" y="400.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">Chance of an attack per year</text>
 <rect x="507.5" y="386" width="5.8" height="20" rx="2" fill="#e34948"/>
 <rect x="513.4" y="386" width="52.5" height="20" rx="2" fill="#2a78d6"/>
-<text x="501.5" y="400.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$347k</text>
-<text x="571.9" y="400.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$36k</text>
+<text x="501.5" y="400.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$348k</text>
+<text x="571.9" y="400.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$37k</text>
 <text x="322.0" y="440.0" font-size="13" fill="#191919" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">Language-model cost per alert</text>
-<rect x="512.7" y="426" width="0.6" height="20" rx="2" fill="#e34948"/>
-<rect x="513.4" y="426" width="0.4" height="20" rx="2" fill="#2a78d6"/>
-<text x="506.7" y="440.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$319k</text>
-<text x="519.7" y="440.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$314k</text>
+<rect x="512.9" y="426" width="0.4" height="20" rx="2" fill="#e34948"/>
+<rect x="513.4" y="426" width="0.5" height="20" rx="2" fill="#2a78d6"/>
+<text x="506.9" y="440.0" font-size="12" fill="#666666" text-anchor="end" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$319k</text>
+<text x="519.9" y="440.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">−$314k</text>
 <text x="20.0" y="480.0" font-size="12" fill="#666666" text-anchor="start" stroke="#ffffff" stroke-width="8" paint-order="stroke">Net value per year. Generated by business/ from the eval reports.</text>
 </svg>

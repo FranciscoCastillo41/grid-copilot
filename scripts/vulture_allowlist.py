@@ -27,7 +27,7 @@ _.forward  # model/src/grid_model/models/cnn.py
 _source_ids  # copilot/src/grid_copilot/explanation.py Evidence
 _three_sentences  # copilot/src/grid_copilot/explanation.py Draft
 _unique  # copilot/src/grid_copilot/explanation.py Draft
-_check_length  # copilot/src/grid_copilot/explanation.py Draft
+_clip  # copilot/src/grid_copilot/explanation.py Triage
 # Contract and model-output fields: validated, serialised into explanation.v1 or the JSONL run log, read by the
 # alert service, the dashboard and evals as JSON, never as Python attributes.
 confidence  # copilot/src/grid_copilot/explanation.py Cause
