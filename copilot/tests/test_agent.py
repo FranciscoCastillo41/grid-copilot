@@ -209,7 +209,7 @@ def test_the_prompts_state_every_length_limit() -> None:
     contract = SCHEMA["properties"]["checks"]["items"]["maxLength"]
     assert f"{contract} characters" in lines["checks"]
     Draft.model_validate_json(draft(checks=["C" * contract]))
-    with pytest.raises(ValidationError, match="each check"):
+    with pytest.raises(ValidationError, match="checks"):
         Draft.model_validate_json(draft(checks=["C" * (contract + 1)]))
 
 
