@@ -49,7 +49,7 @@ func New() *Metrics {
 			Name: "alerts_frames_duplicate_total", Help: "Frames at or before the last one seen, ignored.",
 		}, []string{"plant"}),
 		FramesFuture: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "alerts_frames_future_total", Help: "Frames refused because they are stamped after they arrived.",
+			Name: "alerts_frames_future_total", Help: "Frames refused because they are stamped more than 5 min after they arrived.",
 		}, []string{"plant"}),
 		FramesUnscored: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "alerts_frames_unscored_total", Help: "Frames with a missing tag value (no score).",

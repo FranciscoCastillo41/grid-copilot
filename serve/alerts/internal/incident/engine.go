@@ -291,7 +291,10 @@ func (e *Engine) Step(s Sample) (events []Event, suppressed bool) {
 
 	if st.Open == nil {
 		switch {
-		case math.IsNaN(s.Score) && e.p.HoldOnNaN && !e.Suppressed(s.TS):
+		case math.IsNaN(s.Score) && e.p.HoldOnNaN && !e.Suppressed(s.TS) &&
+			s.TS-st.FirstAbove < 2*int64(e.p.OpenAfterS)*frame.StepMS:
+			// Lost seconds may stretch the debounce to twice its length; a long dropout starts it again, or one
+			// second after it would open an incident dated from before it.
 		case !above:
 			st.Above = 0
 		case e.Suppressed(s.TS):

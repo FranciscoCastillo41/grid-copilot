@@ -13,7 +13,7 @@ COPY --from=build /out/alerts /usr/local/bin/alerts
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 USER nonroot:nonroot
 # Most of the memory is chart history, which barely changes: collecting more often takes
-# 16 plants from 210 to 147 MiB, for a CPU cost that only shows in replays at full speed (serve/BENCHMARKS.md).
+# 16 plants from 205 to 147 MiB, for a CPU cost that only shows in replays at full speed (serve/BENCHMARKS.md).
 ENV GOGC=30
 WORKDIR /work
 EXPOSE 8080

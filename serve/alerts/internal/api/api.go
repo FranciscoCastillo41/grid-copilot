@@ -559,13 +559,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
-			extend()
 			for _, e := range evs {
+				extend()
 				if writeEvent(w, e) != nil {
 					return
 				}
 				after = e.Seq
 			}
+			extend()
 			fl.Flush()
 			if len(evs) < 500 {
 				break

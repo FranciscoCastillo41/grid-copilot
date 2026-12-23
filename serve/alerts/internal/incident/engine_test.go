@@ -138,6 +138,12 @@ func TestEngineTable(t *testing.T) {
 			want:   []brief{{Kind: Opened, At: 3, Start: 0, Severity: Low}},
 		},
 		{
+			name:   "a dropout longer than the debounce restarts it, or the incident would be dated from before it",
+			p:      Params{Line: 1, OpenAfterS: 2, ClearRatio: 1, ClearAfterS: 9, HighRatio: 3, HoldOnNaN: true},
+			scores: []float64{1.5, nan, nan, nan, nan, 1.5, 0},
+			want:   []brief{},
+		},
+		{
 			name:    "a maintenance window restarts the debounce even without a score",
 			p:       Params{Line: 1, OpenAfterS: 3, ClearRatio: 1, ClearAfterS: 9, HighRatio: 3, HoldOnNaN: true},
 			windows: []Window{{Start: t0 + 2000, End: t0 + 3000}},

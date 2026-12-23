@@ -28,8 +28,8 @@ source (Parquet replay | synthetic | later: OPC UA, MQTT, historian)
   - `merge_gap_s` (grouping across clears): a new alarm within this many seconds of a clear emits `reopened`
     on the same incident id instead of paging a new one. A reopened incident needs a new acknowledgement and
     is routed again (routes default to `opened`, `reopened` and `escalated`).
-  - `hold_on_nan`: a second with no score holds the current state, so a dropped tag can neither clear an alarm nor
-    restart the count towards one.
+  - `hold_on_nan`: a second with no score holds the current state, so a dropped tag can neither clear an alarm nor,
+    unless it lasts longer than `open_after_s`, restart the count towards one.
   - Per-plant maintenance windows: nothing opens inside them, and suppressed seconds are counted.
   - A gap in the 1 Hz stream closes an open incident (`stream_gap`). A restart under a different model or
     params hash closes it with `model_changed`, so no incident spans two models.
@@ -157,7 +157,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 | `internal/scorer` | A stream of checks restarted at any second continues exactly, and a dropped reading gives no score; Phase 3's params sha256 is recomputed exactly; wrong pins, unknown fields, other detectors and a CNN champion are refused |
 | `internal/incident` (table + 2 fuzz targets) | Debounce, hysteresis, grouping, escalation, suppression, gaps; parity mode equals an independent run oracle; checkpoint → JSON → restore at any second continues identically |
 | `internal/history` | A one-second spike survives an hour in 60 points; gaps are null; old readings go and their memory is reused; chart steps hold still while the range slides; reading while appending under `-race` |
-| `internal/store` | Idempotent commits, append-only triggers, checkpoint never moves back, ack once; busy readers never hold up a commit; the lists read only indexes |
+| `internal/store` | Idempotent commits, append-only triggers, checkpoint never moves back, ack once; busy readers never hold up a commit; the lists by status read only indexes |
 | `internal/route` | Severity rules; retry with the same key, stop after the first 2xx; a redirect, a 4xx or a hung receiver is never a delivery; a store that is busy at start delays pages, not loses them |
 | `internal/app` | End-to-end API, ack, SSE resume; graceful stop and restart gives the same log |
 | `cmd/alerts` chaos | SIGKILLs the real binary mid-stream until the replay completes. The log equals an uninterrupted run, and every delivery is made with its key |
@@ -175,7 +175,7 @@ go test -run xxx -fuzz FuzzInvariants -fuzztime 60s ./internal/incident
 |---|---|---|
 | Control system | The alert service is used to act on the plant | No write path exists: it only reads frames and writes its own SQLite file and outbound webhooks |
 | Model and threshold | A swapped artifact or edited threshold silently changes what alarms | sha256 pins in config; refuses mismatches and unknown fields; provenance on every event |
-| Sensor stream | Malformed or hostile frames (NaN, missing tags, duplicates, time travel) | Manifest and hash checks on replay; NaN never alarms and is counted; duplicates, out-of-order frames and frames stamped more than 5 min ahead of their arrival are ignored and counted; gaps close incidents |
+| Sensor stream | Malformed or hostile frames (NaN, missing tags, duplicates, time travel) | Manifest and hash checks on replay; NaN never alarms and is counted; duplicates, out-of-order frames and frames stamped more than 5 min ahead of their arrival are ignored and counted, and ten of those in a row turn `/readyz` to 503; gaps close incidents |
 | Audit log | An incident is edited or deleted after the fact | Append-only table enforced by triggers; acknowledgements, verdicts, resolutions and explanations are new events, never updates, each naming the token that wrote it |
 | Operators | Alarm floods or double pages erode trust | Debounce, hysteresis, grouping, maintenance suppression; idempotency keys on every delivery |
 | Service availability | Slow consumers or scoring lag exhaust memory | Bounded queues, explicit shedding with a metric, slow SSE clients dropped |

@@ -378,3 +378,36 @@ func TestEngineChangeRetiresOpenIncident(t *testing.T) {
 		t.Fatalf("plant still reports %s open", id)
 	}
 }
+
+// TestAPlantWhoseClockRunsAheadIsNotReady: refusing all of its frames must not look like watching it.
+func TestAPlantWhoseClockRunsAheadIsNotReady(t *testing.T) {
+	now := time.UnixMilli(1_700_000_000_000)
+	for _, c := range []struct {
+		name    string
+		correct bool // the last frame has the right time
+		ready   bool
+	}{{"still ahead", false, false}, {"clock put right", true, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			p, m := testPipeline(t, &flakyStore{failAt: 1 << 30})
+			src := feed(func(ctx context.Context, emit source.Emit) error {
+				for i := range int64(12) {
+					f := normal(m, now.Add(6*time.Minute).UnixMilli()+i*1000, false)
+					if c.correct && i == 11 {
+						f.TS = now.UnixMilli()
+					}
+					f.Ingested = now
+					if err := emit(ctx, f); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err := p.Run(context.Background(), []Plant{{ID: "p1", Source: src}}); err != nil {
+				t.Fatal(err)
+			}
+			if status, ready := p.Status(); ready != c.ready {
+				t.Fatalf("ready %v, status %v", ready, status)
+			}
+		})
+	}
+}
