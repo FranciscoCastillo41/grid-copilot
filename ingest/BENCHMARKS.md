@@ -8,7 +8,7 @@ write ZSTD Parquet. Every run is a fresh process; peak RSS comes from `wait4`.
 
 ## Against Python, train3 (478,801 rows × 84 columns, 64.8 MiB gzip, 250 MiB CSV)
 
-**On speed, Rust and polars tie on 4 CPUs. Rust uses about 2.2× less memory than polars and is about 2× faster than
+**On speed, Rust and polars tie on 4 CPUs. Rust uses about half the memory of polars and is about 2× faster than
 pandas.** Three runs of `just bench-compare` on 2026-12-22, implementations taking turns, median of 5 in each:
 
 | Implementation | Median wall (s), runs 1 / 2 / 3 | Slowest of all 15 (s) | Rows/s (median of the medians) | Peak RSS (MiB) |
@@ -74,4 +74,4 @@ regression rather than waved away. On real files the CLI is faster at every size
   is the floor on that machine; see `docs/ROADMAP.md`.
 - **Memory:** 291 MiB peak on that machine (up to 359 MiB in the runs against Python), up from 152 MiB, because chunks (capped at 4 per thread) and a full
   row group are in flight at once. That is 1.2–1.4× the 250 MiB uncompressed input (budget 2×), and
-  about 2.2× less than polars.
+  about half of what polars uses.
