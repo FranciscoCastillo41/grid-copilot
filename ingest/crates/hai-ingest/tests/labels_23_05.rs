@@ -93,6 +93,50 @@ fn refuses_label_file_that_does_not_line_up() {
     }
 }
 
+/// Label issues have no place in the manifest, so a label file with any is refused, naming them.
+#[test]
+fn refuses_label_file_with_bad_cells_or_dropped_rows() {
+    let row = "2022-08-12 16:00:04,1\n";
+    for (name, dirty, reason) in [
+        ("bad-cell", "2022-08-12 16:00:04,2\n", "1 bad cells"),
+        (
+            "dropped",
+            "2022-08-12 16:00:04,1\n2022-08-12 16:00:04,0\n",
+            "1 dropped rows",
+        ),
+    ] {
+        let dir = scratch(name);
+        let (f, l) = write_pair(&dir, 10, 0);
+        let text = std::fs::read_to_string(&l).unwrap();
+        assert!(text.contains(row));
+        std::fs::write(&l, text.replace(row, dirty)).unwrap();
+        let opts = IngestOptions::new(dir.join("out"), "23.05".to_owned());
+        let err = ingest_with_labels(&f, &l, &opts).unwrap_err();
+        assert!(
+            matches!(err, IngestError::LabelMismatch { .. }) && err.to_string().contains(reason),
+            "{name}: {err}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn a_failed_label_pairing_keeps_the_previous_output() {
+    let dir = scratch("keep");
+    let (f, l) = write_pair(&dir, 10, 0);
+    let opts = IngestOptions::new(dir.join("out"), "23.05".to_owned());
+    ingest_with_labels(&f, &l, &opts).unwrap();
+    let manifest = dir.join("out/23.05/test1/manifest.json");
+    let before = std::fs::read(&manifest).unwrap();
+    write_pair(&dir, 9, 0);
+    ingest_with_labels(&f, &l, &opts).unwrap_err();
+    assert_eq!(std::fs::read(&manifest).unwrap(), before);
+    assert_eq!(label_values(&dir.join("out/23.05/test1")).len(), 10);
+    let left = std::fs::read_dir(dir.join("out/23.05")).unwrap().count();
+    assert_eq!(left, 1, "no scratch files are left behind");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// HAI 23.05's `label-test2.csv` writes its times to the minute, hour unpadded (`2022-08-17 0:00`), with
 /// CRLF line ends. Ten one-second rows across a minute and an hour boundary, with labels in that shape.
 fn write_minute_pair(dir: &Path, label_rows: usize, bad_row: Option<usize>) -> (PathBuf, PathBuf) {

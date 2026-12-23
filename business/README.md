@@ -19,5 +19,5 @@ just business         # regenerate the documents after changing an input, a temp
 just check-business   # lint, types, tests; fails when a document no longer matches the model
 ```
 
-**Consumes** the eval reports of runs on HAI 21.03, 22.04 and 23.05. **Produces** documents only. Standard library
+**Consumes** the eval reports of runs on HAI 21.03, 22.04 and 23.05 and of the two wind turbine tests. **Produces** documents only. Standard library
 only, no network. **Limits:** ranges are judgement, not statistics; see the appendix.

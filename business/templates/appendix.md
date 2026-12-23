@@ -64,7 +64,7 @@ does not prove the diagnosis is right.
 - A better copilot run: put its cost per alarm in `inputs.py` and its results in the templates.
 - A better detector: replace the eval report and run `just business`. CI fails until the documents match,
   and the command refuses to run if the result changes the story, so that a person rewrites the words.
-- Substations are left out: the detector has only been tested on power-plant data.
+- Substations are left out: the detector has not been tested on substation data.
 
 ## What leaves the site
 

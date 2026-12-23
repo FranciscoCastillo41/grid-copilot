@@ -13,6 +13,8 @@ from typing import Annotated, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -238,8 +240,15 @@ class RunConfig(_Strict):
     model: ModelConfig
 
     def hash(self) -> str:
-        """Short content hash of the resolved config, used in run ids."""
-        blob = json.dumps(self.model_dump(mode="json"), sort_keys=True).encode()
+        """Short content hash of the config, used in run ids.
+
+        A data root inside the repo counts as its path from the repo root, so every checkout of one config
+        gives the same hash.
+        """
+        raw = self.model_dump(mode="json")
+        if self.data.root.is_relative_to(REPO_ROOT):
+            raw["data"]["root"] = self.data.root.relative_to(REPO_ROOT).as_posix()
+        blob = json.dumps(raw, sort_keys=True).encode()
         return hashlib.sha256(blob).hexdigest()[:12]
 
 
@@ -248,7 +257,6 @@ def load_config(path: Path) -> RunConfig:
     raw = yaml.safe_load(path.read_text())
     config = RunConfig.model_validate(raw)
     if not config.data.root.is_absolute():
-        repo_root = Path(__file__).resolve().parents[3]
-        data = config.data.model_copy(update={"root": repo_root / config.data.root})
+        data = config.data.model_copy(update={"root": REPO_ROOT / config.data.root})
         config = config.model_copy(update={"data": data})
     return config

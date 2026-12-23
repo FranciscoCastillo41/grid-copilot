@@ -193,9 +193,10 @@ fn main() -> Result<()> {
     .with_context(|| format!("writing {}", report_path.display()))?;
 
     let rows: u64 = manifests.iter().map(|m| m.issues.rows_read).sum();
+    let written: u64 = manifests.iter().map(|m| m.issues.rows_written).sum();
     // User-facing summary on stdout; logs go to stderr.
     println!(
-        "ingested {} file(s), {rows} rows in {elapsed:.2} s ({:.0} rows/s); report: {}",
+        "ingested {} file(s), {rows} rows read, {written} written in {elapsed:.2} s ({:.0} rows/s); report: {}",
         files.len(),
         rows as f64 / elapsed.max(f64::EPSILON),
         report_path.display()

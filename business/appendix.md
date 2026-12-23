@@ -20,7 +20,7 @@ release is used only as the optimistic case, because the detector's rules were t
 |---|---|---|---|---|
 | Unplanned-outage cost of one plant, per year | $685,000 | $1,175,000 | $2,350,000 | Sourced: repairs plus lost net revenue for a 125 MW plant (cautious) and a 250 MW plant (base). Optimistic is an assumption: a 500 MW plant at twice the 250 MW figure. 1995-2009 data, not inflated ([EPRI and Strategic Power Systems, 2012](https://latinamerica.chevronlubricants.com/content/dam/external/common/en_us/resources/Quantifying_Cost_Unplanned_Outages.pdf)) |
 | Share of that cost a perfect early warning would avoid, beyond today's monitoring | 5% | 10% | 20% | Assumption. The GE comparison below shows what a mature service claims ([GE, March 2015](https://www.ge.com/news/press-releases/ges-monitoring-diagnostic-center-turning-fleet-knowledge-action-saved-70-million)) |
-| Share of those events the detector catches, early enough to act | 25% | 37% | 84% | Eval runs `hai-23.05-exam-20261219T230608Z` (cautious), both exams pooled, `hai-22.04-layered-exam-20261221T160724Z` + `hai-23.05-exam-20261219T230608Z` (base), `hai-21.03-20261219T222456Z` (optimistic). The evals count any alarm during an attack. Two untested assumptions: faults are caught as often as staged attacks, and early enough to act |
+| Share of those events the detector catches, early enough to act | 25% | 37% | 84% | Eval runs `hai-23.05-exam-20261219T230608Z` (cautious), both exams pooled, `hai-22.04-layered-exam-20261221T160724Z` + `hai-23.05-exam-20261219T230608Z` (base), `hai-21.03-20261219T222456Z` (optimistic). The evals count any alarm during an attack. Two assumptions: faults are caught as often as staged attacks, which two tests on real turbines did not support (ADR 0026, 0027), and early enough to act |
 | False alarms per day, per monitored process unit | 2.22 | 2.08 | 0.36 | The same eval runs, in the same order |
 | Process units monitored per plant, each the size of the HAI testbed | 8 | 5 | 3 | Assumption: the critical units only. More units mean more alerts; value is held fixed, so this shows the alert burden only |
 | Operator minutes per alert, with the explanation | 10 | 5 | 2 | Assumption, not measured. Cautious means the explanation saves no time |
@@ -101,7 +101,7 @@ does not prove the diagnosis is right.
 - A better copilot run: put its cost per alarm in `inputs.py` and its results in the templates.
 - A better detector: replace the eval report and run `just business`. CI fails until the documents match,
   and the command refuses to run if the result changes the story, so that a person rewrites the words.
-- Substations are left out: the detector has only been tested on power-plant data.
+- Substations are left out: the detector has not been tested on substation data.
 
 ## What leaves the site
 

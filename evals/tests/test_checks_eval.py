@@ -11,6 +11,7 @@ import synthetic
 import yaml
 
 import grid_evals.checks as checks_module
+from grid_evals import pipeline
 from grid_evals.checks import (
     ChecksFrozen,
     ChecksPlan,
@@ -22,6 +23,11 @@ from grid_evals.checks import (
     run_checks_exam,
     run_checks_naming,
 )
+from grid_evals.plan import resolve
+
+
+class StopRunError(Exception):
+    """Raised in place of reading any plant data."""
 
 
 def _row(*, caught: bool, named: str | None) -> EventRow:
@@ -82,7 +88,7 @@ def plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ChecksPlan:
     def committed(paths: list[Path]) -> None:
         assert plan_files <= set(paths)
 
-    plan_files = {checks, tmp_path / "toy-frozen.json"}
+    plan_files = {checks, tmp_path / "toy-frozen.json", pca["pca"]}
     monkeypatch.setattr(checks_module, "check_committed", committed)
     monkeypatch.setattr(
         "grid_evals.pipeline.git_state", lambda: {"git_sha": "0" * 40, "git_dirty": False, "git_branch": "x"}
@@ -120,7 +126,7 @@ def test_develop_then_exam_once(plan: ChecksPlan, tmp_path: Path, monkeypatch: p
 
     rehearsal = run_checks_exam(plan, tmp_path / "runs", rehearse=True)
     assert "rehearsal" in rehearsal.name
-    lock = plan.results_dir / "toy.lock"
+    lock = plan.results_dir / "toy-21.03-checks.lock"
     assert not lock.exists()
     assert not (plan.results_dir / "toy.json").exists()
 
@@ -139,6 +145,8 @@ def test_develop_then_exam_once(plan: ChecksPlan, tmp_path: Path, monkeypatch: p
     saved = np.load(out / "alarms.npz")
     assert saved["checks_0"].shape == saved["pca_0"].shape == (1400,)
     assert report["goals"]["caught at least 2"]
+    share = report["result"]["checks"]["normal_time_in_alarm"]
+    assert f"| {share:.1%} |" in (out / "report.md").read_text()
     with pytest.raises(RuntimeError, match="spent"):
         run_checks_exam(plan, tmp_path / "runs", rehearse=False)
 
@@ -146,6 +154,82 @@ def test_develop_then_exam_once(plan: ChecksPlan, tmp_path: Path, monkeypatch: p
     plan.attack_loops.write_text(yaml.safe_dump({"21.03": [[n or "x"] for n in named]}))
     result = run_checks_naming(plan)
     assert result.correct == result.caught == report["result"]["checks"]["events_caught"]
+
+
+@pytest.fixture
+def no_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any attempt to read a release ends the run."""
+
+    def stop(*_: object, **__: object) -> None:
+        raise StopRunError
+
+    for name in ("score_release", "fit_checks", "load_split"):
+        monkeypatch.setattr(checks_module, name, stop)
+
+
+def _freeze(plan: ChecksPlan) -> None:
+    sha = checks_module.file_sha256(plan.checks)
+    frozen = ChecksFrozen(source_run_id="r", git_sha="s", checks_sha256=sha, line=1.5, hold_s=15)
+    plan.frozen.write_text(frozen.model_dump_json())
+
+
+@pytest.mark.usefixtures("no_data")
+def test_labels_read_under_any_plan_name_spend_the_release(plan: ChecksPlan, tmp_path: Path) -> None:
+    _freeze(plan)
+    lock = plan.results_dir / "another-plan-21.03-0123456789ab.lock"
+    lock.write_text("{}\n")
+    with pytest.raises(RuntimeError, match="spent"):
+        run_checks_exam(plan, tmp_path / "runs", rehearse=False)
+    with pytest.raises(StopRunError):
+        run_checks_exam(plan, tmp_path / "rehearsal", rehearse=True)
+    lock.rename(plan.results_dir / "another-plan-22.04-0123456789ab.lock")
+    with pytest.raises(StopRunError):
+        run_checks_exam(plan, tmp_path / "runs", rehearse=False)
+
+
+@pytest.mark.usefixtures("plan", "no_data")
+@pytest.mark.parametrize("name", ["hai-checks", "another-name"])
+@pytest.mark.parametrize(("version", "spent"), [("22.04", True), ("23.05", True), ("20.07", False)])
+def test_the_committed_plan_against_the_committed_locks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, version: str, spent: bool
+) -> None:
+    monkeypatch.setattr(checks_module, "check_committed", synthetic.all_committed)
+    raw = yaml.safe_load(resolve(Path("evals/configs/hai-checks.yaml")).read_text())
+    raw["name"], raw["exam"]["version"] = name, version
+    with pytest.raises(RuntimeError if spent else StopRunError, match="spent" if spent else None):
+        run_checks_exam(ChecksPlan.model_validate(raw), tmp_path / "runs", rehearse=False)
+
+
+@pytest.mark.parametrize("dirty", [True, None])  # None: git could not be read
+@pytest.mark.usefixtures("no_data")
+def test_the_exam_refuses_a_dirty_or_unknown_tree(
+    plan: ChecksPlan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dirty: bool | None
+) -> None:
+    _freeze(plan)
+    monkeypatch.setattr(pipeline, "git_state", lambda: {"git_sha": "s", "git_dirty": dirty})
+    with pytest.raises(RuntimeError, match="commit first"):
+        run_checks_exam(plan, tmp_path / "runs", rehearse=False)
+
+
+@pytest.mark.usefixtures("no_data")
+def test_only_the_exam_touches_the_test_files_of_a_release_waiting_for_it(
+    plan: ChecksPlan, tmp_path: Path
+) -> None:
+    _freeze(plan)
+    waiting = plan.exam.model_copy(update={"version": "20.07"})
+    develop = plan.model_copy(update={"develop": [plan.develop[0], waiting]})
+    with pytest.raises(ValueError, match="one-shot exam"):
+        run_checks_develop(develop, tmp_path / "runs")
+    rehearse = plan.model_copy(update={"develop": [waiting]})
+    with pytest.raises(ValueError, match="one-shot exam"):
+        run_checks_exam(rehearse, tmp_path / "runs", rehearse=True)
+    assert not (tmp_path / "runs").exists()
+
+    export = plan.model_copy(update={"exam": waiting})
+    with pytest.raises(ValueError, match="one-shot exam"):
+        export_checks(export, "20.07", tmp_path / "a.json", "test1", None)
+    with pytest.raises(StopRunError):  # without a reference it reads the training files only
+        export_checks(export, "20.07", tmp_path / "a.json", None, None)
 
 
 def test_exam_refuses_checks_changed_after_freezing(plan: ChecksPlan, tmp_path: Path) -> None:

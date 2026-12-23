@@ -24,6 +24,12 @@ def test_results_that_flip_the_story_stop_the_render() -> None:
         render.values(better)
 
 
+def test_proof_on_real_faults_stops_the_render() -> None:
+    proven = replace(EVIDENCE, turbine_faults=replace(EVIDENCE.turbine_faults, gap_low=0.1))
+    with pytest.raises(ValueError, match="rewrite"):
+        render.values(proven)
+
+
 def test_a_report_with_another_champion_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(evidence, "CHAMPION", "cnn")
     with pytest.raises(ValueError, match="crowns pca"):

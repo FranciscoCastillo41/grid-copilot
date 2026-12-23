@@ -58,12 +58,9 @@ impl SourceTz {
         })
     }
 
-    /// Render as `+09:00`, the form written into manifests.
+    /// Render as `+09:00`, the form written into manifests (UTC is `+00:00`).
     #[must_use]
     pub fn to_rfc3339_offset(self) -> String {
-        if self.offset_seconds == 0 {
-            return "Z".to_owned();
-        }
         let sign = if self.offset_seconds < 0 { '-' } else { '+' };
         let abs = self.offset_seconds.unsigned_abs();
         format!("{sign}{:02}:{:02}", abs / 3600, (abs % 3600) / 60)
@@ -256,8 +253,17 @@ mod tests {
 
     #[test]
     fn offsets_round_trip() {
-        for s in ["+09:00", "-05:30", "Z"] {
-            assert_eq!(SourceTz::parse(s).unwrap().to_rfc3339_offset(), s);
+        // The manifest schema wants a numeric offset, so UTC is never written as `Z`.
+        for (input, rendered) in [
+            ("+09:00", "+09:00"),
+            ("-05:30", "-05:30"),
+            ("+00:00", "+00:00"),
+            ("Z", "+00:00"),
+        ] {
+            assert_eq!(
+                SourceTz::parse(input).unwrap().to_rfc3339_offset(),
+                rendered
+            );
         }
         assert!(SourceTz::parse("09:00").is_err());
         assert!(SourceTz::parse("+99:00").is_err());

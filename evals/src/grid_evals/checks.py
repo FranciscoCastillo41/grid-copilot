@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 from grid_model.config import CheckSetConfig
-from grid_model.data import load_split
+from grid_model.data import load_split, refuse_unread_release
 from grid_model.export import alerts_config as service_config
 from grid_model.export import write, write_reference
 from grid_model.export_checks import check_reference_rows, check_scorer
@@ -27,9 +27,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from grid_evals.etapr import ranges
 from grid_evals.events import BoolArray, FloatArray, Track, track_events
 from grid_evals.fusion import alarm, held
-from grid_evals.hot import check_committed
 from grid_evals.metrics import Paired, Summary, paired, summarise
-from grid_evals.pipeline import Fitted, Run, fit_all, read_labels, score_splits
+from grid_evals.pipeline import Fitted, Run, check_committed, fit_all, read_labels, score_splits
 from grid_evals.plan import Frozen, file_sha256, resolve
 
 log = logging.getLogger(__name__)
@@ -306,15 +305,17 @@ def goals_met(result: ReleaseResult, goals: Goals) -> dict[str, bool]:
 def _table(result: ReleaseResult) -> list[str]:
     def row(name: str, s: Summary) -> str:
         f1, fa, delay = s.etapr_f1, s.false_alarms_per_day, s.median_ttd_s.value
+        share = s.normal_time_in_alarm
         return (
             f"| {name} | {s.events_caught}/{s.events} | {fa.value:.2f} [{fa.lo:.2f}, {fa.hi:.2f}] "
+            f"| {'-' if share is None else f'{share:.1%}'} "
             f"| {'-' if delay is None else f'{delay:.0f} s'} | {f1.value:.3f} [{f1.lo:.3f}, {f1.hi:.3f}] |"
         )
 
     f1 = result.difference.etapr_f1
     lines = [
-        "| Detector | Caught | False alarms/day | Median delay | eTaPR F1 |",
-        "|---|---|---|---|---|",
+        "| Detector | Caught | False alarms/day | Normal time in alarm | Median delay | eTaPR F1 |",
+        "|---|---|---|---|---|---|",
         row("Control checks", result.checks),
         row("PCA", result.pca),
         "",
@@ -355,6 +356,8 @@ def _write(report: dict[str, object], markdown: list[str], targets: list[tuple[P
 
 def run_checks_develop(plan: ChecksPlan, out_root: Path, started: datetime | None = None) -> Path:
     """Choose the line and hold on the development releases and write the frozen file."""
+    for release in plan.develop:
+        refuse_unread_release(release.version)
     run = Run.start(f"{plan.name}-develop", out_root, started)
     config = load_checks(resolve(plan.checks))
     piles = [with_labels(score_release(config, r, r.test)) for r in plan.develop]
@@ -402,18 +405,22 @@ def run_checks_exam(
     plan: ChecksPlan, out_root: Path, rehearse: bool, started: datetime | None = None
 ) -> Path:
     """`rehearse`: the same path on the first development release, written to the run folder only."""
+    release = plan.develop[0] if rehearse else plan.exam
     results = resolve(plan.results_dir)
-    lock = results / f"{plan.name}.lock"
-    if lock.exists() and not rehearse:
-        raise RuntimeError(f"{lock} exists: the exam labels were already read. The exam is spent.")
-    check_committed([resolve(p) for p in (plan.frozen, plan.checks, plan.pca_frozen)])
+    lock = results / f"{plan.name}-{release.version}-checks.lock"
+    if rehearse:
+        refuse_unread_release(release.version)
+    else:
+        # As in `run_exam`: labels are spent for the whole release, whatever the plan is called.
+        for spent in results.glob(f"*-{release.version}-*.lock"):
+            raise RuntimeError(f"{spent} exists: the exam labels were already read. The exam is spent.")
+    check_committed([resolve(p) for p in (plan.frozen, plan.checks, plan.pca_frozen, release.pca)])
     frozen = ChecksFrozen.model_validate_json(resolve(plan.frozen).read_text())
     if frozen.checks_sha256 != file_sha256(resolve(plan.checks)):
         raise RuntimeError(f"{plan.checks} changed after {plan.frozen} was written")
     run = Run.start(f"{plan.name}-rehearsal" if rehearse else plan.name, out_root, started)
-    if run.git["git_dirty"]:
+    if run.git["git_dirty"] is not False:  # None: git could not be read
         raise RuntimeError("commit first: the exam runs once and must record the code it ran")
-    release = plan.develop[0] if rehearse else plan.exam
     scored = score_release(load_checks(resolve(plan.checks)), release, release.test)
     # Everything that needs no labels is done and saved first, so a crash after the lock loses no evidence.
     alarms = all_alarms(scored, frozen.line, frozen.hold_s, plan)
@@ -483,6 +490,8 @@ def export_checks(
     `reference`: also write this split's scores for `alerts parity`. `alerts_config`: and a service config
     that replays it. Returns the artifact's sha256.
     """
+    if reference is not None:
+        refuse_unread_release(version)
     frozen = ChecksFrozen.model_validate_json(resolve(plan.frozen).read_text())
     if frozen.checks_sha256 != file_sha256(resolve(plan.checks)):
         raise RuntimeError(f"{plan.checks} changed after {plan.frozen} was written")

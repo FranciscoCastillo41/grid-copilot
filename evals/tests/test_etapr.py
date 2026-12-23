@@ -58,6 +58,12 @@ def test_hand_worked_two_predictions() -> None:
     assert r.precision_detection == pytest.approx(0.4)
 
 
+def test_covering_exactly_a_tenth_of_an_attack_detects_it() -> None:
+    # 1 s of 10 s is theta_r itself: detected, portion 0.1 -> eTaR = (1 + 0.1) / 2.
+    r = etapr(np.array([0] + [1] * 10 + [0], dtype=bool), np.array([0, 1] + [0] * 10, dtype=bool))
+    assert (r.recall, r.precision) == (pytest.approx(0.55), 1.0)
+
+
 def test_no_alarms_or_no_attacks_score_zero() -> None:
     assert etapr(np.array([0, 1, 1, 0], dtype=bool), np.zeros(4, dtype=bool)).f1 == 0.0
     r = etapr(np.zeros(4, dtype=bool), np.array([0, 1, 1, 0], dtype=bool))
@@ -102,7 +108,10 @@ def test_matches_reference_port(
     assert got.false_predictions == ref["n_false"]
 
 
-@pytest.mark.skipif(not GOLDEN.exists(), reason="reference goldens not generated (tests/golden/README)")
+@pytest.mark.skipif(
+    not GOLDEN.exists(),
+    reason="the real eTaPR code has not been run; only its port is checked (see golden/make_etapr_golden.py)",
+)
 def test_matches_reference_implementation_outputs() -> None:
     cases = json.loads(GOLDEN.read_text())["cases"]
     for c in cases:

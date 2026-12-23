@@ -14,6 +14,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from grid_model.data import refuse_unread_release
 from pydantic import Field
 
 from grid_evals import calibrate as cal
@@ -25,6 +26,7 @@ from grid_evals.pipeline import (
     champion,
     compare_to_reference,
     fit_all,
+    hyperparameter_hashes,
     read_labels,
     record_detectors,
     score_splits,
@@ -82,6 +84,7 @@ def run_against_reference(
 ) -> Path:
     """Fit on train data, choose on validation, write `frozen_params.json`, and only then read held-out labels
     once and apply the ADR 0007 champion rule against the committed PCA champion, copied verbatim."""
+    refuse_unread_release(plan.dataset_version)
     run = Run.start(plan.name, out_root, started)
     reference = reference_choice(plan.reference_frozen)
 
@@ -104,6 +107,7 @@ def run_against_reference(
         validation_splits=plan.validation_splits,
         choices=choices,
         best_fusion=declared,
+        hyperparameters_sha256=hyperparameter_hashes(plan.detectors),
     )
     (run.out / "frozen_params.json").write_text(frozen.model_dump_json(indent=2) + "\n")
     params_sha = frozen.params_sha256()
