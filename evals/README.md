@@ -69,7 +69,7 @@ Commit the exam's report and its lock together, and add the release to `RELEASES
 - **"0 false alarms/day" can mean "always in alarm".** An alarm that touches an attack is not a false alarm, and one that
   never ends touches them all. Two published rows are like that: Isolation Forest at "n=0 FA feedback" in
   `hai-23.05-recal.md` (52/52 caught, 100% of normal time in alarm) and the physics checks in
-  `hai-22.04-layered-exam.md` (about 73%). New reports have a "Normal time in alarm" column.
+  `hai-22.04-layered-exam.md` (about 73%). New HAI reports have a "Normal time in alarm" column.
 - **The frozen Isolation Forest line cannot be reached.** Its score stops at 1 and the line is 4.0 × 0.571 on 21.03, so
   its 0 caught and 0 false alarms come from a tie-break, not from the detector.
 - **`config_hash` in reports made before 2026-12-22 includes the absolute path of the checkout,** so the same config has

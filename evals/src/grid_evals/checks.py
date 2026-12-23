@@ -305,15 +305,17 @@ def goals_met(result: ReleaseResult, goals: Goals) -> dict[str, bool]:
 def _table(result: ReleaseResult) -> list[str]:
     def row(name: str, s: Summary) -> str:
         f1, fa, delay = s.etapr_f1, s.false_alarms_per_day, s.median_ttd_s.value
+        share = s.normal_time_in_alarm
         return (
             f"| {name} | {s.events_caught}/{s.events} | {fa.value:.2f} [{fa.lo:.2f}, {fa.hi:.2f}] "
+            f"| {'-' if share is None else f'{share:.1%}'} "
             f"| {'-' if delay is None else f'{delay:.0f} s'} | {f1.value:.3f} [{f1.lo:.3f}, {f1.hi:.3f}] |"
         )
 
     f1 = result.difference.etapr_f1
     lines = [
-        "| Detector | Caught | False alarms/day | Median delay | eTaPR F1 |",
-        "|---|---|---|---|---|",
+        "| Detector | Caught | False alarms/day | Normal time in alarm | Median delay | eTaPR F1 |",
+        "|---|---|---|---|---|---|",
         row("Control checks", result.checks),
         row("PCA", result.pca),
         "",

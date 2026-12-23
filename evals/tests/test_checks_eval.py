@@ -145,6 +145,8 @@ def test_develop_then_exam_once(plan: ChecksPlan, tmp_path: Path, monkeypatch: p
     saved = np.load(out / "alarms.npz")
     assert saved["checks_0"].shape == saved["pca_0"].shape == (1400,)
     assert report["goals"]["caught at least 2"]
+    share = report["result"]["checks"]["normal_time_in_alarm"]
+    assert f"| {share:.1%} |" in (out / "report.md").read_text()
     with pytest.raises(RuntimeError, match="spent"):
         run_checks_exam(plan, tmp_path / "runs", rehearse=False)
 
