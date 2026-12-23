@@ -52,6 +52,12 @@ describe('resolved alarms', () => {
     expect(ended([inside], { plants: longAgo })).toEqual([]);
   });
 
+  it('come newest first, by when they opened', () => {
+    const at = (id: string, opened: number) => ({ ...closed, id, opened_ts_ms: opened, end_ts_ms: NOW });
+    const incidents = [at('older', NOW - 2 * HOUR), at('newer', NOW - HOUR)];
+    expect(section(read({ incidents }), /^Resolved/).lines.map(({ key }) => key)).toEqual(['newer', 'older']);
+  });
+
   it('do not hold one that came back', () => {
     expect(ended([inside], { active: [{ ...inside, status: 'open' }] })).toEqual([]);
   });
@@ -127,13 +133,29 @@ describe('alarms still going', () => {
   });
 });
 
-it('data problems include a console that hears nothing, and an alarm cut short', () => {
+describe('data problems', () => {
   const cut = { ...flow, status: 'cleared' as const, end_reason: 'stream_gap' as const, end_ts_ms: NOW };
-  const { lines } = section({ active: [cut], deafSince: NOW }, /^Data/);
-  expect(lines.map(({ subject }) => subject)).toEqual([{ name: 'This console' }, { name: 'hai-01' }]);
-  expect(lines[1]?.detail).toBe(
-    'Data stopped at 21 Dec 2026, 23:30:00, Seoul time, during an alarm on P1_FT03. Nobody knows whether it recovered.',
-  );
+
+  it('include an alarm cut short only during these hours', () => {
+    const dataLines = (ago: number) =>
+      section({ active: [{ ...cut, end_ts_ms: NOW - ago }] }, /^Data/).lines.length;
+    expect([8 * HOUR, 8 * HOUR + 1000].map(dataLines)).toEqual([1, 0]);
+  });
+
+  it('do not doubt how an alarm ended once somebody has judged or resolved it', () => {
+    for (const known of [{ verdict: 'real' as const }, { resolved: true }]) {
+      const [line] = section({ active: [{ ...cut, ...known }] }, /^Data/).lines;
+      expect(line?.detail).toMatch(/during an alarm on P1_FT03\.$/);
+    }
+  });
+
+  it('include a console that hears nothing, and an alarm cut short', () => {
+    const { lines } = section({ active: [cut], deafSince: NOW }, /^Data/);
+    expect(lines.map(({ subject }) => subject)).toEqual([{ name: 'This console' }, { name: 'hai-01' }]);
+    expect(lines[1]?.detail).toBe(
+      'Data stopped at 21 Dec 2026, 23:30:00, Seoul time, during an alarm on P1_FT03. Nobody knows whether it recovered.',
+    );
+  });
 });
 
 describe('suspected cyberattack', () => {
@@ -144,6 +166,18 @@ describe('suspected cyberattack', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]?.detail).toMatch(/Copilot: possible cyberattack, \w+ confidence\. Not confirmed\.$/);
     expect(caveat).toBe('3 alarms have no explanation.');
+  });
+
+  it('says when the copilot wrote before the alarm last came back or got worse', () => {
+    const outdated: HandoverFacts['answers'] = new Map(
+      [...answers].map(([id, answer]) => [
+        id,
+        answer.state === 'read' ? { ...answer, value: { ...answer.value, outdated: true } } : answer,
+      ]),
+    );
+    expect(section({ answers: outdated }, /^Suspected/).lines[0]?.detail).toMatch(
+      /Not confirmed\. Written before the alarm last came back or got worse\.$/,
+    );
   });
 
   it('is all clear only when every explanation was read and named a cause', () => {

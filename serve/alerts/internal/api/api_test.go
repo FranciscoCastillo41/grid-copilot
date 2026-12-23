@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -82,8 +83,9 @@ func setup(t *testing.T, tokens []Token) *fixture {
 		t.Fatal(err)
 	}
 	s := &Server{Store: st, Hub: f.hub, Pipeline: newReady(), Metrics: metrics.New(),
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, Tokens: tokens,
-		Now: func() time.Time { return time.UnixMilli(1_700_000_002_500) },
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, StreamTimeout: time.Minute,
+		Tokens: tokens,
+		Now:    func() time.Time { return time.UnixMilli(1_700_000_002_500) },
 		Models: map[string]PlantModel{"p1": {Line: 2, TimeZone: "Asia/Seoul", Tags: []scorer.Normal{
 			{Tag: "P1_FT03", Used: true, Mean: 310.25, Std: 12.5}, {Tag: "P2_OnOff"}, {Tag: "X_unknown", Mean: 5, Std: 2},
 		}}},
@@ -265,8 +267,6 @@ func TestPaginationAndSummary(t *testing.T) {
 	}
 }
 
-// TestStreamIsInLogOrder: an event committed earlier but published later (an ack racing the pipeline)
-// still reaches a live client, in seq order.
 // A proxy may hold the headers until the body starts, so a stream with nothing to send yet must still say something.
 func TestQuietStreamStartsAtOnce(t *testing.T) {
 	f := setup(t, nil)
@@ -283,6 +283,8 @@ func TestQuietStreamStartsAtOnce(t *testing.T) {
 	}
 }
 
+// TestStreamIsInLogOrder: an event committed earlier but published later (an ack racing the pipeline)
+// still reaches a live client, in seq order.
 func TestStreamIsInLogOrder(t *testing.T) {
 	f := setup(t, nil)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -472,5 +474,175 @@ func TestHistoryBeforeTheFirstFrame(t *testing.T) {
 		`"score":{"min":[],"max":[]},"tags":[{"tag":"P1_FT03","min":[],"max":[]}]}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != 200 || got != want {
 		t.Fatalf("%d %s", rec.Code, got)
+	}
+}
+
+// events opens the stream and returns its lines as they arrive.
+func (f *fixture) events(t *testing.T, path, lastID string) <-chan string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	t.Cleanup(cancel)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, f.srv.URL+path, nil)
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		defer func() { _ = resp.Body.Close() }()
+		for sc := bufio.NewScanner(resp.Body); sc.Scan(); {
+			select {
+			case lines <- sc.Text():
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return lines
+}
+
+// next is the first line with the prefix; it fails when the stream ends or stays quiet for 5 s.
+func next(t *testing.T, lines <-chan string, prefix string) string {
+	t.Helper()
+	for l := range lines {
+		if strings.HasPrefix(l, prefix) {
+			return l
+		}
+	}
+	t.Fatalf("the stream sent no %q", prefix)
+	return ""
+}
+
+// TestStreamResumesAndFollows: a client that reconnects gets what it missed (its Last-Event-ID wins over the URL it
+// first used) and then an operator's action at once, without waiting for a heartbeat.
+func TestStreamResumesAndFollows(t *testing.T) {
+	f := setup(t, nil)
+	lines := f.events(t, "/stream?after=1", "4")
+	if got := next(t, lines, "id: "); got != "id: 5" {
+		t.Fatalf("resumed at %q, want id: 5", got)
+	}
+	f.do(t, http.MethodPost, "/incidents/"+f.ids[0]+"/ack", "", `{"operator":"dana"}`)
+	if got := next(t, lines, "id: "); got != "id: 6" {
+		t.Fatalf("after an ack: %q, want id: 6", got)
+	}
+}
+
+// TestStreamSendsALongBacklog: more events than one read of the log holds still arrive without a nudge.
+func TestStreamSendsALongBacklog(t *testing.T) {
+	f := setup(t, nil)
+	evs := make([]incident.Event, 600)
+	for i := range evs {
+		evs[i] = incident.Event{Schema: incident.AlertSchema, IncidentID: fmt.Sprintf("x%d", i), Kind: incident.Opened,
+			Plant: "p1", TS: 1, Severity: incident.Low}
+	}
+	if _, err := f.store.Apply(context.Background(), []store.Commit{{Events: evs}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	lines := f.events(t, "/stream", "")
+	for want := 1; want <= 605; want++ {
+		if got := next(t, lines, "id: "); got != fmt.Sprintf("id: %d", want) {
+			t.Fatalf("got %q, want id: %d", got, want)
+		}
+	}
+}
+
+// TestStreamDropsAClientThatStopsReading: it would otherwise hold a goroutine, a socket and shutdown.
+func TestStreamDropsAClientThatStopsReading(t *testing.T) {
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "a.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	evs := make([]incident.Event, 500) // about 16 MB: more than the socket buffers hold
+	for i := range evs {
+		evs[i] = incident.Event{Schema: incident.AlertSchema, IncidentID: fmt.Sprintf("x%d", i), Kind: incident.Opened,
+			Plant: "p1", TS: 1, Severity: incident.Low, Note: strings.Repeat("a", 32<<10)}
+	}
+	if _, err := st.Apply(context.Background(), []store.Commit{{Events: evs}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Store: st, Hub: pipeline.NewHub(nil), Pipeline: newReady(), Metrics: metrics.New(),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Heartbeat: time.Hour, StreamTimeout: 100 * time.Millisecond}
+	ended := make(chan struct{})
+	h := s.Handler()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(ended)
+		h.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := io.WriteString(conn, "GET /stream HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the handler still waits for a client that never reads")
+	}
+}
+
+type failed struct{ ready }
+
+func (failed) Status() (map[string]string, bool) { return map[string]string{"p1": "failed: x"}, false }
+
+// TestReadyz: not ready while a plant has failed or the store is gone.
+func TestReadyz(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		pipeline Status
+		storeUp  bool
+		want     int
+	}{
+		{"all well", newReady(), true, http.StatusOK},
+		{"a plant failed", failed{newReady()}, true, http.StatusServiceUnavailable},
+		{"no store", newReady(), false, http.StatusServiceUnavailable},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "a.db"), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.storeUp {
+				defer func() { _ = st.Close() }()
+			} else {
+				_ = st.Close()
+			}
+			s := &Server{Store: st, Hub: pipeline.NewHub(nil), Pipeline: c.pipeline, Metrics: metrics.New(),
+				Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+			w := httptest.NewRecorder()
+			s.Handler().ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/readyz", nil))
+			if w.Code != c.want {
+				t.Fatalf("status %d, want %d", w.Code, c.want)
+			}
+		})
+	}
+}
+
+// TestLimits: the largest page is served; an over-long name or body is refused.
+func TestLimits(t *testing.T) {
+	f := setup(t, nil)
+	ack := "/incidents/" + f.ids[0] + "/ack"
+	for _, c := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{http.MethodGet, "/incidents?limit=1000", "", http.StatusOK},
+		{http.MethodPost, ack, `{"operator":"` + strings.Repeat("a", 101) + `"}`, http.StatusBadRequest},
+		{http.MethodPost, ack, `{"operator":"a"` + strings.Repeat(" ", 9000) + `}`, http.StatusBadRequest},
+	} {
+		if resp, body := f.do(t, c.method, c.path, "", c.body); resp.StatusCode != c.want {
+			t.Errorf("%s %s: %d, want %d: %.200s", c.method, c.path, resp.StatusCode, c.want, body)
+		}
+	}
+	if _, body := f.do(t, http.MethodGet, "/incidents?opened_since_ms=11000&opened_until_ms=13000&view=summary", "", ""); strings.Count(string(body), `"plant"`) != 2 {
+		t.Errorf("a time range from the 2nd to before the 4th incident holds 2, got %s", body)
 	}
 }

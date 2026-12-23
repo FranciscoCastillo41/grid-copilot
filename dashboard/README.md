@@ -25,7 +25,8 @@ The browser only talks to its own origin, under `/api`. The server in front forw
 `replay/` is the console with recorded attacks in it, as plain files that GitHub Pages can serve (ADR 0023). The alarms
 come from the real detector and alert service on HAI 21.03, which the detector was built with, so they are not a blind
 test and the page says so. The explanations are examples and say so. `just record-replay`
-makes the recording again. The data is CC BY-SA 4.0: see [`replay/NOTICE.md`](replay/NOTICE.md).
+makes the recording again. It downloads beside the code, under a heading that shows at once. The data is
+CC BY-SA 4.0: see [`replay/NOTICE.md`](replay/NOTICE.md).
 
 ## Test
 
@@ -41,9 +42,12 @@ Consumes `alerts_api.v1` and `alert.v1`. Types are generated (`just gen`); every
 
 ## Budgets
 
-| | Budget | Measured (mock data, cloud container, 2026-12-21) |
+| | Budget | Measured (mock data, cloud container, 2026-12-21; † 2026-12-22) |
 |---|---|---|
-| Initial JS, gzip | 250 KB | 193 KB |
+| Initial JS, gzip | 250 KB | 204 KB † |
+| Initial JS of the public replay, gzip, its recording not counted | 365 KB | 348 KB † |
+| First paint of the public replay, CPU slowed 4×, 10 and 1.6 Mbps | | 0.3 s and 0.5 s † |
+| Public replay usable, same conditions | | 2.2 s and 5.1 s † |
 | Largest paint, CPU slowed 4× | 1.5 s | 0.6 s |
 | Select, acknowledge, open palette | 100 ms | 30 to 60 ms |
 | Longest task scrolling 5,000 alarms | 50 ms | none over 50 ms |

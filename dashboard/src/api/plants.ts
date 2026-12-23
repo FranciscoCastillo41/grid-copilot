@@ -26,7 +26,7 @@ export const tagsQuery = (plant: string) =>
     staleTime: Number.POSITIVE_INFINITY,
   });
 
-/** How often a trend that is still growing asks again. */
+/** How often a trend that is still growing asks again, at most. */
 const TREND_POLL_MS = 2_000;
 /** The most steps one answer may hold: finer than a screen is wide. */
 const MAX_POINTS = 2_000;
@@ -50,23 +50,33 @@ async function readHistory(
   return request(`/plants/${encodeURIComponent(plant)}/history?${search}`, plantHistorySchema, { signal });
 }
 
-/** Asks again until everything up to `to` is there; forever when it is null. */
-const untilComplete =
-  (to: number | null) =>
+/**
+ * Asks again until everything up to `to` is there; forever when it is null and the plant still sends. Less often when
+ * the answer's steps are long: the service fills the last one up to the newest second, but that moves the drawing by
+ * less than a step. Never less often than plant status, or the trend would fall behind what counts as live.
+ */
+export const untilComplete =
+  (to: number | null, endedAt: number | null) =>
   ({ state: { data, error } }: { state: { data: History | undefined; error: Error | null } }) => {
     // With nothing drawn, asking again would swap the reason and its Retry for the skeleton every time.
     if (error && !data) return false;
-    return to !== null && (data?.newest_ts_ms ?? 0) >= to ? false : TREND_POLL_MS;
+    const last = endedAt === null ? to : Math.min(to ?? endedAt, endedAt);
+    if (last !== null && (data?.newest_ts_ms ?? 0) >= last) return false;
+    return Math.min(PLANTS_POLL_MS, Math.max(TREND_POLL_MS, (data?.step_s ?? 0) * 1000));
   };
 
 /** What the score and an alarm's top tags read around it. */
-export const historyQuery = (incident: components['schemas']['Incident']) => {
+export const historyQuery = (
+  incident: components['schemas']['Incident'],
+  /** The plant's last frame, once no more will come. */
+  endedAt: number | null,
+) => {
   const range = trendRange(incident);
   return queryOptions({
     // By incident, not by question: its end or a new top tag must not blank what is drawn.
     queryKey: keys.history(incident.plant, incident.id),
     queryFn: ({ signal }) => readHistory(incident.plant, trendTags(incident), range, signal),
-    refetchInterval: untilComplete(range.to),
+    refetchInterval: untilComplete(range.to, endedAt),
   });
 };
 
@@ -80,6 +90,8 @@ export const tagHistoryQuery = (
   { span, until }: TagWindow,
   /** The plant's own time; null before its first frame. */
   now: number | null,
+  /** No more data will come. */
+  ended: boolean,
 ) => {
   const end = until ?? now;
   const range = {
@@ -93,21 +105,30 @@ export const tagHistoryQuery = (
       history: await readHistory(plant, [tag], { ...range, points: MAX_POINTS }, signal),
     }),
     refetchInterval: ({ state: { data, error } }) =>
-      untilComplete(range.to)({ state: { data: data?.history, error } }),
+      untilComplete(range.to, ended ? now : null)({ state: { data: data?.history, error } }),
   });
 };
 
 const READINGS_MS = 60_000;
 
-/** One tag's last minute before `until`, every second on its own; the last ten minutes when it is null. */
-export const readingsQuery = (plant: string, tag: string, until: number | null) =>
+/** One tag's last minute before `until`, or up to now when it is null, every second on its own. */
+export const readingsQuery = (
+  plant: string,
+  tag: string,
+  until: number | null,
+  /** The plant's own time as last heard of; null before its first frame. */
+  now: number | null,
+  /** No more data will come. */
+  ended: boolean,
+) =>
   queryOptions({
     queryKey: keys.readings(plant, tag, until),
     queryFn: ({ signal }) => {
-      const from = until === null ? null : Math.max(0, until - READINGS_MS + 1000);
+      const end = until ?? now;
+      const from = end === null ? null : Math.max(0, end - READINGS_MS + 1000);
       return readHistory(plant, [tag], { from, to: until }, signal);
     },
-    refetchInterval: untilComplete(until),
+    refetchInterval: untilComplete(until, ended ? now : null),
   });
 
 /** The most tags the service reads in one answer. */

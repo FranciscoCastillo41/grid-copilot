@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS incident_events (
 	recorded_at_ms INTEGER NOT NULL,
 	UNIQUE (incident_id, kind, ts_ms)
 );
-CREATE INDEX IF NOT EXISTS incident_events_incident ON incident_events (incident_id, seq);
+DROP INDEX IF EXISTS incident_events_incident;
+CREATE INDEX IF NOT EXISTS incident_events_by_incident ON incident_events (incident_id, seq, kind);
+CREATE INDEX IF NOT EXISTS incident_events_opened ON incident_events (ts_ms, seq, incident_id) WHERE kind = 'opened';
 CREATE INDEX IF NOT EXISTS incident_events_plant ON incident_events (plant, kind, ts_ms);
 CREATE TRIGGER IF NOT EXISTS incident_events_no_update BEFORE UPDATE ON incident_events
 	BEGIN SELECT RAISE(ABORT, 'incident_events is append-only'); END;
@@ -63,7 +65,8 @@ CREATE INDEX IF NOT EXISTS outbox_due ON outbox (status, next_at_ms);
 
 // Store wraps the SQLite database.
 type Store struct {
-	db  *sql.DB
+	db  *sql.DB // reads
+	wdb *sql.DB // the one writer, on its own connection: a slow list query must never hold up an alarm's commit
 	now func() time.Time
 }
 
@@ -81,15 +84,21 @@ func Open(ctx context.Context, path string, now func() time.Time) (*Store, error
 		_ = db.Close()
 		return nil, fmt.Errorf("creating schema: %w", err)
 	}
+	wdb, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("opening %s: %w", path, err)
+	}
+	wdb.SetMaxOpenConns(1)
 	if now == nil {
 		now = time.Now
 	}
-	return &Store{db: db, now: now}, nil
+	return &Store{db: db, wdb: wdb, now: now}, nil
 }
 
 // Close closes the database.
 func (s *Store) Close() error {
-	if err := s.db.Close(); err != nil {
+	if err := errors.Join(s.wdb.Close(), s.db.Close()); err != nil {
 		return fmt.Errorf("closing store: %w", err)
 	}
 	return nil
@@ -129,7 +138,7 @@ type RouteFor func(incident.Event) []string
 // Apply writes several commits in one transaction. It returns only the events that were new: an event already
 // in the log (same incident, kind and time, i.e. a replay after a crash) is dropped, and so are its deliveries.
 func (s *Store) Apply(ctx context.Context, commits []Commit, routes RouteFor) ([]Stored, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.wdb.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}
@@ -253,7 +262,7 @@ func (s *Store) Record(ctx context.Context, id string, a Action) (Stored, bool, 
 	if a.Kind.FromEngine() || a.Kind == "" {
 		return Stored{}, false, fmt.Errorf("%w: %q", ErrBadAction, a.Kind)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.wdb.BeginTx(ctx, nil)
 	if err != nil {
 		return Stored{}, false, fmt.Errorf("begin: %w", err)
 	}
@@ -597,12 +606,8 @@ func decodeCursor(c string) (int64, int64, error) {
 	return ts, seq, nil
 }
 
-// List returns one page of incidents (without event histories) and the cursor of the next page ("" if none).
-// Every filter, including status, is applied in SQL, so a page is never short while more matches exist.
-func (s *Store) List(ctx context.Context, f Filter) ([]Incident, string, error) {
-	if f.Limit <= 0 || f.Limit > 1000 {
-		f.Limit = 50
-	}
+// listQuery selects the ids of one page of incidents, newest first, and one more to tell whether a page follows.
+func listQuery(f Filter) (string, []any, error) {
 	inner := `SELECT o.incident_id AS id, o.ts_ms AS opened_ts, o.seq AS opened_seq,
 		(SELECT l.kind FROM incident_events l WHERE l.incident_id = o.incident_id
 			AND l.kind IN ('opened', 'reopened', 'cleared') ORDER BY l.seq DESC LIMIT 1) AS life,
@@ -632,9 +637,9 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Incident, string, error) 
 	q := `SELECT id, opened_ts, opened_seq FROM (` + inner + `) WHERE 1 = 1`
 	switch f.Status {
 	case StatusOpen:
-		q += ` AND NOT resolved AND life <> 'cleared' AND NOT acked`
+		q += ` AND life <> 'cleared' AND NOT resolved AND NOT acked`
 	case StatusAcknowledged:
-		q += ` AND NOT resolved AND life <> 'cleared' AND acked`
+		q += ` AND life <> 'cleared' AND NOT resolved AND acked`
 	case StatusCleared:
 		q += ` AND NOT resolved AND life = 'cleared'`
 	case StatusResolved:
@@ -649,13 +654,26 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Incident, string, error) 
 	if f.Cursor != "" {
 		ts, seq, err := decodeCursor(f.Cursor)
 		if err != nil {
-			return nil, "", err
+			return "", nil, err
 		}
 		q += ` AND (opened_ts, opened_seq) < (?, ?)`
 		args = append(args, ts, seq)
 	}
 	q += ` ORDER BY opened_ts DESC, opened_seq DESC LIMIT ?`
 	args = append(args, f.Limit+1)
+	return q, args, nil
+}
+
+// List returns one page of incidents (without event histories) and the cursor of the next page ("" if none).
+// Every filter, including status, is applied in SQL, so a page is never short while more matches exist.
+func (s *Store) List(ctx context.Context, f Filter) ([]Incident, string, error) {
+	if f.Limit <= 0 || f.Limit > 1000 {
+		f.Limit = 50
+	}
+	q, args, err := listQuery(f)
+	if err != nil {
+		return nil, "", err
+	}
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, "", fmt.Errorf("listing incidents: %w", err)
@@ -734,7 +752,7 @@ func (s *Store) DueDeliveries(ctx context.Context, route string, limit int) ([]D
 
 // MarkDelivered records a 2xx from the route.
 func (s *Store) MarkDelivered(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET status = 'delivered', attempts = attempts + 1,
+	_, err := s.wdb.ExecContext(ctx, `UPDATE outbox SET status = 'delivered', attempts = attempts + 1,
 		done_at_ms = ?, last_error = '' WHERE id = ?`, s.now().UnixMilli(), id)
 	if err != nil {
 		return fmt.Errorf("marking delivery: %w", err)
@@ -751,7 +769,7 @@ func (s *Store) MarkRetry(ctx context.Context, id int64, next time.Time, failed 
 	if len(msg) > 500 {
 		msg = msg[:500]
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET status = ?, attempts = attempts + 1, next_at_ms = ?,
+	_, err := s.wdb.ExecContext(ctx, `UPDATE outbox SET status = ?, attempts = attempts + 1, next_at_ms = ?,
 		last_error = ? WHERE id = ?`, status, next.UnixMilli(), strings.ToValidUTF8(msg, "?"), id)
 	if err != nil {
 		return fmt.Errorf("marking retry: %w", err)
@@ -770,7 +788,7 @@ func (s *Store) FailUnrouted(ctx context.Context, routes []string) (map[string]i
 			args = append(args, r)
 		}
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.wdb.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}

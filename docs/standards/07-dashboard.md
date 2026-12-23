@@ -77,6 +77,7 @@ Import direction is one way and checked by `just check-frontend`: `app → featu
 | Metric | Budget | Checked by |
 |---|---|---|
 | Initial JS (gzip) | ≤ 250 KB | size-limit in `just check-dashboard` |
+| Initial JS of the public replay (gzip), its recording not counted | ≤ 365 KB | size-limit in `pnpm run build:replay`, part of `just check-dashboard` |
 | LCP on a mid laptop | ≤ 1.5 s | Playwright perf test (`PerformanceObserver` for `largest-contentful-paint`, CPU throttled 4×) |
 | Live chart: 20 tags × 1 h at 1 Hz | 60 fps pan/zoom, no main-thread task > 50 ms | Playwright perf test (long-task observer) |
 | Alert to visible in UI | ≤ 1 s after the alerts API emits it | Playwright e2e against the real alert service |

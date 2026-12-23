@@ -1,4 +1,5 @@
 import type { components } from '@/gen/alerts-api';
+import type { Silence } from '@/lib/freshness';
 import { alarmKey, processName, topTag } from '@/lib/incidents';
 import { formatAgo, formatDuration, type PlantTime } from '@/lib/time';
 import { AlarmGlyph } from '@/ui/AlarmGlyph';
@@ -11,8 +12,8 @@ type Props = {
   now: number | null;
   /** How its plant's times are written. */
   time: PlantTime;
-  /** The plant's data has stopped: its clock is frozen, so nothing may be counted from it. */
-  stale: boolean;
+  /** Set when the plant's data or the live stream has stopped: nothing may be counted from what was last heard. */
+  silence: Silence | null;
   selected: boolean;
   grouped: boolean;
   onSelect: (id: string) => void;
@@ -26,11 +27,13 @@ const STATES = {
 } as const;
 
 /** One alarm in the feed (DESIGN.md 8.2). Its state shows in its section, weight, bar and mark, and is read aloud. */
-export function AlertRow({ incident, description, now, time, stale, selected, grouped, onSelect }: Props) {
+export function AlertRow({ incident, description, now, time, silence, selected, grouped, onSelect }: Props) {
   const tag = topTag(incident);
   const cleared = incident.end_reason !== undefined;
   const since = cleared ? (incident.end_ts_ms ?? incident.opened_ts_ms) : incident.opened_ts_ms;
-  const clockShown = now === null || stale;
+  const clockShown = now === null || silence !== null;
+  // A plant that has stopped does not say what day it is there now, so its rows give the date.
+  const today = silence?.kind === 'plant' ? null : now;
   const isNew = incident.status === 'open';
   return (
     <button
@@ -50,12 +53,12 @@ export function AlertRow({ incident, description, now, time, stale, selected, gr
             dateTime={new Date(since).toISOString()}
             title={`${time.dateTime(since)}${time.whose ? `, ${time.whose}` : ''}`}
           >
-            {clockShown ? time.moment(since, stale ? null : now) : formatAgo(now - since)}
+            {clockShown ? time.moment(since, today) : formatAgo(now - since)}
           </time>
         </span>
         <span className={styles.line}>
           <span className={styles.place}>
-            {stale && !cleared ? <AlarmGlyph alarm="stale" /> : null} {incident.plant} · {processName(tag)}
+            {silence && !cleared ? <AlarmGlyph alarm="stale" /> : null} {incident.plant} · {processName(tag)}
             {clockShown && time.whose ? ` · ${time.whose}` : ''}
           </span>
           {incident.end_ts_ms === undefined ? null : (

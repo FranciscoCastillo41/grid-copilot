@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { explanationSchema, incidentSchema, plantListSchema, tagListSchema } from '@/api/schemas';
-import file from './recording.json?raw';
 
 const span = { start_ts_ms: z.number(), end_ts_ms: z.number() };
 
-const recordingSchema = z.object({
+/** What `just record-replay` writes. */
+export const recordingSchema = z.object({
   plant: plantListSchema.shape.plants.element.pick({ id: true, model: true, line: true, time_zone: true }),
   tags: tagListSchema.shape.tags,
   /** Seconds between the readings in `sampled`. */
@@ -28,6 +28,3 @@ const recordingSchema = z.object({
 });
 
 export type Recording = z.infer<typeof recordingSchema>;
-
-/** What `just record-replay` wrote. */
-export const readRecording = (): Recording => recordingSchema.parse(JSON.parse(file));
