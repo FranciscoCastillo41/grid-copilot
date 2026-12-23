@@ -1,8 +1,9 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw/http';
-import { describe, expect, it } from 'vitest';
-import { incidentQuery } from '@/api/incidents';
+import { describe, expect, it, vi } from 'vitest';
+import { incidentQuery, putActive } from '@/api/incidents';
 import { setPreferences } from '@/lib/preferences';
+import { NOW, shift } from '../../mocks/data';
 import { open } from './openConsole';
 
 const id = (last: string) => last.padStart(24, '0');
@@ -165,6 +166,61 @@ describe('resolve', () => {
     // The popup must not come back by itself when this or another alarm clears.
     expect(screen.queryByLabelText('Log entry')).toBeNull();
   });
+});
+
+it('a failure that was made good stays gone once the alarm itself is forgotten', async () => {
+  vi.useFakeTimers({ now: NOW, shouldAdvanceTime: true });
+  const { user, server, client } = open('ack-refused', CLEARED);
+  await heading(/HIGH P1_FT03/);
+  const resolve = async () => {
+    await user.keyboard('r');
+    await user.type(await screen.findByLabelText('Log entry'), '{Control>}{Enter}{/Control}');
+  };
+  await resolve();
+  expect(await screen.findByText('P1_FT03: not resolved.')).toBeVisible();
+  server.resetHandlers(...server.listHandlers().slice(1));
+  await resolve();
+  await waitFor(() => expect(screen.queryByText('P1_FT03: not resolved.')).toBeNull());
+  await user.keyboard('{Escape}');
+  await vi.advanceTimersByTimeAsync(6 * 60_000);
+  expect(client.getQueryData(incidentQuery(id('66')).queryKey)).toBeUndefined();
+  expect(screen.queryByText('P1_FT03: not resolved.')).toBeNull();
+});
+
+it('a failure is not shown when the alarm turns out to be acknowledged after all', async () => {
+  const { user, server, client } = open('shift', FLOW);
+  await heading(/HIGH P1_FT03/);
+  const seen = client.getQueryData(incidentQuery(id('69')).queryKey);
+  const recorded = { ...seen, status: 'acknowledged', acknowledged: true, acknowledged_by: 'Dana' };
+  server.use(
+    http.get('*/api/incidents/:id', () => HttpResponse.json(recorded)),
+    http.post('*/api/incidents/:id/ack', () => HttpResponse.error()),
+  );
+  const failures = client.getMutationCache();
+  const left: number[] = [];
+  failures.subscribe(({ mutation }) => {
+    if (mutation?.state.status === 'error') left.push(failures.findAll({ status: 'error' }).length);
+  });
+  await user.keyboard('a');
+  expect(await screen.findByText('Acknowledged by Dana', { selector: 'p' })).toBeVisible();
+  await waitFor(() => expect(left).not.toHaveLength(0));
+  expect(new Set(left)).toEqual(new Set([0]));
+  expect(screen.queryByText('P1_FT03: not acknowledged.')).toBeNull();
+});
+
+it('a failure goes away when somebody else acknowledges the alarm', async () => {
+  const { user, client } = open('ack-refused', FLOW);
+  await heading(/HIGH P1_FT03/);
+  await user.keyboard('a');
+  expect(await screen.findByText('P1_FT03: not acknowledged.')).toBeVisible();
+  const [alarm] = shift();
+  if (!alarm) throw new Error('no alarm');
+  act(() => {
+    putActive(client, { ...alarm, last_seq: alarm.last_seq + 1, acknowledged: true });
+    // At once, not when something else happens to an action.
+    expect(client.getMutationCache().findAll({ status: 'error' })).toEqual([]);
+  });
+  await waitFor(() => expect(screen.queryByText('P1_FT03: not acknowledged.')).toBeNull());
 });
 
 describe('the resolved view', () => {

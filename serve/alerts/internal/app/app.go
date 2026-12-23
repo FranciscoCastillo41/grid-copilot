@@ -200,7 +200,8 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 		return err
 	}
 	srv := &api.Server{Store: st, Hub: hub, Pipeline: pl, Metrics: m, Log: log, Heartbeat: 15 * time.Second,
-		Info: modelInfo(c, chs), Tokens: tokens, Models: plantModels(c, chs), TagInfo: tagInfo, Now: time.Now}
+		StreamTimeout: 5 * time.Second,
+		Info:          modelInfo(c, chs), Tokens: tokens, Models: plantModels(c, chs), TagInfo: tagInfo, Now: time.Now}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", c.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", c.HTTPAddr, err)
@@ -230,7 +231,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 		}
 	})
 	router := &route.Router{
-		Outbox: st, Routes: byName, Client: &http.Client{}, Log: log, Metrics: m, Now: time.Now,
+		Outbox: st, Routes: byName, Client: route.NewClient(), Log: log, Metrics: m, Now: time.Now,
 		Rand:     rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0)), //nolint:gosec // jitter only
 		BaseWait: time.Duration(c.RetryBase), MaxWait: time.Duration(c.RetryMax), Poll: time.Second,
 		Wake: pl.Wake(),
@@ -239,7 +240,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	routerDone := make(chan struct{})
 	go func() {
 		defer close(routerDone)
-		_ = router.Run(routerCtx)
+		router.Run(routerCtx)
 	}()
 	if started != nil {
 		started(svc)
@@ -249,10 +250,12 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	go func() { pipeErr <- pl.Run(runCtx, plants) }()
 
 	var runErr error
+	var stopBy time.Time // one shutdown budget for draining the pipeline and closing connections together
 	select {
 	case runErr = <-pipeErr:
-		// Sources ended (replay) or the pipeline failed. After a clean replay keep serving the API; after a
-		// failure exit, so a supervisor restarts from the last durable checkpoint.
+		// Every source ended (replay), or the store failed. After a clean replay keep serving the API; after a
+		// failure exit, so a supervisor restarts from the last durable checkpoint. A plant that fails alone does not
+		// get here: the others keep running and /readyz reports it.
 		if runErr == nil && !c.ExitWhenDone {
 			select {
 			case <-ctx.Done():
@@ -261,10 +264,12 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 			}
 		}
 	case <-ctx.Done():
-		runErr = waitDrain(pipeErr, log)
+		stopBy = time.Now().Add(ShutdownGrace)
+		runErr = waitDrain(pipeErr, stopBy, log)
 	case err := <-httpErr:
 		cancelRun()
-		if perr := waitDrain(pipeErr, log); perr != nil {
+		stopBy = time.Now().Add(ShutdownGrace)
+		if perr := waitDrain(pipeErr, stopBy, log); perr != nil {
 			log.Error("pipeline after http failure", "err", perr)
 		}
 		runErr = fmt.Errorf("http server: %w", err)
@@ -275,7 +280,10 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, started func(*
 	// Stop accepting and end streams, then stop the router; the store closes (deferred) after both.
 	cancelHTTP()
 	hub.Close()
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ShutdownGrace)
+	if stopBy.IsZero() {
+		stopBy = time.Now().Add(ShutdownGrace)
+	}
+	shutdownCtx, cancel := context.WithDeadline(context.WithoutCancel(ctx), stopBy)
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Warn("http shutdown", "err", err)
@@ -393,11 +401,11 @@ func buildPlants(c *config.Config, chs map[config.Champion]*Champion) ([]pipelin
 
 // waitDrain waits for the pipeline to flush its final checkpoints, within the shutdown budget. If it runs
 // over, the process exits anyway: whatever was not committed is replayed from the last checkpoint next start.
-func waitDrain(pipeErr <-chan error, log *slog.Logger) error {
+func waitDrain(pipeErr <-chan error, until time.Time, log *slog.Logger) error {
 	select {
 	case err := <-pipeErr:
 		return err
-	case <-time.After(ShutdownGrace):
+	case <-time.After(time.Until(until)):
 		log.Error("pipeline did not drain within the shutdown budget; exiting, restart replays from the checkpoint")
 		return errors.New("pipeline drain exceeded the shutdown budget")
 	}

@@ -15,6 +15,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from grid_model.data import refuse_unread_release
+
 from grid_evals import calibrate as cal
 from grid_evals.diagnose import diagnose
 from grid_evals.etapr import ranges
@@ -39,6 +41,7 @@ from grid_evals.pipeline import (
     SINGLES,
     Fitted,
     Run,
+    check_frozen_hyperparameters,
     check_same_hyperparameters,
     fit_all,
     read_labels,
@@ -247,6 +250,7 @@ def _rules(choices: dict[str, cal.Choice]) -> dict[str, Any]:
 
 
 def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None = None) -> Path:
+    refuse_unread_release(plan.dataset_version)
     results = resolve(plan.results_dir)
     if plan.name.endswith("-exam") or any(results.glob(f"{plan.name}-*.lock")):
         raise ValueError(
@@ -256,6 +260,7 @@ def run_recalibration(plan: RecalPlan, out_root: Path, started: datetime | None 
     if frozen.params_sha256() != plan.expected_params_sha256:
         raise ValueError(f"{plan.frozen}: parameters sha256 {frozen.params_sha256()} != plan")
     check_same_hyperparameters(plan.detectors, plan.reference_detectors)
+    check_frozen_hyperparameters(plan.detectors, frozen)
     run = Run.start(plan.name, out_root, started)
 
     fitted = fit_all(plan.detectors, plan.data_root, plan.dataset_version)

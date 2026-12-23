@@ -9,24 +9,37 @@ like with like: read CSV (.gz ok), parse local time as KST and convert to UTC,
 drop duplicate and out-of-order timestamps, count gaps > 1 s, null out NaN/inf,
 split label columns into their own file, write ZSTD Parquet.
 
+Each library parses numbers straight to their type in its own CSV reader, the fastest way it offers, rather than
+reading strings and casting them.
+
 Usage: uv run ingest/bench/python/baseline.py {polars|pandas} <input.csv[.gz]> <out_dir>
 """
 
 from __future__ import annotations
 
+import csv
+import gzip
 import sys
 from pathlib import Path
 
 KST_OFFSET_HOURS = 9
 
 
+def read_header(src: Path) -> tuple[str, list[str], list[str]]:
+    """The time column, the tag columns and the label columns."""
+    with gzip.open(src, "rt") if src.suffix == ".gz" else src.open() as f:
+        columns = next(csv.reader(f))
+    time_col = "time" if "time" in columns else "timestamp"
+    labels = [c for c in columns if c.lower().startswith("attack")]
+    return time_col, [c for c in columns if c != time_col and c not in labels], labels
+
+
 def run_polars(src: Path, out: Path) -> int:
     import polars as pl
 
-    df = pl.read_csv(src, infer_schema_length=0)  # all strings, like the Rust reader
-    time_col = "time" if "time" in df.columns else "timestamp"
-    labels = [c for c in df.columns if c.lower().startswith("attack")]
-    tags = [c for c in df.columns if c != time_col and c not in labels]
+    time_col, tags, labels = read_header(src)
+    types = {time_col: pl.String} | dict.fromkeys(tags, pl.Float64) | dict.fromkeys(labels, pl.Int8)
+    df = pl.read_csv(src, schema_overrides=types, ignore_errors=True)  # a bad cell becomes null
     df = df.select(
         (
             pl.col(time_col).str.to_datetime("%Y-%m-%d %H:%M:%S", time_unit="ms", strict=False)
@@ -34,8 +47,8 @@ def run_polars(src: Path, out: Path) -> int:
         )
         .dt.replace_time_zone("UTC")
         .alias("timestamp"),
-        *[pl.col(c).cast(pl.Float64, strict=False).fill_nan(None).alias(c) for c in tags],
-        *[pl.col(c).cast(pl.Int8, strict=False).alias(c) for c in labels],
+        *[pl.when(pl.col(c).is_finite()).then(pl.col(c)).alias(c) for c in tags],
+        *labels,
     )
     df = df.filter(pl.col("timestamp").is_not_null())
     # Keep a row only if it is strictly later than every row before it.
@@ -55,10 +68,10 @@ def run_pandas(src: Path, out: Path) -> int:
     import numpy as np
     import pandas as pd
 
-    df = pd.read_csv(src, dtype=str)
-    time_col = "time" if "time" in df.columns else "timestamp"
-    labels = [c for c in df.columns if c.lower().startswith("attack")]
-    tags = [c for c in df.columns if c != time_col and c not in labels]
+    time_col, tags, labels = read_header(src)
+    # pyarrow is pandas' only multi-threaded CSV engine. A column with a bad cell arrives as strings, and
+    # `to_numeric` below nulls the cell; on a numeric column it is a no-op.
+    df = pd.read_csv(src, engine="pyarrow")
     ts = pd.to_datetime(df[time_col], format="%Y-%m-%d %H:%M:%S", errors="coerce")
     ts = ts.dt.tz_localize(f"Etc/GMT-{KST_OFFSET_HOURS}").dt.tz_convert("UTC").astype("datetime64[ms, UTC]")
     feats = df[tags].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)

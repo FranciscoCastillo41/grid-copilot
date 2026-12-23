@@ -14,6 +14,7 @@
 //! writer or a slow chunk applies backpressure instead of growing memory.
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -59,7 +60,26 @@ pub fn for_each_batch(
         }
         return Ok(());
     }
-    let head = [first, second].into_iter().flatten();
+    let mut head = [first, second].into_iter().flatten();
+    run_threads(
+        move || match head.next() {
+            Some(chunk) => Ok(Some(chunk)),
+            None => reader.next_chunk(),
+        },
+        |chunk, issues| parser.parse(chunk, issues),
+        threads,
+        on_batch,
+    )
+}
+
+/// The threaded path of [`for_each_batch`], over any source of chunks and any parser.
+fn run_threads(
+    mut next_chunk: impl FnMut() -> Result<Option<Vec<u8>>, IngestError> + Send,
+    parse: impl Fn(&[u8], &mut IssueCounts) -> Result<Option<RecordBatch>, IngestError> + Sync,
+    threads: usize,
+    mut on_batch: impl FnMut(Option<RecordBatch>, &IssueCounts) -> Result<(), IngestError>,
+) -> Result<(), IngestError> {
+    let parse = &parse;
     std::thread::scope(|scope| {
         let (chunk_tx, chunk_rx) = sync_channel::<(u64, Vec<u8>)>(threads * 2);
         let (batch_tx, batch_rx) = sync_channel::<(u64, Parsed)>(threads * 2);
@@ -75,19 +95,10 @@ pub fn for_each_batch(
         }
 
         let reader_thread = scope.spawn(move || -> Result<(), IngestError> {
-            let send = |seq: u64, chunk: Vec<u8>| -> bool {
-                // Either recv or send fails only once the consumer has stopped.
-                permit_rx.recv().is_ok() && chunk_tx.send((seq, chunk)).is_ok()
-            };
             let mut seq = 0u64;
-            for chunk in head {
-                if !send(seq, chunk) {
-                    return Ok(());
-                }
-                seq += 1;
-            }
-            while let Some(chunk) = reader.next_chunk()? {
-                if !send(seq, chunk) {
+            while let Some(chunk) = next_chunk()? {
+                // Either recv or send fails only once the consumer has stopped.
+                if permit_rx.recv().is_err() || chunk_tx.send((seq, chunk)).is_err() {
                     break;
                 }
                 seq += 1;
@@ -98,11 +109,14 @@ pub fn for_each_batch(
         for _ in 0..threads {
             let chunk_rx = Arc::clone(&chunk_rx);
             let batch_tx = batch_tx.clone();
-            let parser = Arc::clone(&parser);
             scope.spawn(move || {
                 while let Some((seq, chunk)) = next_job(&chunk_rx) {
                     let mut issues = IssueCounts::default();
-                    let parsed = parser.parse(&chunk, &mut issues).map(|b| (b, issues));
+                    // A panic must still deliver something for this chunk: the consumer waits for
+                    // it in order while holding every later one, and the reader waits for permits.
+                    let parsed = catch_unwind(AssertUnwindSafe(|| parse(&chunk, &mut issues)))
+                        .unwrap_or(Err(IngestError::WorkerLost(seq)))
+                        .map(|b| (b, issues));
                     if batch_tx.send((seq, parsed)).is_err() {
                         break;
                     }
@@ -164,6 +178,7 @@ mod tests {
     use super::*;
     use std::fmt::Write;
     use std::path::Path;
+    use std::time::Duration;
 
     use hai_schema::SourceTz;
 
@@ -179,6 +194,87 @@ mod tests {
             batch_rows,
         )
         .unwrap()
+    }
+
+    /// `n` chunks holding their own index as text, for driving `run_threads` without a CSV.
+    fn numbered_chunks(n: u32) -> impl FnMut() -> Result<Option<Vec<u8>>, IngestError> + Send {
+        let mut chunks = (0..n).map(|i| i.to_string().into_bytes());
+        move || Ok(chunks.next())
+    }
+
+    /// Regression: a parser panic used to leave the reader waiting for a permit forever, once the file had
+    /// more chunks than permits.
+    #[test]
+    fn parser_panic_is_an_error_not_a_hang() {
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let parse = |chunk: &[u8], _: &mut IssueCounts| {
+                assert!(chunk != b"3", "deliberate test panic");
+                Ok(None)
+            };
+            let _ = done_tx.send(run_threads(numbered_chunks(100), parse, 2, |_, _| Ok(())));
+        });
+        let result = done_rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("run_threads hung after a parser panic");
+        assert!(matches!(result, Err(IngestError::WorkerLost(3))));
+    }
+
+    #[test]
+    fn a_missing_chunk_is_reported() {
+        let (batch_tx, batch_rx) = sync_channel(4);
+        let (permit_tx, _permit_rx) = sync_channel(4);
+        for seq in [0, 2] {
+            batch_tx
+                .send((seq, Ok((None, IssueCounts::default()))))
+                .unwrap();
+        }
+        drop(batch_tx);
+        let result = consume_in_order(&batch_rx, &permit_tx, &mut |_, _| Ok(()));
+        assert!(matches!(result, Err(IngestError::WorkerLost(1))));
+    }
+
+    /// While the first chunk is stuck, the rest may be read only up to the permit limit, or a slow chunk
+    /// would pull the whole file into memory.
+    #[test]
+    fn chunks_in_flight_are_capped_while_one_is_slow() {
+        let threads = 2;
+        let cap = threads * 4;
+        let (over_tx, over_rx) = std::sync::mpsc::channel();
+        let over_rx = Mutex::new(over_rx);
+        let mut chunks = numbered_chunks(100);
+        let mut pulled = 0;
+        let source = move || {
+            // The reader holds one chunk beyond the cap while it waits for a permit.
+            if pulled == cap + 1 {
+                let _ = over_tx.send(());
+            }
+            pulled += 1;
+            chunks()
+        };
+        // The first chunk is released by an overrun, or by the timeout when there is none.
+        let overran = Mutex::new(false);
+        let parse = |chunk: &[u8], _: &mut IssueCounts| {
+            if chunk == b"0" {
+                let signal = over_rx
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_millis(500));
+                *overran.lock().unwrap() = signal.is_ok();
+            }
+            Ok(None)
+        };
+        let mut batches = 0;
+        run_threads(source, parse, threads, |_, _| {
+            batches += 1;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(batches, 100);
+        assert!(
+            !*overran.lock().unwrap(),
+            "read past {cap} chunks in flight"
+        );
     }
 
     /// Regression: a consumer error used to leave the reader blocked forever.

@@ -46,7 +46,7 @@ from grid_evals.graph import GraphPlan, run_graph_validation
 from grid_evals.hot import EXAM_TO, START, HotPlan, run_hot_develop, run_hot_exam
 from grid_evals.hot_data import ingest
 from grid_evals.layered import LayeredPlan, run_layered_validation
-from grid_evals.pipeline import run_exam, run_validation, seed_study
+from grid_evals.pipeline import check_committed, run_exam, run_validation, seed_study
 from grid_evals.plan import ExamPlan, Frozen, RecalPlan, ValidationPlan, file_sha256, load_plan, resolve
 from grid_evals.recalibrate import run_recalibration
 
@@ -103,6 +103,7 @@ def challenger_seeds(plan: Path, frozen: Path, seed: list[int] = [7, 8, 9], out:
 def exam(plan: Path, out: Path = RUNS) -> None:
     """The final exam: retrain on the new version, apply frozen.json, read exam labels once."""
     _logging()
+    check_committed([plan.resolve()])
     path = run_exam(load_plan(plan, ExamPlan), resolve(out))
     typer.echo(f"report: {path / 'report.md'}")
 
@@ -153,6 +154,7 @@ def hot_exam(plan: Path, out: Path = RUNS, rehearse: bool = False) -> None:
     --rehearse: the same path on the development turbines, to find crashes before the one real run.
     """
     _logging()
+    check_committed([plan.resolve()])
     typer.echo(f"report: {run_hot_exam(_hot_plan(plan), resolve(out), rehearse) / 'report.md'}")
 
 
@@ -174,6 +176,7 @@ def checks_exam(plan: Path, out: Path = RUNS, rehearse: bool = False) -> None:
     --rehearse: the same path on a development release, to find crashes before the one real run.
     """
     _logging()
+    check_committed([plan.resolve()])
     typer.echo(f"report: {run_checks_exam(_checks_plan(plan), resolve(out), rehearse) / 'report.md'}")
 
 

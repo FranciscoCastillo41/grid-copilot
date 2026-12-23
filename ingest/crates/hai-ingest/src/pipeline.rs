@@ -1,7 +1,8 @@
 //! Composes read → validate → write for one input file.
 
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io::{BufReader, BufWriter, Read, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use flate2::read::MultiGzDecoder;
@@ -77,7 +78,110 @@ pub fn check_safe_name(name: &str) -> Result<(), IngestError> {
     }
 }
 
+/// A directory `<version>/.<name>.tmp` that becomes `<version>/<name>` on [`Staged::commit`] and is deleted
+/// if it is dropped before that. Split names never start with a dot, so nothing half-written can pass for a
+/// split: a killed run leaves only dot names, which the next run of that split clears.
+///
+/// It holds `.<name>.lock` from creation until it is dropped, so two runs never share a staging directory.
+struct Staged {
+    lock_path: PathBuf,
+    /// Closing the file releases the lock.
+    _lock: File,
+    tmp: PathBuf,
+    old: PathBuf,
+    target: PathBuf,
+}
+
+impl Staged {
+    fn create(version_dir: &Path, name: &str) -> Result<Self, IngestError> {
+        std::fs::create_dir_all(version_dir).map_err(IngestError::io(version_dir))?;
+        let lock_path = version_dir.join(format!(".{name}.lock"));
+        // Before anything else exists to be dropped: a refused run must not clean up after the other one.
+        let Some(lock) = try_lock(&lock_path)? else {
+            return Err(IngestError::SplitBusy {
+                path: version_dir.join(name),
+            });
+        };
+        let staged = Self {
+            lock_path,
+            _lock: lock,
+            tmp: version_dir.join(format!(".{name}.tmp")),
+            old: version_dir.join(format!(".{name}.old")),
+            target: version_dir.join(name),
+        };
+        // A run killed between the two renames of `commit` left the split only under its old name.
+        if !staged.target.exists() && staged.old.exists() {
+            std::fs::rename(&staged.old, &staged.target).map_err(IngestError::io(&staged.old))?;
+        }
+        remove_dir_if_exists(&staged.tmp)?;
+        std::fs::create_dir_all(&staged.tmp).map_err(IngestError::io(&staged.tmp))?;
+        Ok(staged)
+    }
+
+    /// Swap the finished directory in. A directory cannot be renamed over a non-empty one, so the previous
+    /// output steps aside first, and comes back if the swap fails.
+    fn commit(self) -> Result<(), IngestError> {
+        remove_dir_if_exists(&self.old)?;
+        let replaces = self.target.exists();
+        if replaces {
+            std::fs::rename(&self.target, &self.old).map_err(IngestError::io(&self.target))?;
+        }
+        if let Err(e) = std::fs::rename(&self.tmp, &self.target) {
+            if replaces && let Err(e) = std::fs::rename(&self.old, &self.target) {
+                warn!(path = %self.old.display(), error = %e, "could not restore the previous output");
+            }
+            return Err(IngestError::io(&self.target)(e));
+        }
+        if let Err(e) = remove_dir_if_exists(&self.old) {
+            warn!(error = %e, "could not remove the previous output");
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        if let Err(e) = remove_dir_if_exists(&self.tmp) {
+            warn!(error = %e, "could not remove a temporary directory");
+        }
+        // Still locked here: the fields, and with them the lock, are dropped after this body.
+        if let Err(e) = std::fs::remove_file(&self.lock_path) {
+            warn!(error = %e, "could not remove a lock file");
+        }
+    }
+}
+
+/// The locked file at `path`, or `None` if another run holds it.
+fn try_lock(path: &Path) -> Result<Option<File>, IngestError> {
+    let file = File::create(path).map_err(IngestError::io(path))?;
+    match file.try_lock() {
+        Ok(()) => Ok(is_file_at(&file, path)?.then_some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(IngestError::io(path)(e)),
+    }
+}
+
+/// False if `path` was deleted or replaced after `file` was opened. The run that held the lock deletes the
+/// file as it finishes, and a lock on a deleted file keeps nobody out.
+fn is_file_at(file: &File, path: &Path) -> Result<bool, IngestError> {
+    let ours = file.metadata().map_err(IngestError::io(path))?;
+    match std::fs::metadata(path) {
+        Ok(now) => Ok((now.dev(), now.ino()) == (ours.dev(), ours.ino())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(IngestError::io(path)(e)),
+    }
+}
+
+fn remove_dir_if_exists(dir: &Path) -> Result<(), IngestError> {
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).map_err(IngestError::io(dir))?;
+    }
+    Ok(())
+}
+
 /// Ingest one CSV into `<out_root>/<version>/<split>/` and return its manifest.
+///
+/// The split appears, or replaces the previous one, only once it is complete.
 ///
 /// # Errors
 /// File-level failures only. Bad rows are counted in the manifest.
@@ -85,13 +189,21 @@ pub fn ingest_file(input: &Path, opts: &IngestOptions) -> Result<Manifest, Inges
     let split = split_name(input);
     check_safe_name(&opts.dataset_version)?;
     check_safe_name(&split)?;
-    let split_dir = opts.out_root.join(&opts.dataset_version).join(&split);
-    // Start clean: no stale manifest or label file from an earlier run can sit
-    // next to new output. The manifest is written last, so a run that fails
-    // part-way leaves no manifest, and consumers refuse data without one.
-    if split_dir.exists() {
-        std::fs::remove_dir_all(&split_dir).map_err(IngestError::io(&split_dir))?;
-    }
+    let staged = Staged::create(&opts.out_root.join(&opts.dataset_version), &split)?;
+    let manifest = write_split(input, &split, opts, &staged.tmp)?;
+    manifest.write(&staged.tmp.join("manifest.json"))?;
+    staged.commit()?;
+    Ok(manifest)
+}
+
+/// Write one CSV's Parquet files into the empty directory `split_dir` and return the manifest that describes
+/// them, not yet written.
+fn write_split(
+    input: &Path,
+    split: &str,
+    opts: &IngestOptions,
+    split_dir: &Path,
+) -> Result<Manifest, IngestError> {
     for sub in ["features", "labels"] {
         let dir = split_dir.join(sub);
         std::fs::create_dir_all(&dir).map_err(IngestError::io(&dir))?;
@@ -120,6 +232,14 @@ pub fn ingest_file(input: &Path, opts: &IngestOptions) -> Result<Manifest, Inges
         Ok(())
     })?;
     writer.finish()?;
+    if issues.rows_read > 0 && issues.rows_written == 0 {
+        return Err(IngestError::NoRowsKept {
+            path: input.to_owned(),
+            rows_read: issues.rows_read,
+            bad_timestamp: issues.bad_timestamp_rows,
+            wrong_field_count: issues.wrong_field_count_rows,
+        });
+    }
     let range = validator.finish(&tag_names, &mut issues);
 
     let mut outputs = vec![FileEntry::hash(
@@ -143,7 +263,7 @@ pub fn ingest_file(input: &Path, opts: &IngestOptions) -> Result<Manifest, Inges
     let manifest = Manifest {
         schema_version: SCHEMA_VERSION.to_owned(),
         dataset_version: opts.dataset_version.clone(),
-        split: split.clone(),
+        split: split.to_owned(),
         source: FileEntry::hash(input, source_name)?,
         source_tz: opts.source_tz.to_rfc3339_offset(),
         time_range: range.map(|(a, b)| [format_utc_ms(a), format_utc_ms(b)]),
@@ -154,7 +274,6 @@ pub fn ingest_file(input: &Path, opts: &IngestOptions) -> Result<Manifest, Inges
         issues,
         producer: format!("hai-ingest {}", env!("CARGO_PKG_VERSION")),
     };
-    manifest.write(&split_dir.join("manifest.json"))?;
     info!(
         split,
         rows_written = manifest.issues.rows_written,
@@ -192,7 +311,8 @@ pub fn label_file_for(features: &Path) -> Option<PathBuf> {
 /// The label CSV goes through the same reader and row policy (time column + `label`/`attack*` columns), into
 /// a scratch split; its label Parquet then moves next to the features and the manifest lists it. The two
 /// files must keep the same number of rows over the same time range; the consumer then checks the
-/// timestamps row for row when it reads them.
+/// timestamps row for row when it reads them. The manifest counts the feature file's issues only, so a label
+/// file with a dropped row or a bad cell is refused rather than passed on with its issues uncounted.
 ///
 /// A label file whose times stop at the minute (HAI 23.05's `label-test2.csv`) is first restamped from its
 /// features by row; see [`restamp_minute_labels`].
@@ -208,71 +328,68 @@ pub fn ingest_with_labels(
         path: labels.to_owned(),
         reason,
     };
-    let mut manifest = ingest_file(features, opts)?;
-    let split_dir = opts
-        .out_root
-        .join(&opts.dataset_version)
-        .join(&manifest.split);
-    // No manifest while the split is incomplete: consumers refuse data without one.
-    let manifest_path = split_dir.join("manifest.json");
-    std::fs::remove_file(&manifest_path).map_err(IngestError::io(&manifest_path))?;
+    let split = split_name(features);
+    let label_split = split_name(labels);
+    for name in [&opts.dataset_version, &split, &label_split] {
+        check_safe_name(name)?;
+    }
+    let version_dir = opts.out_root.join(&opts.dataset_version);
+    let staged = Staged::create(&version_dir, &split)?;
+    let mut manifest = write_split(features, &split, opts, &staged.tmp)?;
     if !manifest.labels.is_empty() {
         return Err(mismatch(format!(
-            "{} already has label columns {:?}",
-            manifest.split, manifest.labels
+            "{split} already has label columns {:?}",
+            manifest.labels
         )));
     }
 
-    // The scratch split the label file is ingested into: `label-<split>`, removed whatever happens.
-    let scratch = opts
-        .out_root
-        .join(&opts.dataset_version)
-        .join(split_name(labels));
-    let restamp_dir = opts
-        .out_root
-        .join(&opts.dataset_version)
-        .join(format!(".restamp-{}", manifest.split));
-    let result = (|| {
-        let restamped = restamp_minute_labels(features, labels, &restamp_dir)?;
-        let label_manifest = ingest_file(restamped.as_deref().unwrap_or(labels), opts)?;
-        if !label_manifest.tags.is_empty() {
-            return Err(mismatch(format!(
-                "has non-label columns {:?}",
-                label_manifest.tags
-            )));
-        }
-        if label_manifest.labels.is_empty() {
-            return Err(mismatch("has no label column".to_owned()));
-        }
-        if label_manifest.issues.rows_written != manifest.issues.rows_written
-            || label_manifest.time_range != manifest.time_range
-        {
-            return Err(mismatch(format!(
-                "{} rows over {:?}, features have {} rows over {:?}",
-                label_manifest.issues.rows_written,
-                label_manifest.time_range,
-                manifest.issues.rows_written,
-                manifest.time_range
-            )));
-        }
-        let rel = "labels/part-00000.parquet";
-        let to = split_dir.join(rel);
-        std::fs::create_dir_all(split_dir.join("labels")).map_err(IngestError::io(&to))?;
-        std::fs::rename(scratch.join(rel), &to).map_err(IngestError::io(&to))?;
-        manifest.labels.clone_from(&label_manifest.labels);
-        manifest.outputs.push(FileEntry::hash(&to, rel.to_owned())?);
-        Ok(())
-    })();
-    for dir in [&scratch, &restamp_dir] {
-        if dir.exists()
-            && let Err(e) = std::fs::remove_dir_all(dir)
-        {
-            warn!(path = %dir.display(), error = %e, "could not remove a scratch directory");
-        }
+    // Never committed, so both are deleted on return.
+    let scratch = Staged::create(&version_dir, &label_split)?;
+    let restamp = Staged::create(&version_dir, &format!("{label_split}-restamped"))?;
+    let restamped = restamp_minute_labels(features, labels, &restamp.tmp)?;
+    let label_csv = restamped.as_deref().unwrap_or(labels);
+    let label_manifest = write_split(label_csv, &label_split, opts, &scratch.tmp)?;
+    if !label_manifest.tags.is_empty() {
+        return Err(mismatch(format!(
+            "has non-label columns {:?}",
+            label_manifest.tags
+        )));
     }
-    result?;
-    manifest.write(&manifest_path)?;
-    info!(split = manifest.split, labels = ?manifest.labels, "paired separate label file");
+    if label_manifest.labels.is_empty() {
+        return Err(mismatch("has no label column".to_owned()));
+    }
+    let issues = &label_manifest.issues;
+    let bad_cells: u64 = issues
+        .unparseable_values
+        .values()
+        .chain(issues.non_finite_values.values())
+        .sum();
+    if issues.rows_dropped() > 0 || bad_cells > 0 {
+        return Err(mismatch(format!(
+            "{} dropped rows and {bad_cells} bad cells; labels must be complete",
+            issues.rows_dropped()
+        )));
+    }
+    if issues.rows_written != manifest.issues.rows_written
+        || label_manifest.time_range != manifest.time_range
+    {
+        return Err(mismatch(format!(
+            "{} rows over {:?}, features have {} rows over {:?}",
+            issues.rows_written,
+            label_manifest.time_range,
+            manifest.issues.rows_written,
+            manifest.time_range
+        )));
+    }
+    let rel = "labels/part-00000.parquet";
+    let to = staged.tmp.join(rel);
+    std::fs::create_dir_all(staged.tmp.join("labels")).map_err(IngestError::io(&to))?;
+    std::fs::rename(scratch.tmp.join(rel), &to).map_err(IngestError::io(&to))?;
+    manifest.labels = label_manifest.labels;
+    manifest.outputs.push(FileEntry::hash(&to, rel.to_owned())?);
+    manifest.write(&staged.tmp.join("manifest.json"))?;
+    staged.commit()?;
+    info!(split, labels = ?manifest.labels, "paired separate label file");
     Ok(manifest)
 }
 
@@ -396,6 +513,18 @@ mod tests {
     fn label_files_are_recognised() {
         assert!(is_label_file(Path::new("x/label-test1.csv")));
         assert!(!is_label_file(Path::new("x/hai-test1.csv")));
+    }
+
+    #[test]
+    fn a_lock_file_deleted_or_replaced_since_it_was_opened_is_noticed() {
+        let path = std::env::temp_dir().join(format!("hai-lock-{}", std::process::id()));
+        let file = File::create(&path).unwrap();
+        assert!(is_file_at(&file, &path).unwrap());
+        std::fs::remove_file(&path).unwrap();
+        assert!(!is_file_at(&file, &path).unwrap());
+        File::create(&path).unwrap();
+        assert!(!is_file_at(&file, &path).unwrap());
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

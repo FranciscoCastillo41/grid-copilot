@@ -1,8 +1,9 @@
 """eTaPR: enhanced time-series aware precision and recall (Hwang et al., ACM SAC '22).
 
 A vectorised re-implementation of the reference code (github.com/saurf4ng/eTaPR, `eTaPR_pkg/etapr.py`,
-commit af9e7ae), checked against that code's outputs in `tests/test_etapr.py`. The reference loops over
-every (anomaly, prediction) pair in Python, which is too slow to score thousands of threshold candidates.
+commit af9e7ae). `tests/test_etapr.py` checks it against a line-by-line port of that code, not against the
+code itself (see "Known limits" in `evals/README.md`). The reference loops over every (anomaly, prediction)
+pair in Python, which is too slow to score thousands of threshold candidates.
 
 Definitions, for anomalies A_i and predictions P_j as inclusive index ranges:
 
@@ -16,6 +17,30 @@ Definitions, for anomalies A_i and predictions P_j as inclusive index ranges:
 eTaPR is local: an anomaly and a prediction interact only if they overlap. So it can be computed per
 contiguous track and the per-item scores pooled, which is what `ItemScores` carries.
 """
+
+# Derived from eTaPR, whose licence is:
+#
+# MIT License
+#
+# Copyright (c) 2021 hws23
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 
 from __future__ import annotations
 

@@ -416,3 +416,112 @@ func TestV10EventsReadBackAsV11(t *testing.T) {
 	}
 	check("outbox", due[0].Event)
 }
+
+// TestListFilters: the lists an operator works from hold exactly the incidents they name.
+func TestListFilters(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	low := func(id string, kind incident.Kind, ts int64) incident.Event {
+		e := ev(id, kind, ts)
+		e.Severity = incident.Low
+		return e
+	}
+	apply := func(evs ...incident.Event) {
+		if _, err := s.Apply(ctx, []Commit{{Events: evs}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := func(id string, kind incident.Kind, operator string) {
+		if _, _, err := s.Record(ctx, id, Action{Kind: kind, Operator: operator}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(ev("back", incident.Opened, 1000), ev("back", incident.Cleared, 2000))
+	record("back", incident.Resolved, "dana")
+	apply(ev("back", incident.Reopened, 3000))
+	apply(low("quiet", incident.Opened, 4000))
+	apply(low("worse", incident.Opened, 5000), ev("worse", incident.Escalated, 6000))
+	apply(ev("done", incident.Opened, 7000))
+	record("done", incident.Acknowledged, "dana")
+	apply(ev("done", incident.Cleared, 8000))
+	record("done", incident.Resolved, "sam")
+
+	for _, c := range []struct {
+		name string
+		f    Filter
+		want string // newest first
+	}{
+		{"a resolved incident that came back is open again", Filter{Status: StatusOpen}, "worse quiet back"},
+		{"and no longer resolved", Filter{Status: StatusResolved}, "done"},
+		{"an escalated incident is high", Filter{Severity: incident.High}, "done worse back"},
+		{"and not low", Filter{Severity: incident.Low}, "quiet"},
+	} {
+		incs, _, err := s.List(ctx, c.f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := make([]string, len(incs))
+		for i, inc := range incs {
+			ids[i] = inc.ID
+		}
+		if got := strings.Join(ids, " "); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	if _, next, err := s.List(ctx, Filter{Limit: 4}); err != nil || next != "" {
+		t.Errorf("a full last page has cursor %q, err %v", next, err)
+	}
+	if inc, err := s.Get(ctx, "done"); err != nil || inc.AckedBy != "dana" {
+		t.Errorf("acknowledged by %q after sam resolved it, err %v", inc.AckedBy, err)
+	}
+}
+
+// TestReadersDoNotHoldUpCommits: with every read connection busy, an alarm still commits at once.
+func TestReadersDoNotHoldUpCommits(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s := open(t)
+	for range s.db.Stats().MaxOpenConnections {
+		c, err := s.db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = c.Close() }()
+	}
+	if _, err := s.Apply(ctx, []Commit{{Events: []incident.Event{ev("i1", incident.Opened, 2000)}}}, allRoutes); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkDelivered(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestListsReadOnlyIndexes: the console asks for these lists on every load, over a log that only grows, so finding
+// a page must neither sort the log nor read its events.
+func TestListsReadOnlyIndexes(t *testing.T) {
+	s := open(t)
+	for _, status := range []string{"", StatusOpen, StatusAcknowledged, StatusCleared, StatusResolved} {
+		q, args, err := listQuery(Filter{Status: status, Limit: 50})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := s.db.QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+q, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id, parent, unused int
+			var step string
+			if err := rows.Scan(&id, &parent, &unused, &step); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(step, "TEMP B-TREE") || strings.Contains(step, " INDEX ") && !strings.Contains(step, "COVERING INDEX") {
+				t.Errorf("status %q: %s", status, step)
+			}
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

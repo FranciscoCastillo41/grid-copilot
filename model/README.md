@@ -27,7 +27,8 @@ All of them share one pipeline (`train.py`):
 3. Fit the detector. Smooth raw scores with a trailing 10 s mean (causal, so it can run live).
 4. Freeze the alarm threshold on validation: the lowest threshold above which every value gives at most
    1 false-alarm event per day.
-5. Only then read the test splits, score them once and write provisional metrics (`metrics.py`).
+5. Only then read the test splits, without their labels, and score them once. Releases still waiting for their one-shot
+   exam are refused (`RELEASES_READ` in `data.py`).
 
 ## Run it
 
@@ -36,7 +37,6 @@ just fetch-hai && just ingest              # Phase 1 output, once
 uv sync --all-packages   # from the repo root: one shared environment (ADR 0022)
 cd model
 uv run grid-model train configs/pca.yaml --artifacts ../artifacts/runs
-uv run grid-model report --artifacts ../artifacts/runs   # markdown table of all runs
 uv run grid-model export-pca configs/pca.yaml --out ../artifacts/serving/hai-21.03-pca.json  # for serve/alerts
 ```
 
@@ -45,16 +45,16 @@ uv run grid-model export-pca configs/pca.yaml --out ../artifacts/serving/hai-21.
 
 Each run writes `artifacts/runs/<name>-<config hash>/`: `config.resolved.json`, `run.json` (git SHA, seed,
 manifest hashes, tags used and dropped, normaliser, threshold and how it was chosen, model description,
-library versions), `metrics.json` and `test_scores.parquet` (per-second score, alarm and label, for Phase 3).
+library versions) and `test_scores.parquet` (per-second score and alarm). The config hash is the same in every checkout.
 
 ## Test and check
 
 ```bash
-just check-model     # ruff format + ruff + pyright strict + pytest (124 tests, ~10 s)
+just check-model     # ruff format + ruff + pyright strict + pytest
 ```
 
 Tests build a small synthetic `sensor_frame.v1` dataset in a temp dir (`tests/conftest.py`), so no data
-download is needed. They include an end-to-end smoke run of all four detectors.
+download is needed. They include an end-to-end smoke run of seven of the detectors; the others have their own tests.
 
 ## Contracts
 
@@ -63,8 +63,8 @@ Consumes `sensor_frame.v1` (via its manifest). Produces `pca_scorer.v1` (`grid_m
 
 ## Known limits
 
-- Metrics here are **provisional** (event recall, false alarms/day, time to detect, point F1, AUROC/AUPRC).
-  Headline numbers belong to Phase 3: eTaPR against the reference implementation, with bootstrap CIs.
+- Nothing here compares scores with attack labels. [`evals/`](../evals/README.md) does, with eTaPR (our implementation,
+  checked against a line-by-line port of the reference code) and bootstrap intervals.
 - Tags constant in train (22 in HAI 21.03, mostly pump and mode switches) are dropped, so an attack that only
   flips one of them is invisible to every detector.
 - Validation is the tail of `train3`; it holds no attacks, so the threshold controls false alarms but is not

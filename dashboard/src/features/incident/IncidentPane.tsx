@@ -15,6 +15,8 @@ type Props = {
   query: UseQueryResult<Schemas['Incident']>;
   tags: ReadonlyMap<string, ReadonlyMap<string, Schemas['Tag']>>;
   clocks: ReadonlyMap<string, number>;
+  /** Its plant will send no more data. */
+  ended: boolean;
   /** Why the incident may be out of date, or null while its data is arriving. */
   silence: Silence | null;
   headingRef: Ref<HTMLHeadingElement>;
@@ -26,8 +28,8 @@ type Props = {
 
 /** The selected incident, with a warning when its data or the live feed has stopped. */
 export function IncidentPane(props: Props) {
-  const { incident, query, tags, clocks, silence, headingRef, trendRef, actions, onOpenTag, onOpenDiagram } =
-    props;
+  const { incident, query, tags, clocks, ended, silence, actions } = props;
+  const { headingRef, trendRef, onOpenTag, onOpenDiagram } = props;
   if (!incident) {
     return (
       <Panel title="Incident">
@@ -48,6 +50,7 @@ export function IncidentPane(props: Props) {
       incident={incident}
       tags={tags.get(incident.plant)}
       now={silence === null ? (clocks.get(incident.plant) ?? null) : null}
+      endedAt={ended ? (clocks.get(incident.plant) ?? null) : null}
       warning={
         silence ? <SilenceBanner silence={silence} plant={incident.plant} what="This incident" /> : null
       }

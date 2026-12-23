@@ -9,21 +9,26 @@ import polars as pl
 import pytest
 from conftest import (
     DEFAULT_TEST1_ATTACKS,
+    T0_MS,
     VARYING_TAGS,
     Attack,
     SyntheticDataset,
     build_dataset,
+    signals,
     write_config,
     write_split,
 )
 
+import grid_model.config as config_module
 import grid_model.train as train_module
+from grid_model.config import REPO_ROOT, load_config
 from grid_model.data import Normaliser as _Normaliser
-from grid_model.data import Split, load_split, select, time_split, varying_tags
+from grid_model.data import Split, load_split, read_labels, select, time_split, varying_tags
+from grid_model.scoring import runs
 from grid_model.train import RunResult, run
 
 ALL_KINDS = ["zscore", "pca", "iforest", "cnn", "graph", "lstm_ae", "loop"]
-ARTIFACTS = ["run.json", "metrics.json", "test_scores.parquet", "config.resolved.json"]
+ARTIFACTS = ["run.json", "test_scores.parquet", "config.resolved.json"]
 
 
 FIXED_START = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
@@ -58,15 +63,16 @@ def test_run_writes_all_artifacts(dataset: SyntheticDataset, tmp_path: Path, kin
     assert resolved["model"]["kind"] == kind
     assert resolved["seed"] == 7
 
-    metrics = json.loads((result.out_dir / "metrics.json").read_text())
-    assert metrics["events"] == 3
-    assert metrics["false_alarms_per_day"] >= 0.0
-
     scores = pl.read_parquet(result.out_dir / "test_scores.parquet")
-    assert scores.columns == ["split", "timestamp", "score", "alarm", "attack"]
+    assert scores.columns == ["split", "timestamp", "score", "alarm"]
     assert scores.height == 1500 + 1200
-    assert scores["attack"].sum() == 3 * 60
     assert set(scores["split"].unique()) == {"test1", "test2"}
+
+
+def _with_labels(ds: SyntheticDataset, result: RunResult) -> pl.DataFrame:
+    scores = pl.read_parquet(result.out_dir / "test_scores.parquet")
+    labels = [read_labels(ds.root, split, ds.dataset_version) for split in ds.test_splits]
+    return scores.with_columns(attack=pl.Series(np.concatenate(labels)))
 
 
 @pytest.mark.parametrize("kind", ["zscore", "pca"])
@@ -74,21 +80,18 @@ def test_baselines_detect_every_attack_with_zero_false_alarms(
     dataset: SyntheticDataset, tmp_path: Path, kind: str
 ) -> None:
     result = _run(dataset, kind, tmp_path)
-    m = result.metrics
-    assert m.events == 3
-    assert m.events_detected == 3
-    assert m.false_alarm_events == 0
-    assert m.false_alarms_per_day == 0.0
-    assert m.median_seconds_to_detect is not None
-    assert m.median_seconds_to_detect <= 5  # smoothing window is 5 s
+    scores = _with_labels(dataset, result)
+    alarm, attack = scores["alarm"].to_numpy(), scores["attack"].to_numpy() == 1
+    attacks = runs(attack)
+    assert len(attacks) == 3
+    assert all(alarm[a : a + 6].any() for a, _ in attacks)  # within the 5 s smoothing window
+    assert all(attack[a:b].any() for a, b in runs(alarm))
     assert result.val_false_alarm_events == 0
-    assert m.auroc is not None
-    assert m.auroc > 0.99
 
 
 def test_alarms_in_artifact_fall_inside_attacks(dataset: SyntheticDataset, tmp_path: Path) -> None:
     result = _run(dataset, "zscore", tmp_path)
-    scores = pl.read_parquet(result.out_dir / "test_scores.parquet")
+    scores = _with_labels(dataset, result)
     alarms = scores.filter(pl.col("alarm"))
     assert alarms.height > 0
     # The trailing average smears an alarm at most smooth_seconds - 1 = 4 s past the end of an attack.
@@ -128,7 +131,8 @@ def test_threshold_and_fit_do_not_depend_on_test_data(tmp_path: Path) -> None:
     assert results[0].threshold == results[1].threshold
     assert records[0]["normaliser"] == records[1]["normaliser"]
     assert records[0]["model"] == records[1]["model"]
-    assert results[0].metrics != results[1].metrics
+    scores = [pl.read_parquet(r.out_dir / "test_scores.parquet") for r in results]
+    assert not scores[0].equals(scores[1])
 
 
 def test_normaliser_in_run_record_is_fitted_on_fit_rows_only(
@@ -154,7 +158,6 @@ def test_cnn_runs_are_deterministic_for_a_seed(dataset: SyntheticDataset, tmp_pa
     a = _run(dataset, "cnn", tmp_path / "a")
     b = _run(dataset, "cnn", tmp_path / "b")
     assert a.config_id == b.config_id
-    assert (a.out_dir / "metrics.json").read_text() == (b.out_dir / "metrics.json").read_text()
     assert a.threshold == b.threshold
     sa = pl.read_parquet(a.out_dir / "test_scores.parquet")
     sb = pl.read_parquet(b.out_dir / "test_scores.parquet")
@@ -198,7 +201,8 @@ def test_cnn_run_saves_weights(dataset: SyntheticDataset, tmp_path: Path) -> Non
 def test_iforest_runs_are_deterministic_for_a_seed(dataset: SyntheticDataset, tmp_path: Path) -> None:
     a = _run(dataset, "iforest", tmp_path / "a")
     b = _run(dataset, "iforest", tmp_path / "b")
-    assert (a.out_dir / "metrics.json").read_text() == (b.out_dir / "metrics.json").read_text()
+    sa = pl.read_parquet(a.out_dir / "test_scores.parquet")
+    assert sa.equals(pl.read_parquet(b.out_dir / "test_scores.parquet"))
 
 
 def test_train_split_with_attack_labels_is_refused(tmp_path: Path) -> None:
@@ -217,14 +221,52 @@ def test_train_split_with_attack_labels_is_refused(tmp_path: Path) -> None:
         _run(ds, "zscore", tmp_path)
 
 
-def test_test_split_without_labels_is_refused(tmp_path: Path) -> None:
+def test_test_labels_are_never_read(
+    dataset: SyntheticDataset, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: dict[str, bool] = {}
+    real = train_module.load_split
+
+    def recording(root: Path, split: str, dataset_version: str, *, labels: bool = True) -> Split:
+        asked[split] = labels
+        return real(root, split, dataset_version, labels=labels)
+
+    monkeypatch.setattr(train_module, "load_split", recording)
+    _run(dataset, "zscore", tmp_path)
+    assert asked == {"train1": True, "train2": True, "test1": False, "test2": False}
+
+
+def test_a_release_waiting_for_its_exam_is_refused_before_any_data_is_read(tmp_path: Path) -> None:
+    config = load_config(REPO_ROOT / "model/configs/hai-20.07/pca.yaml")
+    with pytest.raises(ValueError, match="one-shot exam"):
+        run(config, tmp_path / "artifacts")
+    assert not (tmp_path / "artifacts").exists()
+
+
+def test_the_threshold_covers_every_validation_segment(tmp_path: Path) -> None:
     ds = build_dataset(tmp_path / "hai")
-    split = load_split(ds.root, "test2", ds.dataset_version)
-    seg = split.segments[0]
-    (ds.root / "test2" / "labels" / "part-00000.parquet").unlink()  # else refused as an unlisted file
-    write_split(ds.root, "test2", seg.timestamps, {t: seg.values[:, i] for i, t in enumerate(split.tags)})
-    with pytest.raises(ValueError, match="no attack labels"):
-        _run(ds, "zscore", tmp_path)
+    start = T0_MS + 1000 * 10_000
+    stamps = start + 1000 * np.concatenate([np.arange(200), np.arange(300, 500)])
+    columns = signals(10_000, 400, seed=2, noise=0.05)
+    columns["P1_A"][300] += 50.0  # in the second of the two validation segments
+    write_split(ds.root, "train3", stamps, columns)
+    config = write_config(ds, "zscore", tmp_path / "configs")
+    data = config.data.model_copy(update={"train_splits": ["train1", "train3"], "val_fraction": 0.2})
+    fitted = train_module.fit_pipeline(config.model_copy(update={"data": data}))
+    assert len(fitted.val_scores) == 2
+    assert fitted.threshold == max(np.nanmax(s) for s in fitted.val_scores)
+    assert fitted.val_false_alarm_events == 0
+
+
+def test_config_hash_is_the_same_in_every_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
+    path = REPO_ROOT / "model/configs/pca.yaml"
+    here = load_config(path).hash()
+    monkeypatch.setattr(config_module, "REPO_ROOT", Path("/somewhere/else"))
+    moved = load_config(path)
+    assert moved.data.root == Path("/somewhere/else/data/processed/hai/21.03")
+    assert moved.hash() == here
+    outside = moved.data.model_copy(update={"root": Path("/other/data")})
+    assert moved.model_copy(update={"data": outside}).hash() != here
 
 
 def test_train_and_test_with_different_tags_is_refused(tmp_path: Path) -> None:

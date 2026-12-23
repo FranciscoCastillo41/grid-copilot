@@ -41,6 +41,17 @@ Source: [`evals/results/hai-21.03-validation.md`](../evals/results/hai-21.03-val
 | Blend 0.9 PCA + 0.1 CNN, ln 0.5 | 0.760 [0.666, 0.837] | 21/25 | 0.72 [0, 1.97] | 24 s |
 | Isolation Forest > 4.0 × anchor | 0.000 | 0/25 | 0.00 | – |
 
+**The Isolation Forest row says nothing about Isolation Forest** (added 2026-12-22). Its score cannot exceed 1, and
+4.0 × its 21.03 anchor (0.571) is 2.29, so this line can never be reached. No line on the grid beat F1 0 on validation,
+and the tie went to the highest one. Its 0 attacks and 0.00 false alarms a day here and on the 23.05 exam follow from
+that. Compare its AUROC in the reports instead.
+
+**Read false alarms/day with the time spent in alarm** (added 2026-12-22). A false alarm is an alarm that touches no
+attack, so an alarm that never ends touches them all and counts as none. In the recalibration report
+[`hai-23.05-recal.md`](../evals/results/hai-23.05-recal.md), Isolation Forest at "n=0 FA feedback" shows 52/52 caught at
+0.00 a day because it was in alarm for 100% of normal time. eTaPR F1, the headline score, gives it 0.000. PCA was in alarm for 0.2% of
+normal time on the 23.05 exam. Reports made from now on print this share.
+
 ## What this says
 
 - **The hybrid does not earn its keep yet.** The best fusion on validation (blend) overlaps PCA's F1 interval and

@@ -6,7 +6,18 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from grid_evals.events import Track, track_events
-from grid_evals.fusion import Anchors, And, Cascade, Single, alarm, cascade, held
+from grid_evals.fusion import (
+    Anchors,
+    And,
+    Blend,
+    Cascade,
+    Single,
+    alarm,
+    blend_score,
+    cascade,
+    compute_anchors,
+    held,
+)
 
 
 def _track(labels: list[int], **scores: list[float]) -> Track:
@@ -35,6 +46,60 @@ def test_track_events_hand_worked() -> None:
     assert ev.post_attack_false_alarms == 2  # both start within 300 s of an attack end
     assert ev.normal_seconds == 11
     assert (ev.alarm_seconds_on_attack, ev.alarm_seconds_on_normal) == (2, 4)
+
+
+@pytest.mark.parametrize(
+    ("alarms", "caught", "delays"),
+    [
+        ([0, 1, 1, 0, 0, 0, 0], [True, False], [0, -1]),  # starts before the attack, ends on its first second
+        ([0, 0, 1, 1, 1, 1, 0], [True, True], [0, 0]),  # one alarm over both attacks
+    ],
+)
+def test_an_alarm_that_touches_an_attack_is_not_false(
+    alarms: list[int], caught: list[bool], delays: list[int]
+) -> None:
+    ev = track_events(_track([0, 0, 1, 1, 0, 1, 0]), _b(alarms))
+    assert ev.false_alarms == 0
+    assert ev.caught.tolist() == caught
+    assert ev.delay_s.tolist() == delays
+
+
+@pytest.mark.parametrize(("start", "counted"), [(309, 1), (310, 0)])
+def test_post_attack_alarms_start_within_300_s_of_the_last_attack_second(start: int, counted: int) -> None:
+    labels = [0] * 5 + [1] * 5 + [0] * 600  # last attack second: 9
+    alarms = np.zeros(len(labels), dtype=bool)
+    alarms[start] = True
+    ev = track_events(_track(labels), alarms)
+    assert (ev.false_alarms, ev.post_attack_false_alarms) == (1, counted)
+
+
+def test_an_attack_on_two_processes_is_multi() -> None:
+    labels = np.array([0, 1, 1, 0], dtype=np.int64)
+    both = _track([0] * 4).with_labels(labels, {"P1": labels, "P2": np.array([0, 0, 1, 0], dtype=np.int64)})
+    assert track_events(both, _b([0] * 4)).types == ["multi"]
+
+
+def test_a_score_on_the_line_does_not_alarm() -> None:
+    anchors = Anchors(threshold={"pca": 1.0}, log_mean={}, log_std={})
+    assert alarm(Single(detector="pca", k=1.5), _track([0, 0], pca=[1.5, 1.6]), anchors).tolist() == [
+        False,
+        True,
+    ]
+
+
+def test_anchors_hold_the_mean_and_spread_of_the_log_scores() -> None:
+    a = compute_anchors([_track([0, 0], pca=[1.0, float(np.exp(4))])], {"pca": 1.0})
+    assert (a.log_mean["pca"], a.log_std["pca"]) == (pytest.approx(2.0), pytest.approx(2.0))
+
+
+def test_blend_hand_case() -> None:
+    e = float(np.e)
+    track = _track([0, 0], pca=[e**2, e**3], cnn=[e**4, e**4])
+    anchors = Anchors(threshold={}, log_mean={"pca": 0.0, "cnn": 0.0}, log_std={"pca": 1.0, "cnn": 2.0})
+    # z(PCA) = 2, 3 and z(CNN) = 4 / 2 = 2: 0.25 * z(PCA) + 0.75 * z(CNN) = 2.0, 2.25.
+    np.testing.assert_allclose(blend_score(track, 0.25, anchors), [2.0, 2.25])
+    # The line is the anchor plus ln k: 1.1 + 1 = 2.1.
+    assert alarm(Blend(w=0.25, k=e), track, anchors, blend_line=1.1).tolist() == [False, True]
 
 
 def test_held_hand_case() -> None:

@@ -155,9 +155,10 @@ def _staffing_table() -> str:
 
 
 def _require_the_story(ev: Evidence, fleet: Result, plant: Result) -> None:
-    """The templates' words assume a losing base case and exams below the home result. When that changes, a
-    person rewrites them: new numbers inside old sentences would mislead."""
-    if fleet.net >= 0 or plant.net >= 0 or ev.exam_catch_rate >= ev.home.catch_rate.value:
+    """The templates' words assume a losing base case, exams below the home result and no proof on real
+    faults. When that changes, a person rewrites them: new numbers inside old sentences would mislead."""
+    proven = max(ev.turbine_faults.gap_low, ev.turbine_stops.gap_low) > 0
+    if fleet.net >= 0 or plant.net >= 0 or ev.exam_catch_rate >= ev.home.catch_rate.value or proven:
         raise ValueError("the results changed the story: rewrite business/templates and this check")
 
 
@@ -230,6 +231,12 @@ def values(ev: Evidence) -> dict[str, str]:
         "recal_fa_from": f"{ev.exam_2305.false_alarms_per_day.value:.1f}",
         "recal_run": f"`{ev.recal_2305.run_id}`",
         "recal_loss": money(-model.run(FLEET, recal).net),
+        "faults_alarmed": f"{ev.turbine_faults.faults_alarmed} of {ev.turbine_faults.faults}",
+        "healthy_alarmed": f"{ev.turbine_faults.healthy_alarmed} of {ev.turbine_faults.healthy}",
+        "faults_run": f"`{ev.turbine_faults.run_id}`",
+        "stops_alarmed": f"{ev.turbine_stops.faults_alarmed} of {ev.turbine_stops.faults}",
+        "twins_alarmed": f"{ev.turbine_stops.healthy_alarmed} of {ev.turbine_stops.healthy}",
+        "stops_run": f"`{ev.turbine_stops.run_id}`",
         "f1_home": _span(ev.home.etapr_f1, 2),
         "f1_2204": _span(ev.exam_2204.etapr_f1, 2),
         "f1_2305": _span(ev.exam_2305.etapr_f1, 2),

@@ -424,7 +424,7 @@ mod tests {
     use super::*;
     use arrow_array::Array;
     use arrow_array::cast::AsArray;
-    use arrow_array::types::Float64Type;
+    use arrow_array::types::{Float64Type, Int8Type};
     use proptest::prelude::*;
     use std::fmt::Write;
 
@@ -460,6 +460,9 @@ mod tests {
         let a = batch.column(1).as_primitive::<Float64Type>();
         assert!((a.value(0) - 1.5).abs() < f64::EPSILON);
         assert!(a.is_null(1));
+        // A bad label is unknown, not "normal".
+        let attack = batch.column(3).as_primitive::<Int8Type>();
+        assert_eq!(attack.iter().collect::<Vec<_>>(), [Some(0), Some(1), None]);
     }
 
     #[test]

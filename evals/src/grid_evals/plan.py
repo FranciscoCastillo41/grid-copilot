@@ -94,6 +94,8 @@ class Frozen(BaseModel):
     best_fusion: str
     champion: str | None = None  # set after the held-out comparison
     champion_reason: str | None = None
+    # Detector -> hash of its config apart from the data section. Files frozen before this field have none.
+    hyperparameters_sha256: dict[str, str] | None = None
 
     def params_sha256(self) -> str:
         """Hash of the choices alone: written before held-out labels are read."""

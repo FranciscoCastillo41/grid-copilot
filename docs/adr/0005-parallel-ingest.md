@@ -20,3 +20,10 @@
 **Consequences:** train3 2.79 s → 1.28 s (2.2× faster, faster than polars at 1.74 s), all of 21.03 9.2 s → 4.35 s, peak RSS 152 → 291 MiB. More moving parts: thread shutdown on error must not deadlock (every blocked send unblocks when its receiver drops). Gzip on one thread is now the floor.
 
 **Verification:** tests that output hashes and issue counts are identical for 1, 3 and 4 threads and batch sizes 7, 64 and 65,536; a test that the parallel writer matches `ArrowWriter` byte for byte across several row groups; property tests that `parse_f64` returns the same bits as `str::parse`; golden manifests unchanged; numbers in `ingest/BENCHMARKS.md`.
+
+**Amendment (2026-12-22): not faster than polars.** The comparison above used a polars baseline that read every column
+as strings and then cast it. With column types given to its CSV reader, polars ties with this pipeline on train3:
+medians over three runs of `just bench-compare` were 3.55, 3.72 and 4.10 s for Rust and 3.06, 4.15 and 3.32 s for polars,
+on a shared 4-CPU cloud VM (Intel Xeon @ 2.80 GHz, load 1.1 to 2.0 at the start). Peak memory was 359 MiB against
+740 MiB. The decision stands: the gain over the single-threaded version was measured Rust against Rust, and ADR 0003 chose
+these crates for bounded memory and byte-identical output, not for speed. Machine details are in `ingest/BENCHMARKS.md`.

@@ -1,4 +1,4 @@
-"""The `grid-model` CLI: `train`, `report` and `export-pca` (the alert service's PCA artifact)."""
+"""The `grid-model` CLI: `train` and `export-pca` (the alert service's PCA artifact)."""
 
 from __future__ import annotations
 
@@ -11,41 +11,18 @@ import typer
 
 from grid_model import export
 from grid_model.config import load_config
-from grid_model.data import load_split
+from grid_model.data import load_split, refuse_unread_release
 from grid_model.train import fit_pipeline, run
 
 app = typer.Typer(no_args_is_help=True)
 
-_COLUMNS = [
-    ("event_recall", "event recall", "{:.2f}"),
-    ("events_detected", "caught", "{}"),
-    ("false_alarms_per_day", "false alarms/day", "{:.2f}"),
-    ("median_seconds_to_detect", "median TTD s", "{:.0f}"),
-    ("point_f1", "point F1", "{:.3f}"),
-    ("auroc", "AUROC", "{:.3f}"),
-    ("auprc", "AUPRC", "{:.3f}"),
-]
-
 
 @app.command()
 def train(config: Path, artifacts: Path = Path("artifacts/runs")) -> None:
-    """Fit one detector, freeze its threshold on validation, score the test splits."""
+    """Fit one detector, freeze its threshold on validation, score the test splits without reading labels."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     result = run(load_config(config), artifacts)
-    typer.echo(f"{result.run_id}: {json.dumps(result.metrics.to_json())}")
-
-
-@app.command()
-def report(artifacts: Path = Path("artifacts/runs")) -> None:
-    """Markdown table of every run's provisional metrics."""
-    header = ["run", *[c[1] for c in _COLUMNS]]
-    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
-    for metrics_file in sorted(artifacts.glob("*/metrics.json")):
-        m = json.loads(metrics_file.read_text())
-        cells = ["n/a" if m[key] is None else fmt.format(m[key]) for key, _, fmt in _COLUMNS]
-        cells[1] = f"{m['events_detected']}/{m['events']}"
-        lines.append("| " + " | ".join([metrics_file.parent.name, *cells]) + " |")
-    typer.echo("\n".join(lines))
+    typer.echo(f"scores: {result.out_dir / 'test_scores.parquet'} threshold {result.threshold!r}")
 
 
 @app.command("export-pca")
@@ -69,6 +46,8 @@ def export_pca(
     run_config = load_config(config)
     if reference is not None and reference not in run_config.data.test_splits:
         raise typer.BadParameter(f"--reference {reference} is not one of {run_config.data.test_splits}")
+    if reference is not None:
+        refuse_unread_release(run_config.dataset_version)
     k = None if frozen is None else export.frozen_pca_k(frozen)  # fail before the fit, not after it
     pipeline = fit_pipeline(run_config)
     sha = export.write(export.from_pipeline(pipeline, frozen), out)

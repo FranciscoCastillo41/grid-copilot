@@ -1,8 +1,10 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw/http';
 import { describe, expect, it } from 'vitest';
 import { putActive } from '@/api/incidents';
+import { keys } from '@/api/keys';
 import { setPreferences } from '@/lib/preferences';
-import { shift } from '../../mocks/data';
+import { NOW, plant, shift } from '../../mocks/data';
 import { open } from './openConsole';
 
 const feed = () => screen.findByRole('region', { name: 'Alarms' });
@@ -288,6 +290,17 @@ describe('panel states', () => {
     expect(await row(FLOW)).toBeVisible();
   });
 
+  it('stream down: no alarm is counted as if live, though its plant still sends, and the tab says so', async () => {
+    open('stale');
+    await screen.findByText('New alarms are not arriving');
+    const sending = await row(/P1_FT03.*Stale data.*hai-01.*New/);
+    // Its plant still tells the time, so the day goes without saying; a plant that has stopped does not.
+    expect(sending).toHaveTextContent(/tank23:28:00/);
+    expect(await row(/P3_LIT01.*Stale data.*hai-02/)).toHaveTextContent('21 Dec 2026, 15:16:00');
+    expect(within(await feed()).queryByText(/ ago$/)).toBeNull();
+    expect(document.title).toBe('STALE (2) Alarms');
+  });
+
   it('an alarm from control checks: what does not add up comes first, and normal readings say why they are listed', async () => {
     open('failed-check', '/?incident=00000000000000000000006a');
     const [flow, outflow] = await screen.findAllByText(/, expected /);
@@ -318,5 +331,26 @@ describe('panel states', () => {
     await user.keyboard('jjj');
     await user.click(await row(/Boiler: 10 alarms.*Hide/));
     expect(await row(/Boiler: 10 alarms.*Show/)).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('burst while the stream is down: not counted from a list that stands still, but still grouped', async () => {
+    const { client, server } = open('flood');
+    await row(/Boiler: 10 alarms/);
+    const later = { last_frame_ts_ms: NOW + 15 * 60_000 };
+    server.use(
+      http.get('*/plants', () =>
+        HttpResponse.json({ plants: [plant('hai-01', later), plant('hai-02', later)] }),
+      ),
+    );
+    act(() => {
+      client.setQueryData(keys.stream, { kind: 'down', since: NOW, retryAt: NOW + 30_000 });
+    });
+    expect(await screen.findByText('New alarms are not arriving')).toBeVisible();
+    expect(screen.queryByText(/Burst/)).toBeNull();
+    // The plants' clocks go on, past the ten minutes that make a burst.
+    await act(() => client.refetchQueries({ queryKey: keys.plants, exact: true }));
+    expect(await row(/Boiler: 10 alarms/)).toBeVisible();
+    act(() => void client.setQueryData(keys.stream, { kind: 'live' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Boiler: 10 alarms/ })).toBeNull());
   });
 });

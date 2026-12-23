@@ -42,6 +42,12 @@ data/processed/hai/21.03/
 
 Labels never share a file with features, so a model cannot read them by accident.
 
+A split is written to `.<split>.tmp` beside its final place and renamed in once its manifest is written, so a run that
+fails keeps the previous output, and a run that is killed leaves only dot names that the next run clears; if it was
+killed while swapping the two, the next run first puts the previous output back. A run locks each split it writes
+(`.<split>.lock`), so a second run on the same split stops with an error instead of mixing the two outputs.
+A file whose every row is dropped (for example a time format it cannot read) is an error, not an empty split.
+
 ## Test and check
 
 ```bash
@@ -62,9 +68,10 @@ The contract is specified in `contracts/sensor_frame/`; `tests/contract.rs` chec
 ## Performance budget
 
 Target: ≥ 1M rows/s per core, peak RSS ≤ 2× the largest input. Current numbers in
-[`BENCHMARKS.md`](BENCHMARKS.md): train3 (479k rows, gzip) in 1.28 s on 4 cores (~373k rows/s,
-faster than polars at 1.74 s), 291 MiB peak. Per core the parse stage is ~450k rows/s, so **not yet at the
-per-core target**; single-threaded gzip decompression (~0.7 s on train3) is now the floor.
+[`BENCHMARKS.md`](BENCHMARKS.md). On train3 (479k rows, gzip, 4 CPUs) it takes as long as polars (medians of 3.6–4.1 s
+against 3.1–4.2 s on a shared cloud VM), in less than half the memory (359 against 740 MiB peak), and about half as
+long as pandas. The parse stage does ~450k rows/s per core, so **not yet at the per-core target**; single-threaded
+gzip decompression is the floor.
 
 ## Known limits
 
@@ -82,5 +89,7 @@ What is planned: [`docs/ROADMAP.md`](../docs/ROADMAP.md).
   through a spreadsheet, while `hai-test2.csv` is per second. Such a file is restamped from its features by row
   (`restamp_minute_labels`), and only when both files have the same number of rows and every label row's minute is its
   feature row's minute; otherwise ingest refuses.
+- The manifest counts the feature file's issues only, so a label file with a dropped row or a bad cell is refused, with
+  the counts in the error.
 - The download needs Git LFS and can fail on the dataset owner's bandwidth budget. The Kaggle mirror
   `icsdataset/hai-security-dataset` serves the same files (verify them against the LFS pointers' SHA-256).

@@ -15,6 +15,8 @@ type Props = {
   tag: string;
   known: components['schemas']['Tag'] | undefined;
   until: number | null;
+  /** The plant's own time, or null before its first frame. */
+  clock: number | null;
   /** No more readings will come. */
   ended: boolean;
 };
@@ -22,13 +24,12 @@ type Props = {
 const SECONDS = 60;
 
 /** The last minute on screen as numbers, one row per second, newest first. A second without a reading says so. */
-export function Readings({ plant, tag, known, until, ended }: Props) {
+export function Readings({ plant, tag, known, until, clock, ended }: Props) {
   const time = usePlantTime();
   const history = useQuery({
-    ...readingsQuery(plant, tag, until),
+    ...readingsQuery(plant, tag, until, clock, ended),
     // Its rows carry their own times, so the last minute can stay until the next is there.
     placeholderData: (last) => last,
-    ...(ended ? { refetchInterval: false } : {}),
   });
   const { start_ts_ms: start, step_s = 1 } = history.data ?? {};
   const rows = (history.data?.tags[0]?.max ?? [])

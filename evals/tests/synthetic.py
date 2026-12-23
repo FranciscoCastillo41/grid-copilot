@@ -81,3 +81,7 @@ def configs(
 
 def small_grid() -> dict[str, Any]:
     return {"k_steps": 8, "windows": [0, 10], "blend_weights": [0.0, 0.5, 1.0]}
+
+
+def all_committed(_paths: list[Path]) -> None:
+    """Stands in for `check_committed`: synthetic plans and configs live outside git."""

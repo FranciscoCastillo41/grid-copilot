@@ -194,6 +194,14 @@ def test_cnn_fit_and_score_shapes_and_describe() -> None:
     assert info["epochs_run"] == len(det.history) <= 2
 
 
+def test_cnn_scale_comes_from_the_validation_residuals() -> None:
+    det = CNNDetector(cnn_config(), seed=3, n_tags=4)
+    val = normal_data(800, 150, 3, noise=0.5)
+    det.fit([normal_data(0, 300, 1)], [val])
+    assert det.scale is not None
+    np.testing.assert_allclose(det.scale, per_tag_scale([det.residual(val)]))
+
+
 def test_cnn_fit_does_not_cross_segment_edges() -> None:
     """Two short segments yield exactly the windows of each, not windows spanning the join."""
     det = CNNDetector(cnn_config(window=8, train_stride=1), seed=3, n_tags=4)

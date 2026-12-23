@@ -34,16 +34,18 @@ def format_ci(x: dict[str, Any], fmt: str = "{:.2f}") -> str:
 
 def pile_table(pile: dict[str, dict[str, Any]]) -> list[str]:
     lines = [
-        "| Candidate | eTaPR F1 [95% CI] | Events caught | False alarms/day [95% CI] | Median TTD s [95% CI] "
-        "| p90 TTD s | Post-attack FAs | AUROC |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Candidate | eTaPR F1 [95% CI] | Events caught | False alarms/day [95% CI] | Normal time in alarm "
+        "| Median TTD s [95% CI] | p90 TTD s | Post-attack FAs | AUROC |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for name, s in pile.items():
         auroc = "-" if s["auroc"] is None else f"{s['auroc']:.3f}"
+        share = s.get("normal_time_in_alarm")
         p90 = "-" if s["p90_ttd_s"] is None else f"{s['p90_ttd_s']:.0f}"
         lines.append(
             f"| {name} | {format_ci(s['etapr_f1'], '{:.3f}')} | {s['events_caught']}/{s['events']} "
-            f"| {format_ci(s['false_alarms_per_day'])} | {format_ci(s['median_ttd_s'], '{:.0f}')} | {p90} "
+            f"| {format_ci(s['false_alarms_per_day'])} | {'-' if share is None else f'{share:.1%}'} "
+            f"| {format_ci(s['median_ttd_s'], '{:.0f}')} | {p90} "
             f"| {s['post_attack_false_alarms']} | {auroc} |"
         )
     return lines

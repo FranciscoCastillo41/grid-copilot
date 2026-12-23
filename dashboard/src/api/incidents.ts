@@ -63,11 +63,14 @@ export const activeIncidentsQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
-/** One incident with its full history. */
+/**
+ * One incident with its full history. Not called off when its pane closes: the stream may be waiting for the same
+ * answer, and would take the cancellation for a lost connection.
+ */
 export const incidentQuery = (id: string) =>
   queryOptions({
     queryKey: keys.incident(id),
-    queryFn: ({ signal }) => request(`/incidents/${id}`, incidentSchema, { signal }),
+    queryFn: () => request(`/incidents/${id}`, incidentSchema),
     staleTime: Number.POSITIVE_INFINITY,
   });
 

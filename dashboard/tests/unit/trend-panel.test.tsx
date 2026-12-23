@@ -143,6 +143,6 @@ describe('an alarm that goes on', () => {
 
   it('asks as one question before and after it clears, so a failure then cannot blank it', () => {
     const cleared = { ...alarm, end_ts_ms: NOW };
-    expect(historyQuery(cleared).queryKey).toEqual(historyQuery(alarm).queryKey);
+    expect(historyQuery(cleared, null).queryKey).toEqual(historyQuery(alarm, null).queryKey);
   });
 });

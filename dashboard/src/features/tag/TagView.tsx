@@ -92,7 +92,7 @@ export function TagView(props: Props) {
             now={silence || ended ? null : clock}
             onSelect={props.onSelect}
           />
-          <Readings plant={plant} tag={tag} known={known} until={window.until} ended={ended} />
+          <Readings plant={plant} tag={tag} known={known} until={window.until} clock={clock} ended={ended} />
         </div>
       </>
     );
