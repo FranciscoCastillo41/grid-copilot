@@ -274,7 +274,7 @@ class _Run:
             incident_id=alert["incident_id"],
             trace_id=trace_id,
             plant=alert["plant"],
-            tool_calls=_tool_calls(self.tb.results),
+            tool_calls=_tool_calls(self.tb),
             generator=Generator(
                 kind="llm",
                 copilot_version=COPILOT_VERSION,
@@ -348,13 +348,16 @@ def _trace_id(tb: Toolbox) -> str | None:
     return None
 
 
-def _tool_calls(results: list[ToolResult]) -> list[ToolCall]:
-    """The calls as published. A failed call may have failed on its arguments, which a model chose: they are
-    left out here and kept in the run log."""
-    return [
-        ToolCall(id=r.id, tool=r.tool, args=r.args if r.ok else {}, ok=r.ok)  # pyright: ignore[reportArgumentType]
-        for r in results
-    ]
+def _tool_calls(tb: Toolbox) -> list[ToolCall]:
+    """The calls as published. A model chose the arguments, so a failed call's are left out, and of the tags
+    asked for only those the plant has are named. The run log keeps them all."""
+    calls: list[ToolCall] = []
+    for r in tb.results:
+        args = r.args if r.ok else {}
+        if "tags" in args:
+            args = {**args, "tags": list[JsonValue](tb.plant_tags(args))}
+        calls.append(ToolCall(id=r.id, tool=r.tool, args=args, ok=r.ok))  # pyright: ignore[reportArgumentType]
+    return calls
 
 
 def _schema_problems(e: ValidationError) -> list[str]:
@@ -429,7 +432,7 @@ def fallback(
             "incident_id": alert["incident_id"],
             "trace_id": trace_id,
             "plant": alert["plant"],
-            "tool_calls": [c.model_dump() for c in _tool_calls(tb.results)],
+            "tool_calls": [c.model_dump() for c in _tool_calls(tb)],
             "generator": {
                 "kind": "fallback",
                 "copilot_version": COPILOT_VERSION,

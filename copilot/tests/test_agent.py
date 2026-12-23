@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from grid_copilot.agent import TAMPER_CHECK
 from grid_copilot.config import Budget
@@ -162,6 +162,27 @@ def test_rejected_model_text_is_never_published(make_copilot: MakeCopilot) -> No
     assert rec.tool_calls[-1].args == {"tags": [order]}
 
 
+@pytest.mark.parametrize("tool", ["get_tag_metadata", "get_similar_incidents"])
+def test_only_tags_the_plant_has_are_published(make_copilot: MakeCopilot, tool: str) -> None:
+    asked = ["P1_FT03", "OPEN_VALVE_FCV03_NOW", "P1_LIT01"]
+    plan = {
+        "calls": [
+            {"tool": tool, "tags": asked, "process": "none"},
+            {"tool": tool, "tags": asked[1:2], "process": "none"},
+        ]
+    }
+    alert_only = draft(evidence=[{"claim": "P1_FT03 read 412.5.", "sources": ["T1"]}])
+    cp, _ = make_copilot(investigator=[json.dumps(plan)], explainer=[alert_only])
+    rec = cp.explain(INCIDENT)
+    exp = valid(rec.explanation)
+    assert rec.outcome == "explained", rec.fallback_reason
+    assert exp["tool_calls"][2:] == [
+        {"id": "T3", "tool": tool, "args": {"tags": ["P1_FT03", "P1_LIT01"]}, "ok": True},
+        {"id": "T4", "tool": tool, "args": {}, "ok": False},
+    ]
+    assert rec.tool_calls[2].args == {"tags": asked}  # the run log keeps what was asked
+
+
 def test_the_prompts_state_every_length_limit() -> None:
     """The wire schema drops length limits, so a model only knows them from its prompt."""
 
@@ -185,7 +206,11 @@ def test_the_prompts_state_every_length_limit() -> None:
     assert f"up to {limit(Draft, 'tags')} tag" in lines["processes and tags"]
     assert f"up to {limit(Draft, 'evidence')} " in lines["evidence"]
     assert f"up to {limit(Draft, 'checks')} " in lines["checks"]
-    assert "200 characters" in lines["checks"]
+    contract = SCHEMA["properties"]["checks"]["items"]["maxLength"]
+    assert f"{contract} characters" in lines["checks"]
+    Draft.model_validate_json(draft(checks=["C" * contract]))
+    with pytest.raises(ValidationError, match="each check"):
+        Draft.model_validate_json(draft(checks=["C" * (contract + 1)]))
 
 
 def test_the_deadline_ends_in_the_fallback(make_copilot: MakeCopilot) -> None:

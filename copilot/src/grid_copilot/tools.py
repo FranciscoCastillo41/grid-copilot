@@ -186,6 +186,21 @@ class Toolbox:
         self.results.append(res)
         return res
 
+    def plant_tags(self, args: Mapping[str, JsonValue]) -> list[str]:
+        """The tags a call asks for that the plant has: in its tag dictionary or in the alert. A model may ask
+        for any name it likes, so only these are used and published."""
+        wanted = _tag_args(args)
+        evidence: dict[str, Any] = latest_evidence_event(self.incident())["evidence"]
+        rows: list[dict[str, Any]] = [*evidence["top_tags"], *(evidence.get("checks") or [])]
+        in_alert: set[str] = {t["tag"] for t in rows}
+        if self.tag_cache is None and not in_alert.issuperset(wanted):
+            self.tag_cache = self.reader.tags(self.incident()["plant"])
+        known = in_alert | {t["tag"] for t in self.tag_cache or []}
+        tags = [t for t in wanted if t in known]
+        if not tags:
+            raise ToolError("the plant has none of these tags")
+        return tags
+
     def incident(self) -> dict[str, Any]:
         if self.loaded_incident is None:
             raise ToolError("get_alert must run first")
@@ -201,7 +216,7 @@ def _str_list(args: Mapping[str, JsonValue], key: str) -> list[str]:
 
 def _tag_args(args: Mapping[str, JsonValue]) -> list[str]:
     """The distinct tag names asked for, at most MAX_TAGS_PER_CALL. Every name is checked, also those past the
-    cap: a successful call's arguments are published with the explanation."""
+    cap: a list that holds anything but tag names is not trusted in part."""
     wanted = list(dict.fromkeys(_str_list(args, "tags")))
     if not wanted or not all(TAG_NAME.fullmatch(t) for t in wanted):
         raise ToolError("tags must be 1 to 8 tag names")
@@ -280,19 +295,19 @@ def get_plant_status(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
 
 def get_tag_metadata(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
     """What each tag measures: description, unit, range, process and normal band."""
-    wanted = _tag_args(args)
+    tags = tb.plant_tags(args)
     if tb.tag_cache is None:
         tb.tag_cache = tb.reader.tags(tb.incident()["plant"])
     by_name = {t["tag"]: t for t in tb.tag_cache}
     keys = ("tag", "description", "unit", "range", "process", "normal_mean", "normal_std")
     # Unknown names are counted, not echoed: a name the model asked for must never become "evidence".
-    rows = [{k: by_name[t].get(k) for k in keys} for t in wanted if t in by_name]
-    return {"tags": rows, "unknown_tags": len(wanted) - len(rows)}
+    rows = [{k: by_name[t].get(k) for k in keys} for t in tags if t in by_name]
+    return {"tags": rows, "unknown_tags": len(_tag_args(args)) - len(rows)}
 
 
 def get_similar_incidents(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
     """Earlier incidents on this plant that share a top tag, with the operator's verdict. Past only."""
-    tags = set(_tag_args(args))
+    tags = set(tb.plant_tags(args))
     inc = tb.incident()
     rows = tb.reader.incidents(inc["plant"], opened_until_ms=inc["start_ts_ms"], limit=50)
     keys = ("id", "start", "duration_s", "peak_over_line", "top_tags", "verdict", "status")
