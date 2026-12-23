@@ -26,7 +26,7 @@ export const tagsQuery = (plant: string) =>
     staleTime: Number.POSITIVE_INFINITY,
   });
 
-/** How often a trend that is still growing asks again. */
+/** How often a trend that is still growing asks again, at most. */
 const TREND_POLL_MS = 2_000;
 /** The most steps one answer may hold: finer than a screen is wide. */
 const MAX_POINTS = 2_000;
@@ -51,8 +51,9 @@ async function readHistory(
 }
 
 /**
- * Asks again until everything up to `to` is there; forever when it is null and the plant still sends. No faster than
- * the answer's own steps: before the next one ends there is nothing new to draw.
+ * Asks again until everything up to `to` is there; forever when it is null and the plant still sends. Less often when
+ * the answer's steps are long: the service fills the last one up to the newest second, but that moves the drawing by
+ * less than a step. Never less often than plant status, or the trend would fall behind what counts as live.
  */
 export const untilComplete =
   (to: number | null, endedAt: number | null) =>
@@ -61,7 +62,7 @@ export const untilComplete =
     if (error && !data) return false;
     const last = endedAt === null ? to : Math.min(to ?? endedAt, endedAt);
     if (last !== null && (data?.newest_ts_ms ?? 0) >= last) return false;
-    return Math.max(TREND_POLL_MS, (data?.step_s ?? 0) * 1000);
+    return Math.min(PLANTS_POLL_MS, Math.max(TREND_POLL_MS, (data?.step_s ?? 0) * 1000));
   };
 
 /** What the score and an alarm's top tags read around it. */

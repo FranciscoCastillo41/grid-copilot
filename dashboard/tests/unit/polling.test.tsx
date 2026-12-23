@@ -8,7 +8,8 @@ import { open } from './openConsole';
 describe('how soon readings are asked for again', () => {
   it.each([
     { what: 'live', to: null, endedAt: null, newest: NOW, step_s: 1, next: 2_000 },
-    { what: 'live, in long steps', to: null, endedAt: null, newest: NOW, step_s: 15, next: 15_000 },
+    { what: 'live, in steps of 4 s', to: null, endedAt: null, newest: NOW, step_s: 4, next: 4_000 },
+    { what: 'live, in long steps', to: null, endedAt: null, newest: NOW, step_s: 15, next: 5_000 },
     { what: 'a time that is over', to: NOW, endedAt: null, newest: NOW, step_s: 1, next: false },
     { what: 'its last second missing', to: NOW, endedAt: null, newest: NOW - 1, step_s: 1, next: 2_000 },
     { what: 'the plant ended first', to: NOW + 9, endedAt: NOW, newest: NOW, step_s: 1, next: false },
