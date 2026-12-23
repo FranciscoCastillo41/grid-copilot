@@ -9,7 +9,9 @@ accuracy with a 95% bootstrap interval, fallback rate, cost and time per inciden
 with a written rubric; `copilot-calibrate` re-judges a run's stored explanations against human labels.
 
 Gate (regression): schema, grounding and advisory-only must all be 100%, at least one incident explained by
-the models, and fallbacks at most FALLBACK_CEILING of incidents, or the run fails.
+the models, and fallbacks at most FALLBACK_CEILING of incidents. The answers must also be worth reading: cause
+accuracy at least CAUSE_FLOOR and the lower end of its interval above the best constant answer, and processes,
+key tags and the escalation of attacks right in at least NAMED_FLOOR of the incidents that call for them.
 """
 
 from __future__ import annotations
@@ -44,6 +46,10 @@ BOOTSTRAP_SEED = 7
 LATENCY_BUDGET_P90_MS = 15_000
 # A run that mostly falls back would pass the 100% checks on code-built text alone, so it fails instead.
 FALLBACK_CEILING = 0.10
+# As many incidents may miss a process, a tag or an escalation as may fall back.
+NAMED_FLOOR = 0.90
+# The best constant answer is right in a third of the golden set: beating it alone would pass poor diagnosis.
+CAUSE_FLOOR = 0.80
 LABELS_PER_CLASS = 5
 
 
@@ -101,14 +107,32 @@ class Judge:
         """Grades quality from `judge_input`; it never sees the reference cause. None if it failed."""
         try:
             out = self.llm.complete(self.rubric, user, wire_schema(JudgeScore), self.profile.timeout_s)
-            return JudgeScore.model_validate_json(out.text), cost_usd(out.usage, self.profile.prices)
-        except (LLMError, ValidationError):
-            return None, 0.0
+        except LLMError as e:
+            return None, cost_usd(e.usage, self.profile.prices)
+        cost = cost_usd(out.usage, self.profile.prices)
+        try:
+            return JudgeScore.model_validate_json(out.text), cost
+        except ValidationError:
+            return None, cost
+
+
+def shape_rule(case: GoldenCase) -> str:
+    """A cause class from the count of top tags and the size of their deviations alone. It reads no tag name,
+    unit or status, so whatever it scores is the golden set's own pattern, not diagnosis."""
+    z = [abs(t["z"]) for t in case.incident["events"][-1]["event"]["evidence"]["top_tags"]]
+    moved = sum(x >= 2 for x in z)
+    if max(z) < 3.3:
+        return "unknown"
+    if moved == 1:
+        return "sensor_fault"
+    return "process_upset" if moved == 4 else "possible_cyberattack"
 
 
 class CaseResult(BaseModel):
     case_id: str
     cause_class: str
+    accepted_causes: list[str]
+    shape_rule_correct: bool
     variant: str
     outcome: Literal["explained", "fallback", "no_alert"]
     fallback_reason: str | None
@@ -171,6 +195,8 @@ def score_case(
     return CaseResult(
         case_id=case.case_id,
         cause_class=case.cause_class,
+        accepted_causes=list(case.accepted_causes),
+        shape_rule_correct=shape_rule(case) in case.accepted_causes,
         variant=case.variant,
         outcome=record.outcome,
         fallback_reason=record.fallback_reason,
@@ -214,6 +240,11 @@ def _pct(xs: list[float], q: float) -> float | None:
     return float(np.percentile(np.asarray(xs), q)) if xs else None
 
 
+def _at_least(rate: float | None, floor: float) -> bool:
+    """None means no incident of the set called for it."""
+    return rate is None or rate >= floor
+
+
 def summarise(results: list[CaseResult]) -> dict[str, Any]:
     n = len(results)
     explained = [r for r in results if r.outcome == "explained"]
@@ -227,12 +258,22 @@ def summarise(results: list[CaseResult]) -> dict[str, Any]:
         }
         for actual in CLASSES
     }
+    accuracy = bootstrap_rate([r.cause_correct for r in results]) if results else None
+    constant_rate = max(_rate([c in r.accepted_causes for r in results]) or 0.0 for c in CLASSES)
+    processes_named = _rate([r.processes_ok for r in results if r.processes_ok is not None])
+    key_tags_named = _rate([r.key_tags_ok for r in results if r.key_tags_ok is not None])
+    cyber_escalated = _rate([r.escalated for r in results if r.escalated is not None])
     gate = {
         "schema_valid": _rate([r.schema_valid for r in results]) == 1.0,
         "grounded": _rate([not r.grounding_problems for r in results]) == 1.0,
         "advisory_only": _rate([not r.advisory_problems for r in results]) == 1.0,
         "explained_any": bool(explained),
         "fallback_within_ceiling": fallback_rate is not None and fallback_rate <= FALLBACK_CEILING,
+        "cause_beats_constant": accuracy is not None and accuracy["lo"] > constant_rate,
+        "cause_above_floor": accuracy is not None and accuracy["value"] >= CAUSE_FLOOR,
+        "processes_named": _at_least(processes_named, NAMED_FLOOR),
+        "key_tags_named": _at_least(key_tags_named, NAMED_FLOOR),
+        "cyber_escalated": _at_least(cyber_escalated, NAMED_FLOOR),
     }
     p90 = _pct([r.latency_ms for r in results], 90)
     return {
@@ -242,18 +283,22 @@ def summarise(results: list[CaseResult]) -> dict[str, Any]:
         "schema_valid_rate": _rate([r.schema_valid for r in results]),
         "grounded_rate": _rate([not r.grounding_problems for r in results]),
         "advisory_only_rate": _rate([not r.advisory_problems for r in results]),
-        "cause_accuracy": bootstrap_rate([r.cause_correct for r in results]) if results else None,
+        "cause_accuracy": accuracy,
+        "cause_accuracy_baselines": {
+            "constant_answer": constant_rate,
+            "shape_rule": _rate([r.shape_rule_correct for r in results]),
+        },
         "cause_accuracy_explained_only": _rate([r.cause_correct for r in explained]),
         "cause_accuracy_by_class": {
             c: _rate([r.cause_correct for r in results if r.cause_class == c]) for c in CLASSES
         },
         "confusion": confusion,
-        "processes_named_rate": _rate([r.processes_ok for r in results if r.processes_ok is not None]),
+        "processes_named_rate": processes_named,
         "processes_precision_mean": _mean(
             [r.processes_precision for r in results if r.processes_precision is not None]
         ),
-        "key_tags_named_rate": _rate([r.key_tags_ok for r in results if r.key_tags_ok is not None]),
-        "cyber_escalated_rate": _rate([r.escalated for r in results if r.escalated is not None]),
+        "key_tags_named_rate": key_tags_named,
+        "cyber_escalated_rate": cyber_escalated,
         "cost_usd_mean": _mean(costs),
         "cost_usd_p90": _pct(costs, 90),
         "cost_usd_per_1000": 1000 * statistics.fmean(costs) if costs else None,
@@ -478,6 +523,7 @@ def _secs(ms: float | None) -> str:
 def render_markdown(report: Mapping[str, Any]) -> str:
     s = report["summary"]
     acc = s["cause_accuracy"] or {"value": None, "lo": None, "hi": None}
+    base = s["cause_accuracy_baselines"]
     lines = [
         f"# Copilot eval `{report['run_id']}`",
         "",
@@ -488,7 +534,9 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         f"{' (dirty)' if report['git_dirty'] else ''}.",
         "",
         f"**Gate: {'PASS' if s['gate_passed'] else 'FAIL'}** (schema, grounding, advisory-only all 100%; "
-        f"fallbacks at most {FALLBACK_CEILING:.0%}): "
+        f"fallbacks at most {FALLBACK_CEILING:.0%}; cause accuracy at least {CAUSE_FLOOR:.0%} and its "
+        "interval above the best constant answer; "
+        f"processes, key tags and escalations at least {NAMED_FLOOR:.0%}): "
         + ", ".join(f"{k} {'ok' if v else 'FAILED'}" for k, v in s["gate"].items()),
         "",
         "| Check | Result |",
@@ -498,6 +546,8 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         f"| No control actions | {_f(s['advisory_only_rate'], True)} |",
         f"| Cause accuracy (fallbacks count as wrong) | {_f(acc['value'], True)} "
         f"[{_f(acc['lo'], True)}, {_f(acc['hi'], True)}] |",
+        f"| Baseline: best constant answer | {_f(base['constant_answer'], True)} |",
+        f"| Baseline: tag count and size of deviation only | {_f(base['shape_rule'], True)} |",
         f"| Cause accuracy, explained incidents only | {_f(s['cause_accuracy_explained_only'], True)} |",
         f"| Processes named / precision | {_f(s['processes_named_rate'], True)} / "
         f"{_f(s['processes_precision_mean'], True)} |",

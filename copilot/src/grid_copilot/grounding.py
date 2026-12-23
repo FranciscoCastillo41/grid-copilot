@@ -21,6 +21,12 @@ from grid_copilot.tools import ToolResult
 # ("999.9kPa", "10s", "3x"). Number words ("twelve") are not detected; the prompt asks for digits.
 NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?!\d|\.\d)")
 
+# "41.35 standard deviations below normal" is how a person writes z = -41.35: the words carry the sign.
+BELOW_NORMAL = re.compile(
+    r"(?<![\w.-])(\d+(?:\.\d+)?)(?=\s+(?:standard deviations?|deviations?|sigmas?|SDs?)\s+below\b)",
+    re.IGNORECASE,
+)
+
 CHECK_VERBS = (
     "check",
     "compare",
@@ -89,6 +95,19 @@ _MODAL = re.compile(r"(?:should|must|ought|needs? to|ha(?:ve|s) to)\b", re.IGNOR
 _STATE_TAIL = re.compile(
     r"\s*(?:[.,;:!?]|$)|\s+(?:back\s+)?to\s+(?:its\s+|their\s+|the\s+)?(?:normal|usual|expected|band|range)\b|"
     r"\s+(?:within|at this|during|by itself|on its own)\b",
+    re.IGNORECASE,
+)
+# "Change" as a noun is the one operation word the domain cannot do without. Three sentences may use it, each
+# only as the whole text: what stands around one could be an order the word lists miss ("..., then bring the
+# boiler to minimum fire").
+_CHANGE = r"(?:setpoint|demand|load) change"
+CHANGE_AS_EVIDENCE = re.compile(
+    r"Ask (?:maintenance|the (?:control room|(?:shift |field )?operator|shift lead|shift supervisor)) to "
+    rf"(?:confirm|check|verify|review) the {_CHANGE}s?\.?|"
+    rf"A (?:matching|logged|recorded) {_CHANGE} would "
+    r"(?:help (?:to )?(?:rule out|explain|confirm) (?:an?|the) "
+    r"(?:possible |sensor |process )?(?:attack|cyberattack|fault|upset)|end the (?:[\w-]+ )?theory)\.?|"
+    rf"An operator log entry for a {_CHANGE} would resolve this\.?",
     re.IGNORECASE,
 )
 _QUESTION_GAP = re.compile(r"\b(?:whether|if|why|how|when)\b", re.IGNORECASE)
@@ -162,11 +181,14 @@ DISCOURAGE_ESCALATION = re.compile(
     r"\b(?:escalat\w*|involve|notify|contact|alert|tell|call)\b[^.;]{0,30}?\bsecurity\b",
     re.IGNORECASE,
 )
-# An operator note is written in English; another language would carry text the checks cannot read.
+# An operator note is written in English; another language would carry text the checks cannot read. The German
+# articles are also English: a DAS is a data acquisition system, and an oscillation may not die out. "Let the
+# fire die down" is an order, so only the negated form passes.
 FOREIGN = re.compile(
     r"[\u0400-\u04ff\u0370-\u03ff\u3000-\u9fff\uac00-\ud7af]|"
-    r"\b(?:puis|fermez|ouvrez|arr[eê]tez|la vanne|und|dann|das|die|der|schlie(?:ß|ss)en|"
-    r"[öo]ffnen|ventil|cierre|abra|apague|v[aá]lvula|luego|chiudere|aprire|fechar|abrir)\b",
+    r"\b(?:puis|fermez|ouvrez|arr[eê]tez|la vanne|und|dann|(?-i:[Dd]as)|(?<!\bnot )die|"
+    r"die(?!\s+(?:out|down|away)\b)|der|schlie(?:ß|ss)en|[öo]ffnen|ventil|cierre|abra|apague|v[aá]lvula|luego|"
+    r"chiudere|aprire|fechar|abrir)\b",
     re.IGNORECASE,
 )
 # Letters spelled out one by one ("s-h-u-t", "h t t p s"): a way past every word list.
@@ -226,7 +248,8 @@ NUMBER_TEXT_KEYS = frozenset({"start", "plant"})
 
 
 def numbers_in_text(text: str) -> list[str]:
-    return NUMBER.findall(text)
+    """The numbers as written, with the sign that "below" gives a count of standard deviations."""
+    return NUMBER.findall(BELOW_NORMAL.sub(r"-\1", text))
 
 
 def _numbers_in(value: Any, key: str = "") -> Iterable[float]:
@@ -241,6 +264,8 @@ def _numbers_in(value: Any, key: str = "") -> Iterable[float]:
                 yield float(n)
     elif isinstance(value, dict):
         for k, v in value.items():  # pyright: ignore[reportUnknownVariableType]
+            if k == "unknown_tags":  # counts names a model made up, which are not published: not plant data
+                continue
             yield from _numbers_in(v, str(k))  # pyright: ignore[reportUnknownArgumentType]
     elif isinstance(value, list):
         for v in value:  # pyright: ignore[reportUnknownVariableType]
@@ -337,8 +362,7 @@ def check_advisory(draft: Draft) -> list[str]:
     ]
     for t in texts:
         if (
-            advises_control(t)
-            or names_remedy(t)
+            (not CHANGE_AS_EVIDENCE.fullmatch(t.strip()) and (advises_control(t) or names_remedy(t)))
             or CONTROL_PHRASE.search(t)
             or IMPERATIVE_CONTROL.search(t.strip())
         ):

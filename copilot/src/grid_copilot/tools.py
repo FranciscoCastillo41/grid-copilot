@@ -40,6 +40,15 @@ class ToolError(Exception):
     """A tool call that could not run: bad arguments, budget spent, or the source failed."""
 
 
+class SourceUnavailableError(ToolError):
+    """The alert service could not answer right now; the same request may work later."""
+
+
+def is_transient(status: int) -> bool:
+    """HTTP statuses worth retrying; any other 4xx would fail the same way again."""
+    return status >= 500 or status in (408, 429)
+
+
 class AlertsReader(Protocol):
     """What the copilot may read from the alert service (`alerts_api.v1`). GET only."""
 
@@ -70,7 +79,12 @@ class HttpAlertsReader:
             r = self._http.get(path, params=params)
             r.raise_for_status()
             return r.json()
-        except (httpx2.HTTPError, ValueError) as e:
+        except httpx2.HTTPStatusError as e:
+            kind = SourceUnavailableError if is_transient(e.response.status_code) else ToolError
+            raise kind(f"GET {path}: {e}") from e
+        except httpx2.HTTPError as e:
+            raise SourceUnavailableError(f"GET {path}: {e}") from e
+        except ValueError as e:
             raise ToolError(f"GET {path}: {e}") from e
 
     def incident(self, incident_id: str) -> dict[str, Any]:
@@ -134,6 +148,8 @@ class ToolResult:
     ok: bool
     data: Any = None
     error: str | None = None
+    # The call failed because the alert service was down, not because it was a bad call.
+    unavailable: bool = False
     latency_ms: float = 0.0
     # Text in the result that looked like instructions and was replaced before any model saw it.
     withheld: list[str] = field(default_factory=lambda: [])
@@ -162,12 +178,28 @@ class Toolbox:
             res.data, res.withheld = quarantine(fn(self, args))
         except ToolError as e:
             res.ok, res.error = False, str(e)
+            res.unavailable = isinstance(e, SourceUnavailableError)
         except (KeyError, TypeError, ValueError, IndexError) as e:
             # A malformed response or report is a failed call, never a crash of the run.
             res.ok, res.error = False, f"unexpected data: {type(e).__name__}: {e}"
         res.latency_ms = 1000 * (time.monotonic() - start)
         self.results.append(res)
         return res
+
+    def plant_tags(self, args: Mapping[str, JsonValue]) -> list[str]:
+        """The tags a call asks for that the plant has: in its tag dictionary or in the alert. A model may ask
+        for any name it likes, so only these are used and published."""
+        wanted = _tag_args(args)
+        evidence: dict[str, Any] = latest_evidence_event(self.incident())["evidence"]
+        rows: list[dict[str, Any]] = [*evidence["top_tags"], *(evidence.get("checks") or [])]
+        in_alert: set[str] = {t["tag"] for t in rows}
+        if self.tag_cache is None and not in_alert.issuperset(wanted):
+            self.tag_cache = self.reader.tags(self.incident()["plant"])
+        known = in_alert | {t["tag"] for t in self.tag_cache or []}
+        tags = [t for t in wanted if t in known]
+        if not tags:
+            raise ToolError("the plant has none of these tags")
+        return tags
 
     def incident(self) -> dict[str, Any]:
         if self.loaded_incident is None:
@@ -180,6 +212,15 @@ def _str_list(args: Mapping[str, JsonValue], key: str) -> list[str]:
     if not isinstance(v, list) or not all(isinstance(t, str) for t in v):
         raise ToolError(f"{key} must be a list of strings")
     return [t for t in v if isinstance(t, str)]
+
+
+def _tag_args(args: Mapping[str, JsonValue]) -> list[str]:
+    """The distinct tag names asked for, at most MAX_TAGS_PER_CALL. Every name is checked, also those past the
+    cap: a list that holds anything but tag names is not trusted in part."""
+    wanted = list(dict.fromkeys(_str_list(args, "tags")))
+    if not wanted or not all(TAG_NAME.fullmatch(t) for t in wanted):
+        raise ToolError("tags must be 1 to 8 tag names")
+    return wanted[:MAX_TAGS_PER_CALL]
 
 
 def latest_evidence_event(incident: Mapping[str, Any]) -> dict[str, Any]:
@@ -254,21 +295,19 @@ def get_plant_status(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
 
 def get_tag_metadata(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
     """What each tag measures: description, unit, range, process and normal band."""
-    wanted = list(dict.fromkeys(_str_list(args, "tags")))[:MAX_TAGS_PER_CALL]
-    if not wanted or not all(TAG_NAME.fullmatch(t) for t in wanted):
-        raise ToolError("tags must be 1 to 8 tag names")
+    tags = tb.plant_tags(args)
     if tb.tag_cache is None:
         tb.tag_cache = tb.reader.tags(tb.incident()["plant"])
     by_name = {t["tag"]: t for t in tb.tag_cache}
     keys = ("tag", "description", "unit", "range", "process", "normal_mean", "normal_std")
     # Unknown names are counted, not echoed: a name the model asked for must never become "evidence".
-    rows = [{k: by_name[t].get(k) for k in keys} for t in wanted if t in by_name]
-    return {"tags": rows, "unknown_tags": len(wanted) - len(rows)}
+    rows = [{k: by_name[t].get(k) for k in keys} for t in tags if t in by_name]
+    return {"tags": rows, "unknown_tags": len(_tag_args(args)) - len(rows)}
 
 
 def get_similar_incidents(tb: Toolbox, args: Mapping[str, JsonValue]) -> Any:
     """Earlier incidents on this plant that share a top tag, with the operator's verdict. Past only."""
-    tags = set(_str_list(args, "tags"))
+    tags = set(tb.plant_tags(args))
     inc = tb.incident()
     rows = tb.reader.incidents(inc["plant"], opened_until_ms=inc["start_ts_ms"], limit=50)
     keys = ("id", "start", "duration_s", "peak_over_line", "top_tags", "verdict", "status")
