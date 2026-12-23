@@ -45,7 +45,7 @@ Consumes `alerts_api.v1` and `alert.v1`. Types are generated (`just gen`); every
 | | Budget | Measured (mock data, cloud container, 2026-12-21; † 2026-12-22) |
 |---|---|---|
 | Initial JS, gzip | 250 KB | 204 KB † |
-| Initial JS of the public replay, gzip, its recording not counted | 370 KB | 347 KB † |
+| Initial JS of the public replay, gzip, its recording not counted | 365 KB | 348 KB † |
 | First paint of the public replay, CPU slowed 4×, 10 and 1.6 Mbps | | 0.3 s and 0.5 s † |
 | Public replay usable, same conditions | | 2.2 s and 5.1 s † |
 | Largest paint, CPU slowed 4× | 1.5 s | 0.6 s |

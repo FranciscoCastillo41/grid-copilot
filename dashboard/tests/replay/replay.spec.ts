@@ -85,6 +85,19 @@ test('a recording that cannot be downloaded says so, and Retry brings it', async
   await expect(page.getByText('attack 1 of 12')).toBeVisible();
 });
 
+test('a console that cannot be downloaded says so before anything plays, and Retry brings it', async ({
+  page,
+}) => {
+  let blocked = true;
+  await page.route(/main-.*\.js$/, (route) => (blocked ? route.abort() : route.continue()));
+  await page.goto('./');
+  await expect(page.getByRole('alert')).toContainText('The console could not be downloaded');
+  await expect(page.getByRole('region', { name: 'Replay' })).toHaveCount(0);
+  blocked = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('attack 1 of 12')).toBeVisible();
+});
+
 test('a visitor opens a sensor from the alarm and looks at it on its own', async ({ page }) => {
   await openAtFirstAlarm(page);
   await page.getByRole('button', { name: /P1_PCV01D/ }).click();

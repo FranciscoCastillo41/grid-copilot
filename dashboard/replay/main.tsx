@@ -23,6 +23,11 @@ async function start(): Promise<void> {
     return (await getResponse(player.handlers, request)) ?? network(request);
   };
 
+  // Before the bar: without the console there is nothing to replay.
+  await import('@/app/main').catch((cause: unknown) => {
+    throw new Error('The console could not be downloaded', { cause });
+  });
+
   const bar = document.createElement('div');
   bar.className = 'replay-bar';
   document.body.prepend(bar);
@@ -31,7 +36,6 @@ async function start(): Promise<void> {
       <ReplayBar player={player} />
     </StrictMode>,
   );
-  await import('@/app/main');
 }
 
 start().catch((error: unknown) => {

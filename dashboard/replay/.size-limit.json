@@ -3,6 +3,6 @@
     "name": "Replay, initial JS",
     "path": ["../dist-replay/grid-copilot/assets/index-*.js", "../dist-replay/grid-copilot/assets/main-*.js"],
     "gzip": true,
-    "limit": "370 kB"
+    "limit": "365 kB"
   }
 ]
