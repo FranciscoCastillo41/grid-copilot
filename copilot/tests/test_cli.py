@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -123,6 +123,14 @@ class StopWatching(BaseException):
 
 OTHER = "f" * 24  # an incident the service does not know
 STREAM, INCIDENT_PATH, POST = "/stream", f"/incidents/{INCIDENT}", f"/incidents/{INCIDENT}/explanations"
+OTHER_PATH, PLANTS = f"/incidents/{OTHER}", "/plants"
+
+
+@dataclass
+class Clock:
+    """The time `watch` sees: it moves only while `watch` waits and with the keep-alives."""
+
+    now: float = 0.0
 
 
 @dataclass
@@ -132,12 +140,18 @@ class Service:
 
     log: list[tuple[int, str, str]] = field(default_factory=list[tuple[int, str, str]])
     down: dict[str, list[int]] = field(default_factory=dict[str, list[int]])
+    broken: set[str] = field(default_factory=set[str])  # paths that answer 500 for ever
+    keep_alives: int = 0  # sent after the log, one every 15 s, before the stream closes
+    clock: Clock | None = None
+    raw: str = ""  # sent as it is before the log
     incident_seq: int | None = None  # the newest event the incident holds when read; None: the log's last
     requests: list[httpx2.Request] = field(default_factory=list[httpx2.Request])
 
     def __call__(self, req: httpx2.Request) -> httpx2.Response:
         self.requests.append(req)
         path = req.url.path
+        if path in self.broken:
+            return httpx2.Response(500)
         if self.down.get(path):
             status = self.down[path].pop(0)
             if status == 0:
@@ -146,9 +160,8 @@ class Service:
         if path == STREAM:
             after = int(req.headers["last-event-id"])
             events = [(s, {"kind": k, "incident_id": i}) for s, k, i in self.log if s > after]
-            return httpx2.Response(
-                200, text="".join(f"id: {s}\ndata: {json.dumps(e)}\n\n" for s, e in events)
-            )
+            sent = "".join(f"id: {s}\ndata: {json.dumps(e)}\n\n" for s, e in events)
+            return httpx2.Response(200, content=self._stream((self.raw + sent).encode()))
         if path == POST:
             return httpx2.Response(201, json={})
         bodies: dict[str, object] = {
@@ -161,6 +174,13 @@ class Service:
             },
         }
         return httpx2.Response(200, json=bodies[path]) if path in bodies else httpx2.Response(404)
+
+    def _stream(self, events: bytes) -> Iterator[bytes]:
+        yield events
+        for _ in range(self.keep_alives):
+            if self.clock is not None:
+                self.clock.now += 15
+            yield b": keep-alive\n\n"
 
     def to(self, path: str) -> list[httpx2.Request]:
         return [r for r in self.requests if r.url.path == path]
@@ -178,13 +198,21 @@ Watch = Callable[..., Watched]
 
 
 @pytest.fixture
-def watch(make_copilot: MakeCopilot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Watch:
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    fake = Clock()
+    monkeypatch.setattr(cli.time, "monotonic", lambda: fake.now)
+    return fake
+
+
+@pytest.fixture
+def watch(make_copilot: MakeCopilot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, clock: Clock) -> Watch:
     def run(service: Service, waits_allowed: int = 1, args: tuple[str, ...] = ("--after", "0")) -> Watched:
         """`copilot watch` against the service, stopped at its nth wait. The scripted models hold one
         explanation, so a second paid run would show as a fallback."""
         waits: list[float] = []
 
         def sleep(seconds: float) -> None:
+            clock.now += seconds
             waits.append(seconds)
             if len(waits) == waits_allowed:
                 raise StopWatching
@@ -229,8 +257,11 @@ def test_watch_explains_publishes_and_saves_its_place(watch: Watch) -> None:
 
 @pytest.mark.parametrize("failure", [0, 503])
 def test_an_alarm_waits_for_a_service_that_is_down(watch: Watch, failure: int) -> None:
-    service = Service(log=[(1, "opened", INCIDENT)], down={INCIDENT_PATH: [failure] * 3})
-    stopped = watch(service, waits_allowed=2)
+    outage = 2 * cli.TRIES
+    service = Service(
+        log=[(1, "opened", INCIDENT)], down={INCIDENT_PATH: [failure] * outage, PLANTS: [failure] * outage}
+    )
+    stopped = watch(service, waits_allowed=outage - 1)
     assert (stopped.saved, stopped.model_calls) == (None, 0)  # not passed, and nothing paid
     out = watch(service, waits_allowed=2)
     assert (out.saved, [r["outcome"] for r in out.runs]) == ("1", ["explained"])
@@ -263,6 +294,68 @@ def test_failures_that_cannot_pass_do_not_block_the_next_alarm(watch: Watch) -> 
     assert (out.waits, out.saved) == ([1], "2")
 
 
+@pytest.mark.parametrize("broken", [INCIDENT_PATH, POST])
+def test_an_incident_that_always_fails_does_not_block_the_alarms_behind_it(
+    watch: Watch, caplog: pytest.LogCaptureFixture, broken: str
+) -> None:
+    service = Service(log=[(7, "opened", INCIDENT), (8, "opened", OTHER)], broken={broken})
+    out = watch(service, waits_allowed=cli.TRIES)
+    assert out.waits == [1, 2, 4, 8, 1]  # the last is the closed stream
+    assert len(service.to(broken)) == cli.TRIES
+    assert len(service.to(OTHER_PATH)) == 1
+    # A restart begins before the alarm set aside, so it is not lost.
+    assert out.saved == "6"
+    assert f"incident {INCIDENT}: set aside" in caplog.text
+
+
+def test_an_alarm_set_aside_is_tried_again_and_then_passed(watch: Watch, clock: Clock) -> None:
+    service = Service(log=[(7, "opened", INCIDENT), (8, "opened", OTHER)], down={POST: [500] * cli.TRIES})
+    service.clock, service.keep_alives = clock, cli.RETRY_AFTER_S[0] // 15
+    out = watch(service, waits_allowed=cli.TRIES)
+    posts = [r.content for r in service.to(POST)]
+    assert (len(posts), len(set(posts)), out.model_calls) == (cli.TRIES + 1, 1, 3)  # paid for once
+    assert [(r["incident_id"], r["publish_status"]) for r in out.runs] == [(OTHER, None), (INCIDENT, 201)]
+    assert out.saved == "8"
+
+
+def test_an_alarm_that_never_works_is_given_up_with_an_error(
+    watch: Watch, clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    quiet = sum(cli.RETRY_AFTER_S) // 15
+    service = Service(log=[(7, "opened", INCIDENT)], broken={POST}, keep_alives=quiet, clock=clock)
+    out = watch(service, waits_allowed=cli.TRIES)
+    assert len(service.to(POST)) == cli.TRIES + len(cli.RETRY_AFTER_S)
+    assert (len(out.runs), out.saved) == (1, "7")
+    assert [r.levelname for r in caplog.records if "given up" in r.message] == ["ERROR"]
+
+
+def test_a_new_alarm_of_an_incident_set_aside_does_not_let_a_restart_skip_the_first(watch: Watch) -> None:
+    log = [(7, "opened", INCIDENT), (8, "escalated", INCIDENT)]
+    out = watch(Service(log, broken={INCIDENT_PATH}), waits_allowed=2 * cli.TRIES - 1)
+    assert out.saved == "6"
+
+
+def test_an_explanation_set_aside_when_stopped_is_in_the_run_log(watch: Watch) -> None:
+    out = watch(Service(log=[(7, "opened", INCIDENT)], broken={POST}), waits_allowed=cli.TRIES)
+    assert [r["explanation"]["incident_id"] for r in out.runs] == [INCIDENT]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "id: 1\ndata: {not json\n\n",
+        "id: 1\ndata: [1]\n\n",
+        'id: one\ndata: {"kind": "opened"}\n\n',
+    ],
+)
+def test_a_malformed_event_is_logged_and_skipped(
+    watch: Watch, caplog: pytest.LogCaptureFixture, bad: str
+) -> None:
+    out = watch(Service(log=[(2, "opened", INCIDENT)], raw=bad))
+    assert ([r["outcome"] for r in out.runs], out.saved) == (["explained"], "2")
+    assert "skipped a malformed event" in caplog.text
+
+
 def test_a_backlog_of_one_incident_is_explained_once(watch: Watch) -> None:
     kinds = ["opened", "escalated", "reopened"]
     service = Service(log=[(i, k, INCIDENT) for i, k in enumerate(kinds, 1)])
@@ -288,3 +381,29 @@ def test_watch_resumes_from_the_saved_seq_and_says_when_after_is_ignored(
     watch(service)
     assert service.to(STREAM)[0].headers["last-event-id"] == "7"
     assert "--after 0 ignored: resuming after seq 7" in caplog.text
+
+
+@pytest.mark.parametrize("text", ["", "12x", "-3"])
+def test_a_damaged_state_file_stops_the_start_with_a_clear_message(tmp_path: Path, text: str) -> None:
+    state = tmp_path / "watch.seq"
+    state.write_text(text)
+    runner = CliRunner(env={"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"})
+    result = runner.invoke(cli.app, ["watch", str(CONFIGS / "anthropic.yaml"), "--state", str(state)])
+    assert result.exit_code == 2
+    plain = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+    assert "holds no log seq" in plain
+    assert "--after" in plain
+
+
+def test_the_state_file_is_replaced_whole(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state = tmp_path / "new" / "watch.seq"
+    cli.save_seq(state, 7)
+    assert state.read_text() == "7"
+
+    def power_cut(*_: object) -> None:
+        raise OSError("power cut")
+
+    monkeypatch.setattr(cli.os, "replace", power_cut)
+    with pytest.raises(OSError, match="power cut"):
+        cli.save_seq(state, 8)
+    assert state.read_text() == "7"

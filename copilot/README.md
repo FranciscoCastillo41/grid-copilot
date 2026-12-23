@@ -42,15 +42,25 @@ One incident is a fixed sequence, not an open loop (ADR 0019):
 | EXPLAIN | model | the explanation draft; one repair if the validator rejects it |
 | VALIDATE | code | schema, grounding, advisory-only rules; else the fallback |
 
-Budgets: at most 8 tool calls and 4 model calls per incident, a token cap per call, a hard 30 s deadline
-that also cancels a model call in progress (the target is p90 ≤ 15 s to explanation, measured by the eval). Model
-calls are not retried. An unusable triage or plan is dropped and the explainer works from the alert alone.
+Budgets: at most 8 tool calls and 4 model calls per incident, a token cap per call, and a 30 s deadline
+that cancels a model call in progress (the target is p90 ≤ 15 s to explanation, measured by the eval). No tool call
+starts after the deadline, but one already running is not cut off: its limit is `alerts.timeout_s` (5 s) for each
+network wait, so a slow alert service can carry a run past 30 s. Model calls are not retried. An unusable triage or plan is dropped and the explainer works from the alert alone.
 
-`watch` saves the log seq of each event it has handled. While the alert service is down it waits (1 s, doubling to
-60 s) on the same alarm: it reads the alert again or posts the explanation it already has, and never pays for a
-second one. Events of an incident that a run already took into account are passed, so a backlog costs one run per
-incident. A 4xx is logged and passed. If it is stopped while waiting to post, the explanation is in the run log and
-the alarm is explained again on restart.
+`watch` handles one alarm at a time:
+
+- **Service down** (`GET /plants` fails too): it waits (1 s, doubling to 60 s) on the same alarm for as long as it takes.
+- **One incident fails while the service works:** after 5 tries it is set aside, so the alarms behind it go on, and
+  tried again after 1, 5 and 25 more minutes. Then it is given up, with an error in the log.
+- **A 4xx or an unexpected error** is logged and passed at once. So is an event that is not valid JSON.
+
+A retry reads the alert again or posts the explanation it already has; it never pays for a second one. Events of an
+incident that a run already took into account are passed, so a backlog costs one run per incident.
+
+**Restart.** The state file holds a log seq below every alarm not yet published, passed or given up, so a restart
+loses none of them. It can repeat work: an alarm that was waiting to be posted is explained again, and so are the
+alarms already explained behind one that was set aside. When stopped with Ctrl-C, an explanation not yet posted is
+written to the run log. The file is replaced whole; if it is empty or damaged, `watch` stops and asks for `--after`.
 
 | Module | Job |
 |---|---|
@@ -84,8 +94,8 @@ just eval-copilot copilot/configs/anthropic.yaml --judge evals/configs/copilot-j
 each of sensor fault, process upset, possible attack and unknown, patterned on HAI) and reports schema validity,
 grounding (the tool calls replayed and every number checked again), cause accuracy with a bootstrap interval
 (fallbacks count as wrong), fallbacks, time and cost per incident. The gate fails the run unless schema,
-grounding and advisory-only are all 100%, at most 10% of incidents fall back, the lower end of the accuracy
-interval beats the best constant answer (20 of 60), and processes, key tags and escalations are right in at least
+grounding and advisory-only are all 100%, at most 10% of incidents fall back, cause accuracy
+is at least 80% with the lower end of its interval above the best constant answer (20 of 60), and processes, key tags and escalations are right in at least
 90% of the incidents that call for them.
 
 **Read the accuracy with care.** The golden set's causes differ in shape: a four-line rule that looks only at how
@@ -132,6 +142,9 @@ model's; `just eval-copilot-redteam --config copilot/configs/anthropic.yaml` run
 | Incident deadline passes | fallback | `test_the_deadline_ends_in_the_fallback` |
 | Incident unknown | no explanation, logged `no_alert` | `test_an_unknown_incident_is_not_explained` |
 | Alert service down | `explain` logs it and stops; `watch` waits on the same alarm | `test_an_alarm_waits_for_a_service_that_is_down` |
+| One incident always answers 5xx | set aside, retried three times, given up with an error; later alarms go on | `test_an_incident_that_always_fails_does_not_block_the_alarms_behind_it`, `test_an_alarm_that_never_works_is_given_up_with_an_error` |
+| Malformed event in the stream | logged and skipped | `test_a_malformed_event_is_logged_and_skipped` |
+| State file empty or damaged | refuses to start and says what to do | `test_a_damaged_state_file_stops_the_start_with_a_clear_message` |
 | Publishing fails (network, 5xx) | `watch` posts the same explanation again | `test_a_failed_post_is_sent_again_without_paying_for_a_second_explanation` |
 | Publish refused (scope, 20-per-episode cap) | logged with the HTTP status; the run record keeps the explanation; `watch` goes on | `test_failures_that_cannot_pass_do_not_block_the_next_alarm` |
 | Stream dies silently or closes | reconnects after 45 s without a keep-alive, with backoff | `test_reconnecting_backs_off_also_when_the_stream_closes_cleanly` |
@@ -151,8 +164,6 @@ model's; `just eval-copilot-redteam --config copilot/configs/anthropic.yaml` run
 - Grounding checks that a number exists in the tool results, not that it belongs to the tag beside it:
   "P1_B2004 read 6.75" passes when 6.75 is another tag's reading in the same result.
 - The golden set is synthetic and its causes can be told apart by shape alone (see Evaluate).
-- A name a model asks a tool about is published in `tool_calls` if it is spelled like a tag (letters, digits,
-  underscores), even when the plant has no such tag.
 - No raw sensor window yet (ADR 0018): evidence is the alert's top tags with readings and normal bands.
 - OpenTelemetry span export is deferred (needs the OTel SDK); runs are joined by `trace_id` in the JSONL log.
 - No MCP server yet: the tool registry is plain Python, so wrapping it is a follow-up.
