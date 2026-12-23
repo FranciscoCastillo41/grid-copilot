@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -131,6 +132,45 @@ func TestEngineTable(t *testing.T) {
 			},
 		},
 		{
+			name:   "NaN does not restart the debounce when HoldOnNaN (one lost second in three must not hide an attack)",
+			p:      Params{Line: 1, OpenAfterS: 3, ClearRatio: 1, ClearAfterS: 9, HighRatio: 3, HoldOnNaN: true},
+			scores: []float64{1.5, 1.5, nan, 1.5},
+			want:   []brief{{Kind: Opened, At: 3, Start: 0, Severity: Low}},
+		},
+		{
+			name:   "a dropout longer than the debounce restarts it, or the incident would be dated from before it",
+			p:      Params{Line: 1, OpenAfterS: 2, ClearRatio: 1, ClearAfterS: 9, HighRatio: 3, HoldOnNaN: true},
+			scores: []float64{1.5, nan, nan, nan, nan, 1.5, 0},
+			want:   []brief{},
+		},
+		{
+			name:    "a maintenance window restarts the debounce even without a score",
+			p:       Params{Line: 1, OpenAfterS: 3, ClearRatio: 1, ClearAfterS: 9, HighRatio: 3, HoldOnNaN: true},
+			windows: []Window{{Start: t0 + 2000, End: t0 + 3000}},
+			scores:  []float64{1.5, 1.5, nan, 1.5, 1.5},
+			want:    []brief{},
+		},
+		{
+			name: "seconds before a maintenance window do not count after it", p: base,
+			windows: []Window{{Start: t0 + 2000, End: t0 + 3000}},
+			scores:  []float64{2, 2, 2, 2, 2},
+			want:    []brief{},
+		},
+		{
+			name:   "a peak exactly at high_ratio is high",
+			p:      Params{Line: 1, OpenAfterS: 1, ClearRatio: 1, ClearAfterS: 1, HighRatio: 2},
+			scores: []float64{1.5, 2},
+			want: []brief{
+				{Kind: Opened, At: 0, Start: 0, Severity: Low},
+				{Kind: Escalated, At: 1, Start: 0, Severity: High},
+			},
+		},
+		{
+			name: "parity: a score exactly on the line is not above it", p: Parity(1),
+			scores: []float64{1, 1.5},
+			want:   []brief{{Kind: Opened, At: 1, Start: 1, Severity: Low}},
+		},
+		{
 			name: "parity: every run above the line is one incident", p: Parity(1),
 			scores: []float64{0, 1.5, 0, 1.5, 1.5, 1, 1.5},
 			want: []brief{
@@ -170,6 +210,56 @@ func TestGapClosesIncident(t *testing.T) {
 	}
 	if evs[0].Reason != ReasonStreamGap || evs[0].IncidentID == evs[1].IncidentID {
 		t.Fatalf("gap clear: %+v", evs[0])
+	}
+}
+
+// TestGapRestartsEverything: one missing second is a gap, and nothing from before it counts after it: not the
+// debounce, not the evidence.
+func TestGapRestartsEverything(t *testing.T) {
+	steps := func(p Params, at map[int64]float64) []Event {
+		e, err := New("plant", p, model, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []Event
+		for s := range int64(12) {
+			if v, ok := at[s]; ok {
+				evs, _ := e.Step(Sample{TS: t0 + s*1000, Score: v})
+				out = append(out, evs...)
+			}
+		}
+		return out
+	}
+	evs := steps(Parity(1), map[int64]float64{0: 1.5, 2: 1.5})
+	if len(evs) != 3 || evs[1].Kind != Cleared || evs[1].Reason != ReasonStreamGap || evs[2].Kind != Opened {
+		t.Errorf("one missing second: %+v", briefs(evs))
+	}
+	debounce := Params{Line: 1, OpenAfterS: 3, ClearRatio: 1, ClearAfterS: 1, HighRatio: 3}
+	if evs := steps(debounce, map[int64]float64{0: 2, 1: 2, 10: 2, 11: 2}); len(evs) != 0 {
+		t.Errorf("debounce counted across a gap: %+v", briefs(evs))
+	}
+	evidence := Params{Line: 1, OpenAfterS: 1, ClearRatio: 1, ClearAfterS: 1, HighRatio: 9, EvidenceS: 4}
+	evs = steps(evidence, map[int64]float64{0: 0.1, 1: 0.2, 10: 2})
+	if len(evs) != 1 || evs[0].Evidence.FromTS != t0+10_000 || len(evs[0].Evidence.Scores) != 1 {
+		t.Errorf("evidence from before the gap: %+v", evs)
+	}
+}
+
+// TestEvidenceStartsWhereItsScoresDo: once older scores fall out, the start time moves with them.
+func TestEvidenceStartsWhereItsScoresDo(t *testing.T) {
+	p := Params{Line: 1, OpenAfterS: 1, ClearRatio: 1, ClearAfterS: 1, HighRatio: 9, EvidenceS: 2}
+	evs := run(t, p, nil, []float64{0, 0, 0, 0, 0, 2})
+	if len(evs) != 1 || evs[0].Evidence.FromTS != t0+4000 || len(evs[0].Evidence.Scores) != 2 {
+		t.Fatalf("%+v", evs)
+	}
+}
+
+// TestReopenedKeepsItsWorst: an incident that was high comes back high, with its peak, even if it returns weaker.
+func TestReopenedKeepsItsWorst(t *testing.T) {
+	p := Params{Line: 1, OpenAfterS: 1, ClearRatio: 1, ClearAfterS: 1, HighRatio: 3, MergeGapS: 5}
+	evs := run(t, p, nil, []float64{5, 0, 1.5})
+	if len(evs) != 3 || evs[2].Kind != Reopened || evs[2].Severity != High || evs[2].Peak != 5 {
+		t.Fatalf("%+v", evs)
 	}
 }
 
@@ -269,6 +359,7 @@ func oracle(samples []Sample, line float64) (closed []span, open *span) {
 func FuzzParityMatchesRuns(f *testing.F) {
 	f.Add([]byte{0, 150, 150, 0, 254, 150, 255, 150})
 	f.Add([]byte{101, 99, 100, 101})
+	f.Add([]byte{100, 150}) // exactly on the line, then above it
 	f.Fuzz(func(t *testing.T, data []byte) {
 		samples := decode(data)
 		e, err := New("plant", Parity(1), model, nil)
@@ -292,12 +383,15 @@ func FuzzParityMatchesRuns(f *testing.F) {
 		if !reflect.DeepEqual(closed, wantClosed) && len(closed)+len(wantClosed) > 0 {
 			t.Fatalf("closed %v want %v", closed, wantClosed)
 		}
-		nOpen := len(wantClosed)
-		if wantOpen != nil {
-			nOpen++
+		var wantOpened []int64
+		for _, s := range wantClosed {
+			wantOpened = append(wantOpened, s.start)
 		}
-		if len(opened) != nOpen {
-			t.Fatalf("%d opened, want %d", len(opened), nOpen)
+		if wantOpen != nil {
+			wantOpened = append(wantOpened, wantOpen.start)
+		}
+		if !slices.Equal(opened, wantOpened) {
+			t.Fatalf("opened at %v, want %v", opened, wantOpened)
 		}
 	})
 }
