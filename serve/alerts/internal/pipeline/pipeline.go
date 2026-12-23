@@ -30,6 +30,16 @@ const (
 	OverflowShed  = "shed"  // drop the frame after ShedAfter and count it (live feeds cannot wait)
 )
 
+// maxClockSkew is how far a frame's own time may run ahead of its arrival before the frame is refused.
+const maxClockSkew = 5 * time.Minute
+
+// A plant whose clock itself runs ahead sends nothing else, so after maxAhead refusals in a row it is not monitored
+// and says so: /readyz turns 503 until a frame is accepted.
+const (
+	maxAhead   = 10
+	clockAhead = "failed: every frame is stamped more than 5 min in the future; check the plant's clock"
+)
+
 // Plant is one monitored stream.
 type Plant struct {
 	ID      string
@@ -188,6 +198,15 @@ func (p *Pipeline) setStatus(plant, s string) {
 	p.status[plant] = s
 }
 
+// replaceStatus changes a plant's status only if it is still from, so it never hides another failure.
+func (p *Pipeline) replaceStatus(plant, from, to string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.status[plant] == from {
+		p.status[plant] = to
+	}
+}
+
 type checkpointState struct {
 	// Model and Params are what produced the state. A restart under a different model or engine config
 	// retires the old open incident instead of carrying it on under new numbers.
@@ -217,7 +236,9 @@ func (p *Pipeline) Run(parent context.Context, plants []Plant) error {
 		p.setStatus(pl.ID, "starting")
 		w, after, retired, err := p.newWorker(ctx, pl)
 		if err != nil {
+			// The other plants stay monitored; /readyz answers 503 until someone fixes this one and restarts.
 			p.setStatus(pl.ID, "failed: "+err.Error())
+			p.log.Error("plant not started", "plant", pl.ID, "err", err)
 			errs <- err
 			continue
 		}
@@ -245,11 +266,7 @@ func (p *Pipeline) Run(parent context.Context, plants []Plant) error {
 		go func() {
 			defer wg.Done()
 			w.run(frames, commits)
-			p.mu.Lock()
-			if p.status[pl.ID] == "running" {
-				p.status[pl.ID] = "done"
-			}
-			p.mu.Unlock()
+			p.replaceStatus(pl.ID, "running", "done")
 		}()
 	}
 	p.mu.Lock()
@@ -312,10 +329,11 @@ type worker struct {
 	eng     *incident.Engine
 	stream  scorer.Stream
 	sinceCP int
+	ahead   int // frames refused in a row for being stamped in the future
 	live    *plantLive
 	m       struct {
-		frames, dup, unscored, suppressed interface{ Inc() }
-		lag, score, open                  interface{ Set(float64) }
+		frames, dup, future, unscored, suppressed interface{ Inc() }
+		lag, score, open                          interface{ Set(float64) }
 	}
 }
 
@@ -334,6 +352,7 @@ func (p *Pipeline) newWorker(ctx context.Context, pl Plant) (w *worker, after in
 		stream: model.NewStream(), live: p.plantLive(pl.ID)}
 	w.m.frames = p.m.Frames.WithLabelValues(pl.ID)
 	w.m.dup = p.m.FramesDuplicate.WithLabelValues(pl.ID)
+	w.m.future = p.m.FramesFuture.WithLabelValues(pl.ID)
 	w.m.unscored = p.m.FramesUnscored.WithLabelValues(pl.ID)
 	w.m.suppressed = p.m.Suppressed.WithLabelValues(pl.ID)
 	w.m.lag = p.m.Lag.WithLabelValues(pl.ID)
@@ -391,12 +410,33 @@ func (w *worker) run(frames <-chan frame.Frame, commits chan<- commitReq) {
 	}
 }
 
+func (w *worker) refuseFuture(f frame.Frame) {
+	w.m.future.Inc()
+	w.ahead++
+	switch w.ahead {
+	case 1:
+		w.p.log.Warn("frame from the future ignored", "plant", w.plant, "ts_ms", f.TS, "arrived_ms", f.Ingested.UnixMilli())
+	case maxAhead:
+		w.p.log.Error("plant not monitored", "plant", w.plant, "err", clockAhead)
+		w.p.replaceStatus(w.plant, "running", clockAhead)
+	}
+}
+
 func (w *worker) step(f frame.Frame, commits chan<- commitReq) {
 	last, has := w.eng.LastTS()
 	if has && f.TS <= last {
 		w.m.dup.Inc()
 		return
 	}
+	// One frame stamped in the future would make every real frame after it look like a duplicate.
+	if !f.Ingested.IsZero() && f.TS > f.Ingested.Add(maxClockSkew).UnixMilli() {
+		w.refuseFuture(f)
+		return
+	}
+	if w.ahead >= maxAhead {
+		w.p.replaceStatus(w.plant, clockAhead, "running")
+	}
+	w.ahead = 0
 	if has && f.TS-last != frame.StepMS {
 		w.stream.Reset()
 	}

@@ -2,6 +2,7 @@ package route
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -48,6 +50,7 @@ func TestRoutingRules(t *testing.T) {
 		{incident.Low, incident.Opened, []string{"ticket"}},
 		{incident.High, incident.Opened, []string{"pager", "ticket"}},
 		{incident.High, incident.Escalated, []string{"pager"}},
+		{incident.High, incident.Reopened, []string{"pager"}},
 		{incident.High, incident.Cleared, []string{"ticket"}},
 		{incident.Low, incident.Escalated, nil},
 	}
@@ -100,8 +103,8 @@ func TestRetryThenDeliverOnce(t *testing.T) {
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Rand: rand.New(rand.NewPCG(1, 2)), //nolint:gosec // jitter
 		BaseWait: 5 * time.Millisecond, MaxWait: 20 * time.Millisecond, Poll: 5 * time.Millisecond,
 	}
-	done := make(chan error, 1)
-	go func() { done <- r.Run(ctx) }()
+	done := make(chan struct{})
+	go func() { defer close(done); r.Run(ctx) }()
 	deadline := time.After(5 * time.Second)
 	for m.get("pager:delivered") == 0 {
 		select {
@@ -112,9 +115,7 @@ func TestRetryThenDeliverOnce(t *testing.T) {
 	}
 	time.Sleep(50 * time.Millisecond) // a few more polls: nothing else may be sent
 	cancel()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	<-done
 	close(keys)
 	n := 0
 	for k := range keys {
@@ -204,8 +205,8 @@ func TestSlowRouteDoesNotBlockOthers(t *testing.T) {
 		Now: time.Now, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Rand: rand.New(rand.NewPCG(1, 2)), //nolint:gosec // jitter
 		BaseWait: 5 * time.Millisecond, MaxWait: 20 * time.Millisecond, Poll: 5 * time.Millisecond,
 	}
-	done := make(chan error, 1)
-	go func() { done <- r.Run(ctx) }()
+	done := make(chan struct{})
+	go func() { defer close(done); r.Run(ctx) }()
 	deadline := time.After(3 * time.Second)
 	for m.get("ticket:delivered") < len(evs) {
 		select {
@@ -218,9 +219,7 @@ func TestSlowRouteDoesNotBlockOthers(t *testing.T) {
 		t.Fatal("pager should still be hung")
 	}
 	cancel()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	<-done
 }
 
 // TestRemovedRouteIsFailedAtStart: deliveries queued for a route that is no longer configured are marked
@@ -245,15 +244,141 @@ func TestRemovedRouteIsFailedAtStart(t *testing.T) {
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Rand: rand.New(rand.NewPCG(1, 2)), //nolint:gosec // jitter
 		BaseWait: 5 * time.Millisecond, MaxWait: 20 * time.Millisecond, Poll: 5 * time.Millisecond,
 	}
-	done := make(chan error, 1)
-	go func() { done <- r.Run(ctx) }()
-	time.Sleep(30 * time.Millisecond)
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	done := make(chan struct{})
+	go func() { defer close(done); r.Run(ctx) }()
+	for deadline := time.Now().Add(5 * time.Second); m.get("old:unknown_route") == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
 	}
+	cancel()
+	<-done
 	counts, err := st.OutboxCounts(context.Background())
 	if err != nil || counts["failed"] != 1 || counts["pending"] != 0 || m.get("old:unknown_route") != 1 {
 		t.Fatalf("outbox %v, metric %d, err %v", counts, m.get("old:unknown_route"), err)
+	}
+}
+
+// oneRow is an outbox that records what became of one delivery.
+type oneRow struct {
+	delivered, retried, failed int
+	startErrs                  int // how many times FailUnrouted fails before it works
+	due                        []store.Delivery
+}
+
+func (o *oneRow) DueDeliveries(context.Context, string, int) ([]store.Delivery, error) {
+	due := o.due
+	o.due = nil
+	return due, nil
+}
+
+func (o *oneRow) MarkDelivered(context.Context, int64) error { o.delivered++; return nil }
+
+func (o *oneRow) MarkRetry(_ context.Context, _ int64, _ time.Time, failed bool, _ string) error {
+	o.retried++
+	if failed {
+		o.failed++
+	}
+	return nil
+}
+
+func (o *oneRow) FailUnrouted(context.Context, []string) (map[string]int, error) {
+	if o.startErrs > 0 {
+		o.startErrs--
+		return nil, errors.New("database is locked")
+	}
+	return nil, nil
+}
+
+func routerTo(url string, o Outbox, timeout time.Duration) *Router {
+	return &Router{
+		Outbox: o, Routes: map[string]Route{"pager": {Name: "pager", URL: url, Timeout: timeout, MaxAttempts: 2}},
+		Client: NewClient(), Metrics: &countMetrics{n: map[string]int{}}, Now: time.Now,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Rand: rand.New(rand.NewPCG(1, 2)), //nolint:gosec // jitter
+		BaseWait: time.Millisecond, MaxWait: time.Millisecond, Poll: time.Millisecond,
+	}
+}
+
+// TestOnlyA2xxIsDelivered: a wrong URL, a revoked token, a redirect or a receiver that hangs must never lose an alarm
+// by counting as delivered.
+func TestOnlyA2xxIsDelivered(t *testing.T) {
+	cases := []struct {
+		name                       string
+		code, attempts             int
+		delivered, retried, failed int
+	}{
+		{name: "accepted", code: 202, delivered: 1},
+		{name: "moved", code: 301, retried: 1},
+		{name: "not found", code: 404, retried: 1},
+		{name: "server error, last attempt", code: 500, attempts: 1, retried: 1, failed: 1},
+		{name: "no answer", code: 0, retried: 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			release := make(chan struct{})
+			var requests atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				_, _ = io.Copy(io.Discard, r.Body)
+				if r.URL.Path == "/new" { // where a followed redirect would land
+					return
+				}
+				if c.code == 0 {
+					<-release
+					return
+				}
+				w.Header().Set("Location", "/new")
+				w.WriteHeader(c.code)
+			}))
+			defer srv.Close()
+			defer close(release)
+			timeout := 5 * time.Second
+			if c.code == 0 {
+				timeout = 50 * time.Millisecond
+			}
+			o := &oneRow{}
+			d := store.Delivery{ID: 1, Route: "pager", IdempotencyKey: "k", Attempts: c.attempts}
+			if err := routerTo(srv.URL, o, timeout).deliver(context.Background(), d); err != nil {
+				t.Fatal(err)
+			}
+			if o.delivered != c.delivered || o.retried != c.retried || o.failed != c.failed || requests.Load() != 1 {
+				t.Fatalf("delivered %d retried %d failed %d, %d requests", o.delivered, o.retried, o.failed, requests.Load())
+			}
+		})
+	}
+}
+
+// TestRouterSurvivesABusyStoreAtStart: a store locked at start-up (a backup, say) delays the pager; it does not
+// switch it off for as long as the service runs.
+func TestRouterSurvivesABusyStoreAtStart(t *testing.T) {
+	got := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got <- r.Header.Get("Traceparent")
+	}))
+	defer srv.Close()
+	o := &oneRow{startErrs: 2, due: []store.Delivery{{ID: 1, Route: "pager", IdempotencyKey: "k",
+		Event: incident.Event{TraceID: "0123456789abcdef0123456789abcdef"}}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); routerTo(srv.URL, o, time.Second).Run(ctx) }()
+	select {
+	case tp := <-got:
+		if len(tp) != 55 || !strings.HasPrefix(tp, "00-0123456789abcdef0123456789abcdef-") {
+			t.Errorf("traceparent %q", tp)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("nothing was delivered after the store came back")
+	}
+	cancel()
+	<-done
+}
+
+func TestBackoffGrowsToItsCap(t *testing.T) {
+	r := &Router{BaseWait: time.Second, MaxWait: time.Minute, Rand: rand.New(rand.NewPCG(1, 2))} //nolint:gosec // jitter
+	for _, c := range []struct {
+		attempt int
+		lo, hi  time.Duration
+	}{{1, 500 * time.Millisecond, time.Second}, {4, 4 * time.Second, 8 * time.Second}, {12, 30 * time.Second, time.Minute}} {
+		if d := r.backoff(c.attempt); d < c.lo || d > c.hi {
+			t.Errorf("attempt %d waits %v, want %v to %v", c.attempt, d, c.lo, c.hi)
+		}
 	}
 }

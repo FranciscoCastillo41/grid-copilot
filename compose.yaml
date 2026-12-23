@@ -4,6 +4,9 @@ services:
   alerts:
     build: serve/alerts
     read_only: true
+    # The service exits when it cannot record alarms, and counts on being started again. It needs up to 10 s to stop.
+    restart: unless-stopped
+    stop_grace_period: 15s
     ports: ["127.0.0.1:8080:8080"]
     # The service listens on 0.0.0.0 inside the container, so its API needs a token. Only the token's sha256
     # comes in, from the untracked .env that `just alerts-token` writes.
