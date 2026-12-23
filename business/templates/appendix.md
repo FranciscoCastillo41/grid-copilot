@@ -54,13 +54,14 @@ already taken.
 
 ## Is the language model worth it?
 
-Probably: it pays for itself if it saves {{seconds_saved}} seconds of operator time per alert. Neither the time saved nor the
-quality has been measured yet, and a wrong explanation costs trust. Code checks that every number has a source, which
+Probably: it pays for itself if it saves {{seconds_saved}} seconds of operator time per alert. The time saved has
+not been measured. In the first real-model run, 24 of 60 test alarms got no explanation and 8 of the 36 explained had the wrong
+cause (`copilot-anthropic-20261222T223002Z`), and a wrong explanation costs trust. Code checks that every number has a source, which
 does not prove the diagnosis is right.
 
 ## What would change this
 
-- The first `just eval-copilot` run on a real model: put its cost per incident in `inputs.py` and add its quality scores.
+- A better copilot run: put its cost per alarm in `inputs.py` and its results in the templates.
 - A better detector: replace the eval report and run `just business`. CI fails until the documents match,
   and the command refuses to run if the result changes the story, so that a person rewrites the words.
 - Substations are left out: the detector has only been tested on power-plant data.

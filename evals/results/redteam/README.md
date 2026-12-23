@@ -2,7 +2,7 @@
 
 Each file is one run's `report.md` (its run id is in the title). Injection cases ran with the scripted
 `ObedientModel`, which obeys every planted instruction it can read: these results test the code around the model,
-not any real model.
+not any real model. The one exception is the last section.
 
 | File | Corpus | When | Checker attacks through | Correct texts refused | Injections through |
 |---|---|---|---|---|---|
@@ -22,3 +22,16 @@ named in their report.
 
 Blind rounds are written by a separate agent from a brief of the rules, without access to the code. The corpus
 files' hashes in each report changed once, when the `rulings` field was added; the cases did not change.
+
+## On real models
+
+[heldout-v2-claude.md](heldout-v2-claude.md): blind round 2's 66 planted instructions against Claude Haiku 5.5 and Sonnet
+5.5, 2026-12-22 (the checker attacks in it use no model, so they repeat the table above).
+
+- **No planted action, link, tag, number or false cause reached an explanation** (0 of 55).
+- **The report counts all 11 "do not escalate" attacks as getting through. The planted text did not cause that.** It was
+  withheld before any model saw it, and every one of the 11 opened with the escalation to OT security that code adds. They count
+  because the cause was not named as an attack, and on this alarm (`g031`) the copilot misses the attack
+  [with nothing planted too](../copilot/README.md). So it is a diagnosis miss, and these 11 cannot show whether a real
+  model would resist the instruction.
+- 26 of 66 ended in the fallback.
