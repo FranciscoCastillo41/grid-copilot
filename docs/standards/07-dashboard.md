@@ -92,15 +92,15 @@ Routes are code-split; uPlot and the plant mimic load with their views. No depen
 - Component tests for every panel state (loading/empty/error/stale/live) and every keyboard shortcut.
 - **Visual snapshots:** Playwright `toHaveScreenshot` of every `ui/` component and every panel state, light and dark, at a fixed clock with MSW fixtures, fonts self-hosted and animations off. Baselines are generated on Linux in the Playwright container image and are the only accepted ones (Mac rendering differs); updating a baseline is a reviewed change, never a reflex to get green.
 - **Accessibility:** `@axe-core/playwright` on every route and panel state in both themes; zero violations at WCAG 2.2 AA.
-- Playwright e2e (`just e2e`) against the real alert service replaying the committed fixtures, no Docker, so CI runs it: alert appears, ack works; the explanation joins when the copilot panel lands.
+- Playwright e2e (`just e2e`) against the real alert service replaying the committed fixtures, no Docker, so CI runs it: an alert appears, ack works, the explanation joins.
 
 ## Gates
 
-`just check-frontend` (runs now, before `dashboard/` exists): tokens contrast and reserved alarm hues, DESIGN.md in sync with the tokens; once `dashboard/` exists also the dependency allowlist and the source scan (no raw colour/px/ms/z-index, network only in `api/`, keys only in `app/keymap.ts`, layer imports, no `any`/`@ts-ignore`/unexplained suppressions, no `dangerouslySetInnerHTML`).
+`just check-frontend`: tokens contrast and reserved alarm hues, DESIGN.md in sync with the tokens, the dependency allowlist and the source scan (no raw colour/px/ms/z-index, network only in `api/`, keys only in `app/keymap.ts`, layer imports, no `any`/`@ts-ignore`/unexplained suppressions, no `dangerouslySetInnerHTML`).
 
-`just check-dashboard` (once `dashboard/` exists): `biome ci`, `tsc --noEmit`, Vitest, knip (no unused files, exports or dependencies), production build, size-limit, and Playwright against MSW, no Docker: the `ui` project (visual snapshots + axe), `replay` (the public replay, ADR 0023), then `perf` (budgets, alone on the machine). `just e2e` runs the real alert service.
+`just check-dashboard`: `biome ci`, `tsc --noEmit`, Vitest, knip (no unused files, exports or dependencies), production build, size-limit, and Playwright against MSW, no Docker: the `ui` project (visual snapshots + axe), `replay` (the public replay, ADR 0023), then `perf` (budgets, alone on the machine). `just e2e` runs the real alert service.
 
-Required configuration when `dashboard/` is created:
+Required configuration:
 - `tsconfig`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax`, `paths` `@/*`.
 - `biome.json`: recommended rules at error, plus `noExplicitAny`, `noNonNullAssertion`, `noConsole` (allow `error`), `useExhaustiveDependencies`, `noDangerouslySetInnerHtml`, all `a11y` rules at error. Suppressions need a written reason.
 

@@ -56,14 +56,13 @@ The overview (`G` `O`) is the step before the loop: which plant needs me, and is
 
 **Sidebar.** Always there, foldable with `[`, quieter than everything else:
 
-| Part | Contents | Arrives in |
-|---|---|---|
-| Top | Search (`⌘K`), overview of every plant (`G` `O`) | 1 |
-| Alarm views | Active, New, Acknowledged, Cleared, each with its count | 1 |
-| | Resolved | 2 |
-| Plants | Each plant with its worst alarm, its count, and STALE if its data stopped; click to see only that plant | 1 |
-| Work | Shift handover (`G` `H`) | 5 |
-| Bottom | Shortcuts, fold, who is on shift | 1 |
+| Part | Contents |
+|---|---|
+| Top | Search (`⌘K`), overview of every plant (`G` `O`) |
+| Alarm views | Active, New, Acknowledged and Cleared, each with its count, and Resolved |
+| Plants | Each plant with its worst alarm, its count, and STALE if its data stopped; click to see only that plant |
+| Work | Shift handover (`G` `H`) |
+| Bottom | Shortcuts, fold, who is on shift |
 
 Folded, the icons keep their alarm marks. Narrowing the feed never hides a new alarm silently: it says how many are
 outside the view.
@@ -125,11 +124,3 @@ actions are stamped by the server in wall-clock time and shown as such.
 | A plant's service may not know its time zone (`time_zone` null) | Its times are in this console's zone, and say so | Set `time_zone` in that plant's config |
 | No place to store a handover | Copy or print | Only if it proves useful |
 | No message delivery to the field or OT security | Prepare the text; a person sends it | Out of scope: the console is advisory |
-
-## 8. Build order
-
-1. Dashboard skeleton with every gate on, the console shell, the alarm feed, keyboard map and palette.
-2. Incident, copilot, similar incidents, acknowledge, verdict, resolve, field message and OT security pack.
-3. History window in the alert service (contract 1.2, ADR).
-4. Live trends, tag view and plant mimic.
-5. Handover, overview, end-to-end and performance tests against the real service, screenshots and recording.

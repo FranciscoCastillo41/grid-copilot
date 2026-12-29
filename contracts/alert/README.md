@@ -2,7 +2,7 @@
 
 One state change of one incident: the row payload of the
 alert service's append-only log, the `data:` of every `GET /stream` event, and the body posted to webhooks
-(ADR 0011). Producer: `serve/alerts`. Consumers: the dashboard and the Phase 5 copilot (not built yet), and any
+(ADR 0011). Producer: `serve/alerts`. Consumers: the dashboard and the Phase 5 copilot, and any
 webhook receiver.
 
 | File | What it is |
