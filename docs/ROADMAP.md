@@ -9,12 +9,6 @@ merged and what it left open is in [Before showing it widely](#before-showing-it
 
 ## Before showing it widely
 
-- **README:** the two pictures under "Try it" are test snapshots with made-up readings; use the replay's or say so. State the
-  HAI result in a table and say that HAI is a testbed with staged attacks. Say that the wind figures come from the rule
-  as retimed. Add a quickstart. Under Prerequisites, the tools `just check` needs are listed as optional, `buf` is not needed, and
-  Playwright's browser and the Linux-only snapshots are not mentioned.
-- **Credits:** Hill of Towie (CC BY 4.0, zenodo 20204946) is missing from the README. `contracts/fixtures/pca_scorer/` and
-  `check_scorer/` come from HAI and have no `NOTICE.md` or table row; nor do the replay's snapshots.
 - **Demo:** record `docs/images/demo.webp` and its video again with the control checks.
 - **Measurements:** one last round on the finished code, with serving on the Mac.
 - **Copilot results:** run the 60 incidents again before quoting them. The published runs predate the present prompts, checker
@@ -24,8 +18,8 @@ merged and what it left open is in [Before showing it widely](#before-showing-it
 
 1. **Real explanations in the [public replay](https://franciscocastillo41.github.io/grid-copilot/)** (ADR 0023): replace its examples with the
    real model's ([run 2](../evals/results/copilot/README.md)) once it passes its gate.
-2. **Twenty trends at once inside the chart budget** (07-dashboard.md): the last open part of the
-   [dashboard spec](design/operator-dashboard.md#8-build-order). No screen draws more than four yet.
+2. **Twenty trends at once inside the chart budget**: the last open part of the
+   [dashboard standard](standards/07-dashboard.md#performance-budgets). No screen draws more than four yet.
 3. **3 AM drills**: [hidden faults in the running system](#3-am-drills).
 
 Copilot red team (ADR 0023) follow-ups: build the escalation and checks from structured fields instead of word lists
@@ -70,4 +64,4 @@ Not scheduled. Each closes a gap in the part's Definition of Done (`docs/standar
 | Physics checks | They alarmed almost continuously on 22.04; they need per-site checks before they can vote (`docs/layered-scorecard.md`) |
 | Fleet | Nothing built beyond one site; order in the [fleet design](design/fleet-architecture.md#11-build-order), starting with `site_bundle.v1` |
 | Tooling | In the `justfile`, `setup`, `fmt`, `bench` and `eval` hide a failed command (`\|\| true`, `\|\| echo`), so CI's `just eval` step cannot fail. Pin `govulncheck`, `cargo-nextest`, `cargo-deny`, `golangci-lint` and Node in CI, and point the Go cache at `serve/alerts/go.sum`. `.env.example` lists variables nothing reads and lacks `ALERTS_TOKEN_SHA256` |
-| Standards and ADRs | The standards name gates that do not exist (pip-audit, pnpm audit, a coverage floor, nightly fuzzing) and rules not followed (PR size); build them or drop them. `/verify` compares with `evals/baselines/`, which does not exist. Two ADRs are numbered 0023. Squash merges hide the commits that show plans were fixed before their exams; link them. Write down the rule for accepting a detector |
+| Standards and ADRs | The standards name gates that do not exist (pip-audit, pnpm audit, a coverage floor, nightly fuzzing) and rules not followed (PR size); build them or drop them. Two ADRs are numbered 0023. Squash merges hide the commits that show plans were fixed before their exams; link them. Write down the rule for accepting a detector |

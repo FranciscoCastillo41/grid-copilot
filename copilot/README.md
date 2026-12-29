@@ -111,7 +111,8 @@ re-grades the same stored explanations and `calibration.json` reports agreement.
 ### Results on real models
 
 Claude Haiku 5.5 and Sonnet 5.5 on the golden set, 2026-12-22 ([details](../evals/results/copilot/README.md)). **It fails
-the gate:** 24 of 60 alarms fell back.
+the gate:** 24 of 60 alarms fell back. The prompts, the checker and the gate have changed since, so the 60 need another
+run before these numbers are quoted.
 
 | Cause right, all alarms | Cause right, explained alarms | Fallbacks | Time p90 | Cost per alarm |
 |---|---|---|---|---|
